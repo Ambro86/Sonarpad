@@ -6,6 +6,7 @@ Version 0.9.35 – 2026-11-30
 2. Los resultados de búsqueda de SonarTube ahora indican cuándo se publicó un vídeo, por ejemplo «hace 4 horas», si YouTube facilita ese dato. Junto al número de visualizaciones también puedes leer la duración en palabras, por ejemplo «5 minutos y 35 segundos».
 3. En «Guardar como» puedes elegir HTML, PDF, Markdown o texto sin formato. La conversión de HTML a Markdown conserva los encabezados, enlaces, listas y énfasis. Ctrl+S guarda los cambios posteriores en el formato elegido.
 4. Mientras ves un vídeo, pulsa F o elige «Reproducción → Vídeo a pantalla completa» para verlo a pantalla completa. Pulsa Esc para volver al tamaño anterior de la ventana sin interrumpir la reproducción. Esta opción de menú solo aparece si está activada la opción «Ver → Mostrar video durante la reproducción».
+5. Al grabar un pódcast puedes editar el título propuesto antes del campo de ubicación de guardado. Puedes añadir una sintonía inicial, otra final y música de fondo que se repite mientras hablas. El volumen de la música empieza al 20 % y se puede ajustar. Para escucharla mientras grabas, marca la casilla de escucha, desactivada de forma predeterminada. Usa auriculares para que el micrófono no vuelva a captar la música. La escucha se pausa y se reanuda con la grabación.
 
 Version 0.9.34 – 2026-11-25
 

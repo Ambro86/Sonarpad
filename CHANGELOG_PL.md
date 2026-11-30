@@ -6,6 +6,7 @@ Version 0.9.35 – 2026-11-30
 2. Wyniki wyszukiwania w SonarTube pokazują teraz, kiedy opublikowano film, na przykład „4 godziny temu”, jeśli YouTube udostępnia tę informację. Obok liczby wyświetleń możesz też odczytać czas trwania filmu podany słownie, na przykład „5 minut i 35 sekund”.
 3. Zapisz jako → HTML, PDF, Markdown, TXT. Konwersja HTML na Markdown zachowuje nagłówki, odnośniki, listy i wyróżnienia. Ctrl+S zapisuje kolejne zmiany w wybranym formacie.
 4. Podczas oglądania filmu naciśnij F lub wybierz „Odtwarzanie → Wideo na pełnym ekranie”, aby przejść do trybu pełnoekranowego. Naciśnij Esc, aby przywrócić poprzedni rozmiar okna bez przerywania odtwarzania. Ta pozycja menu jest widoczna tylko wtedy, gdy włączona jest opcja „Widok → Pokaż wideo podczas odtwarzania”.
+5. Podczas nagrywania podcastu możesz zmienić proponowany tytuł w polu przed lokalizacją zapisu. Możesz dodać sygnał początkowy, końcowy i zapętloną muzykę w tle. Początkowa głośność muzyki wynosi 20% i można ją zmienić. Aby słyszeć muzykę podczas nagrywania, zaznacz domyślnie wyłączone pole odsłuchu. Używaj słuchawek, aby mikrofon nie nagrywał muzyki po raz drugi. Odsłuch jest wstrzymywany i wznawiany wraz z nagrywaniem.
 
 Version 0.9.34 – 2026-11-25
 

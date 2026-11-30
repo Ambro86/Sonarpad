@@ -6,6 +6,7 @@ Sürüm 0.9.35 – 2026-11-30
 2. YouTube bu bilgiyi sağladığında SonarTube arama sonuçlarında videonun ne zaman yayımlandığı da gösterilir, örneğin “4 saat önce”. Görüntülenme sayısının yanında videonun süresini de “5 dakika ve 35 saniye” gibi bir ifadeyle okuyabilirsiniz.
 3. Farklı Kaydet → HTML, PDF, Markdown, TXT. HTML belgelerini Markdown’a dönüştürürken başlıklar, bağlantılar, listeler, kalın ve italik yazılar korunur. Ctrl+S sonraki değişiklikleri seçilen biçimde kaydeder.
 4. Video izlerken tam ekrana geçmek için F tuşuna basın veya “Oynatma → Tam ekran video” seçeneğini seçin. Esc tuşuna bastığınızda oynatma devam ederken pencere önceki boyutuna döner. Bu menü öğesi yalnızca “Görüntüle → Oynatma sırasında videoyu göster” seçeneği etkinse görünür.
+5. Podcast kaydederken kayıt konumundan önceki alanda önerilen başlığı değiştirebilirsiniz. Açılış ve kapanış müziği ile konuşurken döngü halinde çalan arka plan müziği ekleyebilirsiniz. Müziğin başlangıç ses düzeyi %20’dir ve ayarlanabilir. Kayıt sırasında müziği duymak için varsayılan olarak işaretli olmayan dinleme kutusunu işaretleyin. Mikrofonun müziği ikinci kez kaydetmemesi için kulaklık kullanın. Kayıt duraklatıldığında müzik de duraklar ve kayıtla birlikte devam eder.
 
 Sürüm 0.9.34 – 2026-11-25
 

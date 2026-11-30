@@ -6,6 +6,7 @@ Version 0.9.35 – 2026-11-30
 2. Kết quả tìm kiếm trên SonarTube giờ đây cho biết video được đăng khi nào, chẳng hạn như “4 giờ trước”, nếu YouTube cung cấp thông tin này. Bên cạnh số lượt xem, bạn cũng có thể đọc thời lượng bằng lời, chẳng hạn như “5 phút 35 giây”.
 3. Lưu mới thành → HTML, PDF, Markdown, TXT. Khi chuyển HTML sang Markdown, các tiêu đề, liên kết, danh sách, chữ đậm và chữ nghiêng được giữ lại. Ctrl+S lưu các thay đổi tiếp theo theo định dạng đã chọn.
 4. Khi xem video, nhấn F hoặc chọn “Phát lại → Video toàn màn hình” để chuyển sang chế độ toàn màn hình. Nhấn Esc để khôi phục kích thước cửa sổ trước đó trong khi video tiếp tục phát. Mục này chỉ xuất hiện trong trình đơn khi tùy chọn “Hiển thị → Hiển thị video trong khi phát” được bật.
+5. Khi ghi podcast, bạn có thể sửa tiêu đề gợi ý trong ô trước đường dẫn lưu. Bạn có thể thêm nhạc mở đầu, nhạc kết thúc và nhạc nền lặp lại trong phần lời nói. Âm lượng nhạc nền ban đầu là 20% và có thể điều chỉnh. Để nghe nhạc trong khi ghi, hãy đánh dấu ô nghe nhạc nền. Theo mặc định, ô này không được đánh dấu. Hãy dùng tai nghe để micrô không thu nhạc nền lần thứ hai. Nhạc tạm dừng và phát tiếp cùng với quá trình ghi.
 
 Version 0.9.34 – 2026-11-25
 

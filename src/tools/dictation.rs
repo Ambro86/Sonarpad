@@ -95,6 +95,8 @@ pub fn start_recording(config: &DictationRecordingConfig) -> Result<RecorderHand
     ));
 
     podcast_recorder::start_recording(podcast_recorder::RecorderConfig {
+        title: None,
+        music: Default::default(),
         include_mic: true,
         mic_device_id: config.mic_device_id.clone(),
         mic_device_name: device_name,

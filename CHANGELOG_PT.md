@@ -6,6 +6,7 @@ Version 0.9.35 – 2026-11-30
 2. Os resultados da pesquisa no SonarTube indicam agora quando o vídeo foi publicado, por exemplo «há 4 horas», se o YouTube disponibilizar essa informação. Junto ao número de visualizações, pode também ler a duração por extenso, por exemplo «5 minutos e 35 segundos».
 3. Guardar como → HTML, PDF, Markdown, TXT. A conversão de HTML para Markdown preserva títulos, ligações, listas, negrito e itálico. Ctrl+S guarda as alterações seguintes no formato escolhido.
 4. Durante a reprodução de um vídeo, prima F ou escolha «Reprodução → Vídeo em ecrã inteiro» para passar ao modo de ecrã inteiro. Prima Esc para repor o tamanho anterior da janela sem interromper a reprodução. Este comando só aparece no menu se a opção «Ver → Mostrar vídeo durante a reprodução» estiver ativa.
+5. Ao gravar um podcast, pode alterar o título sugerido antes do campo do local de gravação. Pode acrescentar um genérico inicial, um genérico final e música de fundo que se repete enquanto fala. O volume da música começa nos 20% e é ajustável. Para a ouvir enquanto grava, marque a caixa de escuta, desmarcada por predefinição. Use auscultadores para evitar que o microfone capte a música uma segunda vez. A escuta acompanha as pausas e a retoma da gravação.
 
 Version 0.9.34 – 2026-11-25
 

@@ -60,6 +60,7 @@ const PODCAST_ID_INCLUDE_VIDEO: usize = 11023;
 const PODCAST_ID_MONITOR: usize = 11024;
 const PODCAST_ID_FORMAT: usize = 11005;
 const PODCAST_ID_BITRATE: usize = 11006;
+const PODCAST_ID_TITLE: usize = 11035;
 const PODCAST_ID_SAVE_PATH: usize = 11007;
 const PODCAST_ID_BROWSE: usize = 11008;
 const PODCAST_ID_FILENAME_PREVIEW: usize = 11009;
@@ -84,6 +85,15 @@ const PODCAST_ID_SELECTED_APPS: usize = 11031;
 const PODCAST_ID_SHOW_INACTIVE_APPS: usize = 11032;
 const PODCAST_ID_SPLIT_SOURCES: usize = 11033;
 const PODCAST_ID_DISCARD: usize = 11034;
+const MUSIC_EDIT: usize = 11036;
+const MUSIC_BROWSE: usize = 11039;
+const MUSIC_LISTEN: usize = 11043;
+const MUSIC_VOLUME: usize = 11042;
+const MUSIC_KEYS: [&str; 3] = [
+    "podcast.music_bed",
+    "podcast.music_intro",
+    "podcast.music_outro",
+];
 const WM_PODCAST_SAVE_RESULT: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 74;
 const WM_PODCAST_DISCARD_DONE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 75;
 
@@ -192,6 +202,12 @@ struct PodcastState {
     format_combo: HWND,
     bitrate_combo: HWND,
     save_path: HWND,
+    music_edits: [HWND; 3],
+    music_buttons: [HWND; 3],
+    music_listen: HWND,
+    music_volume: HWND,
+    title_edit: HWND,
+    default_title: String,
     filename_preview: HWND,
     start_button: HWND,
     pause_button: HWND,
@@ -401,7 +417,7 @@ pub fn open(parent: HWND) {
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             720,
-            860,
+            908,
             None,
             None,
             hinstance,
@@ -793,7 +809,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     10,
                     380,
                     680,
-                    190,
+                    238,
                     hwnd,
                     HMENU(0),
                     None,
@@ -860,12 +876,48 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     None,
                 );
 
+                let default_title = crate::podcast_recorder::default_recording_title();
+                let label_title = CreateWindowExW(
+                    Default::default(),
+                    WC_STATIC,
+                    PCWSTR(to_wide(&i18n::tr(language, "podcast.recording_title")).as_ptr()),
+                    WS_CHILD | WS_VISIBLE,
+                    24,
+                    440,
+                    220,
+                    18,
+                    hwnd,
+                    HMENU(0),
+                    None,
+                    None,
+                );
+
+                let title_edit = CreateWindowExW(
+                    WS_EX_CLIENTEDGE,
+                    WC_EDIT,
+                    PCWSTR(to_wide(&default_title).as_ptr()),
+                    WS_CHILD
+                        | WS_VISIBLE
+                        | WS_TABSTOP
+                        | WINDOW_STYLE(
+                            windows::Win32::UI::WindowsAndMessaging::ES_AUTOHSCROLL as u32,
+                        ),
+                    24,
+                    462,
+                    220,
+                    26,
+                    hwnd,
+                    HMENU(PODCAST_ID_TITLE as isize),
+                    None,
+                    None,
+                );
+
                 let label_save = CreateWindowExW(
                     Default::default(),
                     WC_STATIC,
                     PCWSTR(to_wide(&labels.save_path).as_ptr()),
                     WS_CHILD | WS_VISIBLE,
-                    24,
+                    256,
                     440,
                     240,
                     18,
@@ -879,10 +931,15 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     WS_EX_CLIENTEDGE,
                     WC_EDIT,
                     PCWSTR::null(),
-                    WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                    24,
+                    WS_CHILD
+                        | WS_VISIBLE
+                        | WS_TABSTOP
+                        | WINDOW_STYLE(
+                            windows::Win32::UI::WindowsAndMessaging::ES_AUTOHSCROLL as u32,
+                        ),
+                    256,
                     462,
-                    500,
+                    268,
                     26,
                     hwnd,
                     HMENU(PODCAST_ID_SAVE_PATH as isize),
@@ -927,7 +984,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     WS_CHILD | WS_VISIBLE,
                     24,
                     520,
-                    636,
+                    265,
                     18,
                     hwnd,
                     HMENU(PODCAST_ID_FILENAME_PREVIEW as isize),
@@ -935,6 +992,27 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     None,
                 );
 
+                let music_listen = CreateWindowExW(
+                    Default::default(),
+                    WC_BUTTON,
+                    PCWSTR(to_wide(&i18n::tr(language, "podcast.music_listen")).as_ptr()),
+                    WS_CHILD
+                        | WS_VISIBLE
+                        | WS_TABSTOP
+                        | WINDOW_STYLE(
+                            (BS_AUTOCHECKBOX
+                                | windows::Win32::UI::WindowsAndMessaging::BS_MULTILINE)
+                                as u32,
+                        ),
+                    300,
+                    490,
+                    375,
+                    51,
+                    hwnd,
+                    HMENU(MUSIC_LISTEN as isize),
+                    None,
+                    None,
+                );
                 let split_sources = CreateWindowExW(
                     Default::default(),
                     WC_BUTTON,
@@ -942,7 +1020,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
                     24,
                     542,
-                    636,
+                    350,
                     22,
                     hwnd,
                     HMENU(PODCAST_ID_SPLIT_SOURCES as isize),
@@ -950,13 +1028,105 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     None,
                 );
 
+                let volume_label = CreateWindowExW(
+                    Default::default(),
+                    WC_STATIC,
+                    PCWSTR(to_wide(&i18n::tr(language, "podcast.music_volume")).as_ptr()),
+                    WS_CHILD | WS_VISIBLE,
+                    380,
+                    544,
+                    185,
+                    20,
+                    hwnd,
+                    HMENU(0),
+                    None,
+                    None,
+                );
+                let music_volume = CreateWindowExW(
+                    Default::default(),
+                    WC_COMBOBOXW,
+                    PCWSTR::null(),
+                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
+                    570,
+                    540,
+                    90,
+                    240,
+                    hwnd,
+                    HMENU(MUSIC_VOLUME as isize),
+                    None,
+                    None,
+                );
+                for percent in (0..=100).step_by(10) {
+                    SendMessageW(
+                        music_volume,
+                        CB_ADDSTRING,
+                        WPARAM(0),
+                        LPARAM(to_wide(&format!("{percent}%")).as_ptr() as isize),
+                    );
+                }
+                SendMessageW(music_volume, CB_SETCURSEL, WPARAM(2), LPARAM(0));
+                let mut music_edits = [HWND(0); 3];
+                let mut music_buttons = [HWND(0); 3];
+                for (index, key) in MUSIC_KEYS.iter().enumerate() {
+                    let x = 24 + index as i32 * 218;
+                    let label = CreateWindowExW(
+                        Default::default(),
+                        WC_STATIC,
+                        PCWSTR(to_wide(&i18n::tr(language, key)).as_ptr()),
+                        WS_CHILD | WS_VISIBLE,
+                        x,
+                        568,
+                        207,
+                        18,
+                        hwnd,
+                        HMENU(0),
+                        None,
+                        None,
+                    );
+                    music_edits[index] = CreateWindowExW(
+                        WS_EX_CLIENTEDGE,
+                        WC_EDIT,
+                        PCWSTR::null(),
+                        WS_CHILD
+                            | WS_VISIBLE
+                            | WS_TABSTOP
+                            | WINDOW_STYLE(
+                                windows::Win32::UI::WindowsAndMessaging::ES_AUTOHSCROLL as u32,
+                            ),
+                        x,
+                        587,
+                        132,
+                        24,
+                        hwnd,
+                        HMENU((MUSIC_EDIT + index) as isize),
+                        None,
+                        None,
+                    );
+                    music_buttons[index] = CreateWindowExW(
+                        Default::default(),
+                        WC_BUTTON,
+                        PCWSTR(to_wide(&labels.browse).as_ptr()),
+                        WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                        x + 134,
+                        587,
+                        72,
+                        24,
+                        hwnd,
+                        HMENU((MUSIC_BROWSE + index) as isize),
+                        None,
+                        None,
+                    );
+                    for control in [label, music_edits[index], music_buttons[index]] {
+                        SendMessageW(control, WM_SETFONT, WPARAM(hfont.0 as usize), LPARAM(1));
+                    }
+                }
                 let group_controls = CreateWindowExW(
                     Default::default(),
                     WC_STATIC,
                     PCWSTR(to_wide(&labels.controls_group).as_ptr()),
                     WS_CHILD | WS_VISIBLE | WINDOW_STYLE(BS_GROUPBOX as u32),
                     10,
-                    585,
+                    633,
                     680,
                     90,
                     hwnd,
@@ -971,7 +1141,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.start).as_ptr()),
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_DEFPUSHBUTTON as u32),
                     30,
-                    612,
+                    660,
                     110,
                     30,
                     hwnd,
@@ -986,7 +1156,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.pause).as_ptr()),
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP,
                     155,
-                    612,
+                    660,
                     110,
                     30,
                     hwnd,
@@ -1001,7 +1171,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.resume).as_ptr()),
                     WS_CHILD,
                     155,
-                    612,
+                    660,
                     110,
                     30,
                     hwnd,
@@ -1016,7 +1186,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.discard).as_ptr()),
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP,
                     280,
-                    612,
+                    660,
                     110,
                     30,
                     hwnd,
@@ -1031,7 +1201,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.stop).as_ptr()),
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP,
                     405,
-                    612,
+                    660,
                     120,
                     30,
                     hwnd,
@@ -1046,7 +1216,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.close).as_ptr()),
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP,
                     540,
-                    612,
+                    660,
                     120,
                     30,
                     hwnd,
@@ -1061,7 +1231,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.status_group).as_ptr()),
                     WS_CHILD | WS_VISIBLE | WINDOW_STYLE(BS_GROUPBOX as u32),
                     10,
-                    690,
+                    738,
                     680,
                     115,
                     hwnd,
@@ -1076,7 +1246,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.status_label).as_ptr()),
                     WS_CHILD | WS_VISIBLE,
                     24,
-                    715,
+                    763,
                     90,
                     18,
                     hwnd,
@@ -1091,7 +1261,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.status_idle).as_ptr()),
                     WS_CHILD | WS_VISIBLE,
                     125,
-                    715,
+                    763,
                     200,
                     18,
                     hwnd,
@@ -1106,7 +1276,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.hint_select_source).as_ptr()),
                     WS_CHILD | WS_VISIBLE,
                     24,
-                    738,
+                    786,
                     636,
                     18,
                     hwnd,
@@ -1121,7 +1291,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.elapsed_label).as_ptr()),
                     WS_CHILD | WS_VISIBLE,
                     350,
-                    715,
+                    763,
                     130,
                     18,
                     hwnd,
@@ -1136,7 +1306,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide("00:00:00").as_ptr()),
                     WS_CHILD | WS_VISIBLE,
                     490,
-                    715,
+                    763,
                     150,
                     18,
                     hwnd,
@@ -1151,7 +1321,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.level_mic).as_ptr()),
                     WS_CHILD | WS_VISIBLE,
                     24,
-                    762,
+                    810,
                     170,
                     18,
                     hwnd,
@@ -1166,7 +1336,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide("0").as_ptr()),
                     WS_CHILD | WS_VISIBLE,
                     200,
-                    762,
+                    810,
                     80,
                     18,
                     hwnd,
@@ -1181,7 +1351,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.level_system).as_ptr()),
                     WS_CHILD | WS_VISIBLE,
                     350,
-                    762,
+                    810,
                     170,
                     18,
                     hwnd,
@@ -1196,7 +1366,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide("0").as_ptr()),
                     WS_CHILD | WS_VISIBLE,
                     526,
-                    762,
+                    810,
                     80,
                     18,
                     hwnd,
@@ -1211,7 +1381,7 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     PCWSTR(to_wide(&labels.hint_select_source).as_ptr()),
                     WS_CHILD,
                     24,
-                    785,
+                    833,
                     636,
                     18,
                     hwnd,
@@ -1250,9 +1420,14 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     format_combo,
                     label_bitrate,
                     bitrate_combo,
+                    label_title,
+                    title_edit,
                     label_save,
                     save_path,
                     browse_button,
+                    music_listen,
+                    volume_label,
+                    music_volume,
                     label_filename,
                     filename_preview,
                     group_controls,
@@ -1312,6 +1487,12 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     // VIDEO REMOVED: include_video, monitor_combo, video_unavailable_text removed
                     format_combo,
                     bitrate_combo,
+                    title_edit,
+                    default_title,
+                    music_edits,
+                    music_buttons,
+                    music_listen,
+                    music_volume,
                     save_path,
                     filename_preview,
                     start_button,
@@ -1342,6 +1523,12 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                 };
 
                 // VIDEO REMOVED: populate_monitors removed
+                for (edit, path) in music_edits[1..]
+                    .iter()
+                    .zip([&settings.podcast_intro_path, &settings.podcast_outro_path])
+                {
+                    crate::log_if_err!(SetWindowTextW(*edit, PCWSTR(to_wide(path).as_ptr())));
+                }
                 apply_settings_to_ui(&mut state, &settings);
                 ensure_system_audio_for_application_capture(&state);
                 update_source_controls(&state);
@@ -1578,6 +1765,38 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                         }
                         handled = true;
                     }
+                    id if (MUSIC_BROWSE..MUSIC_BROWSE + 3).contains(&id) => {
+                        let index = id - MUSIC_BROWSE;
+                        let title = i18n::tr(state.language, MUSIC_KEYS[index]);
+                        if let Some(path) =
+                            super::media_cutter_window::choose(hwnd, false, false, &title, None)
+                        {
+                            crate::log_if_err!(SetWindowTextW(
+                                state.music_edits[index],
+                                PCWSTR(to_wide(&path.to_string_lossy()).as_ptr())
+                            ));
+                            if index != 0 {
+                                persist_settings(state);
+                            }
+                        }
+                        handled = true;
+                    }
+                    MUSIC_EDIT if code == EN_CHANGE as u16 => {
+                        update_recording_controls(state);
+                        handled = true;
+                    }
+                    id if (MUSIC_EDIT + 1..MUSIC_EDIT + 3).contains(&id) => {
+                        if code == windows::Win32::UI::WindowsAndMessaging::EN_KILLFOCUS as u16 {
+                            persist_settings(state);
+                        }
+                        handled = true;
+                    }
+                    PODCAST_ID_TITLE => {
+                        if code == EN_CHANGE as u16 {
+                            update_filename_preview(state);
+                        }
+                        handled = true;
+                    }
                     PODCAST_ID_SAVE_PATH => {
                         if code == EN_CHANGE as u16 {
                             update_filename_preview(state);
@@ -1683,6 +1902,14 @@ fn podcast_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                 if with_podcast_state(hwnd, |state| {
                     state.saving_dialog = HWND(0);
                     state.save_cancel = None;
+                    if selected_recording_title(state) == state.default_title {
+                        state.default_title = crate::podcast_recorder::default_recording_title();
+                        crate::log_if_err!(SetWindowTextW(
+                            state.title_edit,
+                            PCWSTR(to_wide(&state.default_title).as_ptr())
+                        ));
+                    }
+                    update_recording_controls(state);
                     if with_state(state.parent, |app| {
                         app.podcast_save_window = HWND(0);
                     })
@@ -2454,6 +2681,29 @@ fn update_recording_controls(state: &PodcastState) {
                 && !state.discarding
                 && state.save_cancel.is_none(),
         );
+        EnableWindow(
+            state.title_edit,
+            !recording && !paused && !state.discarding && state.save_cancel.is_none(),
+        );
+        for control in state
+            .music_edits
+            .into_iter()
+            .chain(state.music_buttons)
+            .chain([state.music_volume])
+        {
+            EnableWindow(
+                control,
+                !recording && !paused && !state.discarding && state.save_cancel.is_none(),
+            );
+        }
+        EnableWindow(
+            state.music_listen,
+            !recording
+                && !paused
+                && !state.discarding
+                && state.save_cancel.is_none()
+                && music_path(state.music_edits[0]).is_some(),
+        );
         EnableWindow(state.pause_button, recording || paused);
         if let Err(_e) = SetWindowTextW(state.pause_button, PCWSTR(pause_wide.as_ptr())) {
             crate::log_debug(&format!("Error: {:?}", _e));
@@ -2623,11 +2873,11 @@ fn update_filename_preview(state: &PodcastState) {
         PodcastFormat::Mp3 => "mp3",
         PodcastFormat::Wav => "wav",
     };
-    let timestamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S");
+    let title = selected_recording_title(state);
     let name = if is_checked(state.split_sources) && split_sources_available(state) {
-        format!("Podcast_{timestamp}_microphone.{ext}; Podcast_{timestamp}_system_audio.{ext}")
+        format!("{title}_microphone.{ext}; {title}_system_audio.{ext}")
     } else {
-        format!("Podcast_{timestamp}.{ext}")
+        format!("{title}.{ext}")
     };
     let wide = to_wide(&name);
     unsafe {
@@ -2916,6 +3166,22 @@ fn start_recording_action(state: &mut PodcastState, _hwnd: HWND) {
         output_format: selected_format(state),
         mp3_bitrate: selected_bitrate(state),
         save_folder: selected_save_folder(state),
+        title: Some(selected_recording_title(state)),
+        music: crate::podcast_recorder::PodcastMusic {
+            listen_while_recording: is_checked(state.music_listen),
+            background: music_path(state.music_edits[0]),
+            intro: music_path(state.music_edits[1]),
+            outro: music_path(state.music_edits[2]),
+            volume_percent: (crate::send_message_w_safe(
+                state.music_volume,
+                CB_GETCURSEL,
+                WPARAM(0),
+                LPARAM(0),
+            )
+            .0
+            .clamp(0, 10)
+                * 10) as u8,
+        },
     };
     match start_recording(config) {
         Ok(recorder) => {
@@ -3129,6 +3395,8 @@ fn persist_settings(state: &PodcastState) {
             app.settings.podcast_microphone_gain = mic_gain;
             app.settings.podcast_include_system_audio = include_system;
             app.settings.podcast_split_sources = split_sources;
+            app.settings.podcast_intro_path = edit_value(state.music_edits[1]);
+            app.settings.podcast_outro_path = edit_value(state.music_edits[2]);
             app.settings.podcast_system_device_id = system_device_id;
             app.settings.podcast_system_gain = system_gain;
             app.settings.podcast_system_capture_mode = system_capture_mode;
@@ -3370,6 +3638,22 @@ fn refresh_single_app_list(
             LPARAM(0),
         );
     }
+}
+
+fn edit_value(edit: HWND) -> String {
+    let mut buf = vec![0u16; crate::get_window_text_length_w_safe(edit) as usize + 1];
+    let len = crate::get_window_text_w_safe(edit, &mut buf) as usize;
+    String::from_utf16_lossy(&buf[..len])
+}
+
+fn music_path(edit: HWND) -> Option<PathBuf> {
+    let text = edit_value(edit);
+    let value = text.trim();
+    (!value.is_empty()).then(|| PathBuf::from(value))
+}
+
+fn selected_recording_title(state: &PodcastState) -> String {
+    crate::podcast_recorder::recording_title(&edit_value(state.title_edit), &state.default_title)
 }
 
 fn selected_save_folder(state: &PodcastState) -> PathBuf {

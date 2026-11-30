@@ -820,6 +820,10 @@ pub struct AppSettings {
     pub podcast_include_system_audio: bool,
     #[serde(default)]
     pub podcast_split_sources: bool,
+    #[serde(default)]
+    pub podcast_intro_path: String,
+    #[serde(default)]
+    pub podcast_outro_path: String,
     pub podcast_system_device_id: String,
     pub podcast_system_gain: f32,
     #[serde(default)]
@@ -1423,6 +1427,8 @@ impl Default for AppSettings {
             dictation_microphone_device_id: PODCAST_DEVICE_DEFAULT.to_string(),
             podcast_include_system_audio: true,
             podcast_split_sources: false,
+            podcast_intro_path: String::new(),
+            podcast_outro_path: String::new(),
             podcast_system_device_id: PODCAST_DEVICE_DEFAULT.to_string(),
             podcast_system_gain: 1.0,
             podcast_system_capture_mode: PodcastSystemCaptureMode::AllSystem,

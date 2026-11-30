@@ -6,6 +6,7 @@ Version 0.9.35 – 2026-11-30
 2. Les résultats de recherche de SonarTube indiquent désormais quand une vidéo a été publiée, par exemple « il y a 4 heures », si YouTube fournit cette information. À côté du nombre de vues, vous pouvez aussi lire la durée en toutes lettres, par exemple « 5 minutes et 35 secondes ».
 3. Dans « Enregistrer sous », choisissez HTML, PDF, Markdown ou texte brut. La conversion du HTML en Markdown conserve les titres, les liens, les listes, le gras et l’italique. Ctrl+S enregistre les modifications suivantes dans le format choisi.
 4. Pendant la lecture d’une vidéo, appuyez sur F ou choisissez « Lecture → Vidéo en plein écran » pour passer en plein écran. Appuyez sur Échap pour retrouver la taille précédente de la fenêtre sans interrompre la lecture. Cette commande apparaît uniquement si l’option « Affichage → Afficher la vidéo pendant la lecture » est activée.
+5. Lors de l’enregistrement d’un podcast, vous pouvez modifier le titre proposé avant le champ de l’emplacement de sauvegarde. Vous pouvez ajouter un générique de début, un générique de fin et une musique de fond qui tourne en boucle sous la voix. Son volume, réglé initialement à 20 %, est ajustable. Pour l’écouter pendant l’enregistrement, cochez la case d’écoute, décochée par défaut. Utilisez un casque ou des écouteurs pour éviter que le micro capte la musique une seconde fois. L’écoute suit les pauses et les reprises de l’enregistrement.
 
 Version 0.9.34 – 2026-11-25
 

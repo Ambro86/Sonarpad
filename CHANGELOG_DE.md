@@ -6,6 +6,7 @@ Version 0.9.35 – 2026-11-30
 2. Die Suchergebnisse in SonarTube zeigen jetzt an, wann ein Video veröffentlicht wurde, zum Beispiel „vor 4 Stunden“, sofern YouTube diese Angabe liefert. Neben der Aufrufzahl wird auch die Dauer in Worten angezeigt, zum Beispiel „5 Minuten und 35 Sekunden“.
 3. Unter „Speichern unter“ stehen HTML, PDF, Markdown und reiner Text zur Auswahl. Beim Konvertieren von HTML in Markdown bleiben Überschriften, Links, Listen und Hervorhebungen erhalten. Strg+S speichert weitere Änderungen im gewählten Format.
 4. Drücken Sie beim Ansehen eines Videos F oder wählen Sie „Wiedergabe → Video im Vollbild“, um in den Vollbildmodus zu wechseln. Mit Esc kehren Sie zur vorherigen Fenstergröße zurück, während das Video weiterläuft. Dieser Menüpunkt erscheint nur, wenn „Ansicht → Video während der Wiedergabe anzeigen“ aktiviert ist.
+5. Bei der Podcastaufnahme können Sie den vorgeschlagenen Titel vor dem Feld für den Speicherort ändern. Sie können einen Vorspann, einen Abspann und Hintergrundmusik hinzufügen, die sich während des gesprochenen Teils wiederholt. Die Musiklautstärke ist auf 20 % voreingestellt und lässt sich anpassen. Zum Mithören während der Aufnahme aktivieren Sie das standardmäßig ausgeschaltete Kontrollkästchen. Verwenden Sie Kopfhörer, damit das Mikrofon die Musik nicht ein zweites Mal aufnimmt. Das Mithören pausiert und startet zusammen mit der Aufnahme.
 
 Version 0.9.34 – 2026-11-25
 

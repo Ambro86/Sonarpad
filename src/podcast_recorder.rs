@@ -1,6 +1,4 @@
-use crate::audio_utils;
 use crate::com_guard::ComGuard;
-use crate::mf_encoder;
 use crate::settings;
 use crate::settings::{PODCAST_DEVICE_DEFAULT, PodcastFormat};
 use chrono::Local;
@@ -368,6 +366,8 @@ pub struct RecorderConfig {
     pub output_format: PodcastFormat,
     pub mp3_bitrate: u32,
     pub save_folder: PathBuf,
+    pub title: Option<String>,
+    pub music: PodcastMusic,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -380,6 +380,7 @@ pub enum RecorderStatus {
 }
 
 pub struct RecorderHandle {
+    music_monitor: Option<rodio::Sink>,
     shared: Arc<SharedState>,
     buffer: Arc<MixBuffer>,
     stop: Arc<AtomicBool>,
@@ -428,6 +429,59 @@ pub struct LevelSnapshot {
     pub system_peak: u32,
 }
 
+pub(crate) fn default_recording_title() -> String {
+    format!("Podcast_{}", Local::now().format("%Y-%m-%d_%H-%M-%S"))
+}
+
+pub(crate) fn recording_title(input: &str, fallback: &str) -> String {
+    let mut name = crate::sanitize_filename(input);
+    if name.is_empty() {
+        return fallback.to_owned();
+    }
+    // Windows also reserves device names followed by an extension.
+    if let Some((prefix, _)) = name.split_once('.')
+        && crate::is_reserved_filename(prefix)
+    {
+        name.insert(prefix.len(), '_');
+    }
+    name
+}
+
+fn available_recording_title(
+    folder: &Path,
+    name: &str,
+    ext: &str,
+    split: bool,
+) -> Result<String, String> {
+    let suffixes: &[&str] = if split {
+        &["_microphone", "_system_audio"]
+    } else {
+        &[""]
+    };
+    for number in 1.. {
+        let candidate = if number == 1 {
+            name.to_owned()
+        } else {
+            format!("{name} ({number})")
+        };
+        let mut available = true;
+        for suffix in suffixes {
+            if folder
+                .join(format!("{candidate}{suffix}.{ext}"))
+                .try_exists()
+                .map_err(|err| err.to_string())?
+            {
+                available = false;
+                break;
+            }
+        }
+        if available {
+            return Ok(candidate);
+        }
+    }
+    unreachable!()
+}
+
 pub fn start_recording(config: RecorderConfig) -> Result<RecorderHandle, String> {
     if !config.include_mic && !config.include_system {
         return Err("No sources selected.".to_string());
@@ -443,14 +497,15 @@ pub fn start_recording(config: RecorderConfig) -> Result<RecorderHandle, String>
     }
     crate::log_if_err!(std::fs::create_dir_all(&output_folder));
 
-    let timestamp = Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
-    let base_name = format!("Podcast_{timestamp}");
+    let title = config.title.unwrap_or_else(default_recording_title);
 
     let extension = match config.output_format {
         PodcastFormat::Mp3 => "mp3",
         PodcastFormat::Wav => "wav",
     };
     let split_mic_system = config.split_mic_system && config.include_mic && config.include_system;
+    let base_name = available_recording_title(&output_folder, &title, extension, split_mic_system)?;
+    let temp_name = uuid::Uuid::new_v4();
     let (
         output_path,
         secondary_output_path,
@@ -462,17 +517,17 @@ pub fn start_recording(config: RecorderConfig) -> Result<RecorderHandle, String>
         (
             output_folder.join(format!("{base_name}_microphone.{extension}")),
             Some(output_folder.join(format!("{base_name}_system_audio.{extension}"))),
-            output_folder.join(format!("{base_name}_microphone.wav.tmp")),
-            output_folder.join(format!("{base_name}_microphone_tmp.mp3")),
-            Some(output_folder.join(format!("{base_name}_system_audio.wav.tmp"))),
-            Some(output_folder.join(format!("{base_name}_system_audio_tmp.mp3"))),
+            output_folder.join(format!("{temp_name}_microphone.wav.tmp")),
+            output_folder.join(format!("{temp_name}_microphone_tmp.mp3")),
+            Some(output_folder.join(format!("{temp_name}_system_audio.wav.tmp"))),
+            Some(output_folder.join(format!("{temp_name}_system_audio_tmp.mp3"))),
         )
     } else {
         (
             output_folder.join(format!("{base_name}.{extension}")),
             None,
-            output_folder.join(format!("{base_name}.wav.tmp")),
-            output_folder.join(format!("{base_name}_tmp.mp3")),
+            output_folder.join(format!("{temp_name}.wav.tmp")),
+            output_folder.join(format!("{temp_name}_tmp.mp3")),
             None,
             None,
         )
@@ -519,6 +574,35 @@ pub fn start_recording(config: RecorderConfig) -> Result<RecorderHandle, String>
         0
     };
     let mix_buffer = Arc::new(MixBuffer::new(system_stream_count)?);
+    let mut music_options = config.music;
+    let monitor = if let Some(path) = music_options
+        .background
+        .as_deref()
+        .filter(|_| music_options.listen_while_recording)
+    {
+        let monitor = music::open_music_monitor(path, music_options.volume_percent)?;
+        // Full-device loopback on the playback endpoint already captures the monitor.
+        if config.include_system
+            && config.system_gain > 0.0
+            && single_app_process_id.is_none()
+            && config.selected_app_process_ids.is_empty()
+        {
+            let _com = ComGuard::new_mta().map_err(|e| e.to_string())?;
+            let capture = resolve_device_with_name(
+                &config.system_device_id,
+                &config.system_device_name,
+                true,
+            )?;
+            let playback = resolve_device(PODCAST_DEVICE_DEFAULT, true)?;
+            if device_id(&capture).is_some_and(|id| Some(id) == device_id(&playback)) {
+                music_options.background = None;
+            }
+        }
+        Some(monitor)
+    } else {
+        None
+    };
+    let music = PreparedMusic::open(music_options)?;
     let mut threads = Vec::new();
 
     if config.include_mic {
@@ -634,12 +718,15 @@ pub fn start_recording(config: RecorderConfig) -> Result<RecorderHandle, String>
     }
 
     let keep_awake_stop = stop.clone();
-    threads.push(thread::spawn(move || keep_awake_loop(keep_awake_stop)));
+    let (monitor_stream, music_monitor) = monitor.unzip();
+    threads.push(thread::spawn(move || {
+        let _monitor_stream = monitor_stream;
+        keep_awake_loop(keep_awake_stop)
+    }));
 
     let writer_buffer = mix_buffer.clone();
     let writer_shared = shared.clone();
     let writer_stop = stop.clone();
-    let writer_paused = paused.clone();
     let writer_bitrate = config.mp3_bitrate;
     let writer_format = config.output_format;
     let primary_writer_path = match writer_format {
@@ -651,31 +738,16 @@ pub fn start_recording(config: RecorderConfig) -> Result<RecorderHandle, String>
         PodcastFormat::Wav => secondary_temp_wav.clone(),
     };
     threads.push(thread::spawn(move || {
-        let result = if let Some(system_path) = secondary_writer_path {
-            write_split_audio(
-                SplitWriterConfig {
-                    mic_path: primary_writer_path,
-                    system_path,
-                    format: writer_format,
-                    mp3_bitrate: writer_bitrate,
-                },
-                writer_buffer,
-                writer_stop.clone(),
-                writer_paused,
-            )
-        } else {
-            write_mixed_audio(
-                WriterConfig {
-                    path: primary_writer_path,
-                    format: writer_format,
-                    mp3_bitrate: writer_bitrate,
-                },
-                writer_buffer,
-                writer_shared.clone(),
-                writer_stop.clone(),
-                writer_paused,
-            )
-        };
+        let result = write_podcast_audio(
+            &primary_writer_path,
+            secondary_writer_path.as_deref(),
+            writer_format,
+            writer_bitrate,
+            &writer_buffer,
+            &writer_shared,
+            &writer_stop,
+            music,
+        );
         if let Err(err) = &result {
             if let Ok(mut error) = writer_shared.last_error.lock() {
                 *error = Some(err.clone());
@@ -688,7 +760,11 @@ pub fn start_recording(config: RecorderConfig) -> Result<RecorderHandle, String>
         result
     }));
 
+    if let Some(sink) = &music_monitor {
+        sink.play();
+    }
     Ok(RecorderHandle {
+        music_monitor,
         shared,
         buffer: mix_buffer,
         stop,
@@ -708,6 +784,9 @@ pub fn start_recording(config: RecorderConfig) -> Result<RecorderHandle, String>
 impl RecorderHandle {
     pub fn pause(&self) {
         if !self.paused.swap(true, Ordering::SeqCst) {
+            if let Some(sink) = &self.music_monitor {
+                sink.pause();
+            }
             self.buffer.pause();
             if let Ok(mut paused_at) = self.shared.paused_at.lock() {
                 *paused_at = Some(Instant::now());
@@ -721,6 +800,9 @@ impl RecorderHandle {
     pub fn resume(&self) {
         if self.paused.swap(false, Ordering::SeqCst) {
             self.buffer.resume();
+            if let Some(sink) = &self.music_monitor {
+                sink.play();
+            }
             let now = Instant::now();
             if let Ok(mut paused_at) = self.shared.paused_at.lock()
                 && let Some(start) = paused_at.take()
@@ -757,6 +839,9 @@ impl RecorderHandle {
 
     /// Stop capture and discard the unfinished recording without publishing a file.
     pub fn discard(mut self) -> Result<(), String> {
+        if let Some(sink) = &self.music_monitor {
+            sink.stop();
+        }
         self.buffer.finish();
         self.paused.store(false, Ordering::SeqCst);
         self.stop.store(true, Ordering::SeqCst);
@@ -821,6 +906,9 @@ impl RecorderHandle {
         crate::log_debug("Stopping podcast recording");
 
         // Freeze the timeline before draining capture and encoder queues.
+        if let Some(sink) = &self.music_monitor {
+            sink.stop();
+        }
         self.buffer.finish();
         self.stop.store(true, Ordering::SeqCst);
         crate::log_debug("Signaled encoder to stop");
@@ -958,10 +1046,13 @@ impl RecorderHandle {
 }
 
 fn rename_atomic(src: &Path, dest: &Path) -> Result<(), String> {
-    if dest.exists() {
-        crate::log_if_err!(std::fs::remove_file(dest));
+    use std::os::windows::ffi::OsStrExt;
+    let src: Vec<_> = src.as_os_str().encode_wide().chain(Some(0)).collect();
+    let dest: Vec<_> = dest.as_os_str().encode_wide().chain(Some(0)).collect();
+    unsafe {
+        windows::Win32::Storage::FileSystem::MoveFileW(PCWSTR(src.as_ptr()), PCWSTR(dest.as_ptr()))
     }
-    std::fs::rename(src, dest).map_err(|e| e.to_string())
+    .map_err(|err| err.to_string())
 }
 
 fn keep_awake_loop(stop: Arc<AtomicBool>) -> Result<(), String> {
@@ -1213,187 +1304,10 @@ fn mixed_chunk(mic: Vec<f32>, system: Vec<f32>, shared: &SharedState, streams: u
         .collect()
 }
 
-struct WriterConfig {
-    path: PathBuf,
-    format: PodcastFormat,
-    mp3_bitrate: u32,
-}
-
-fn write_mixed_audio(
-    config: WriterConfig,
-    buffer: Arc<MixBuffer>,
-    shared: Arc<SharedState>,
-    stop: Arc<AtomicBool>,
-    paused: Arc<AtomicBool>,
-) -> Result<(), String> {
-    match config.format {
-        PodcastFormat::Mp3 => write_mixed_audio_mp3(
-            config.path,
-            config.mp3_bitrate,
-            buffer,
-            shared,
-            stop,
-            paused,
-        ),
-        PodcastFormat::Wav => write_mixed_audio_wav(config.path, buffer, shared, stop, paused),
-    }
-}
-
-fn write_mixed_audio_wav(
-    path: PathBuf,
-    buffer: Arc<MixBuffer>,
-    shared: Arc<SharedState>,
-    stop: Arc<AtomicBool>,
-    _paused: Arc<AtomicBool>,
-) -> Result<(), String> {
-    let mut writer =
-        audio_utils::WavWriter::create(&path, TARGET_SAMPLE_RATE, TARGET_CHANNELS, TARGET_BITS)
-            .map_err(|e| e.to_string())?;
-
-    while let Some((mic, system)) = buffer.next_chunk(&stop) {
-        let streams = buffer
-            .inner
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .system
-            .len();
-        let mixed = mixed_chunk(mic, system, &shared, streams);
-        writer
-            .write_samples_f32(&mixed)
-            .map_err(|e| e.to_string())?;
-    }
-    writer.finalize().map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-fn write_mixed_audio_mp3(
-    path: PathBuf,
-    mp3_bitrate: u32,
-    buffer: Arc<MixBuffer>,
-    shared: Arc<SharedState>,
-    stop: Arc<AtomicBool>,
-    _paused: Arc<AtomicBool>,
-) -> Result<(), String> {
-    let mut writer = mf_encoder::Mp3StreamWriter::create(
-        &path,
-        mp3_bitrate,
-        TARGET_SAMPLE_RATE,
-        TARGET_CHANNELS,
-    )?;
-    while let Some((mic, system)) = buffer.next_chunk(&stop) {
-        let streams = buffer
-            .inner
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .system
-            .len();
-        let mixed = mixed_chunk(mic, system, &shared, streams);
-        let pcm: Vec<i16> = mixed
-            .into_iter()
-            .map(|sample| (sample * i16::MAX as f32) as i16)
-            .collect();
-        writer.write_i16(&pcm)?;
-    }
-    writer.finalize()?;
-    Ok(())
-}
-
-struct SplitWriterConfig {
-    mic_path: PathBuf,
-    system_path: PathBuf,
-    format: PodcastFormat,
-    mp3_bitrate: u32,
-}
-
-fn write_split_audio(
-    config: SplitWriterConfig,
-    buffer: Arc<MixBuffer>,
-    stop: Arc<AtomicBool>,
-    paused: Arc<AtomicBool>,
-) -> Result<(), String> {
-    match config.format {
-        PodcastFormat::Mp3 => write_split_audio_mp3(
-            config.mic_path,
-            config.system_path,
-            config.mp3_bitrate,
-            buffer,
-            stop,
-            paused,
-        ),
-        PodcastFormat::Wav => {
-            write_split_audio_wav(config.mic_path, config.system_path, buffer, stop, paused)
-        }
-    }
-}
-
-fn write_split_audio_wav(
-    mic_path: PathBuf,
-    system_path: PathBuf,
-    buffer: Arc<MixBuffer>,
-    stop: Arc<AtomicBool>,
-    _paused: Arc<AtomicBool>,
-) -> Result<(), String> {
-    let mut mic_writer =
-        audio_utils::WavWriter::create(&mic_path, TARGET_SAMPLE_RATE, TARGET_CHANNELS, TARGET_BITS)
-            .map_err(|e| e.to_string())?;
-    let mut system_writer = audio_utils::WavWriter::create(
-        &system_path,
-        TARGET_SAMPLE_RATE,
-        TARGET_CHANNELS,
-        TARGET_BITS,
-    )
-    .map_err(|e| e.to_string())?;
-
-    while let Some((mic, system)) = buffer.next_chunk(&stop) {
-        mic_writer
-            .write_samples_f32(&mic)
-            .map_err(|e| e.to_string())?;
-        system_writer
-            .write_samples_f32(&system)
-            .map_err(|e| e.to_string())?;
-    }
-    mic_writer.finalize().map_err(|e| e.to_string())?;
-    system_writer.finalize().map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-fn write_split_audio_mp3(
-    mic_path: PathBuf,
-    system_path: PathBuf,
-    mp3_bitrate: u32,
-    buffer: Arc<MixBuffer>,
-    stop: Arc<AtomicBool>,
-    _paused: Arc<AtomicBool>,
-) -> Result<(), String> {
-    let mut mic_writer = mf_encoder::Mp3StreamWriter::create(
-        &mic_path,
-        mp3_bitrate,
-        TARGET_SAMPLE_RATE,
-        TARGET_CHANNELS,
-    )?;
-    let mut system_writer = mf_encoder::Mp3StreamWriter::create(
-        &system_path,
-        mp3_bitrate,
-        TARGET_SAMPLE_RATE,
-        TARGET_CHANNELS,
-    )?;
-
-    while let Some((mic, system)) = buffer.next_chunk(&stop) {
-        let mic_pcm: Vec<i16> = mic
-            .into_iter()
-            .map(|sample| (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16)
-            .collect();
-        let system_pcm: Vec<i16> = system
-            .into_iter()
-            .map(|sample| (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16)
-            .collect();
-        mic_writer.write_i16(&mic_pcm)?;
-        system_writer.write_i16(&system_pcm)?;
-    }
-    mic_writer.finalize()?;
-    system_writer.finalize()?;
-    Ok(())
-}
+#[path = "podcast_music.rs"]
+mod music;
+pub(crate) use music::PodcastMusic;
+use music::{PreparedMusic, write_podcast_audio};
 
 #[derive(Clone)]
 struct CaptureOptions {
@@ -2273,6 +2187,34 @@ mod synchronization_tests {
     use super::*;
 
     #[test]
+    fn podcast_title_preserves_default_and_existing_recordings() -> Result<(), String> {
+        let fallback = default_recording_title();
+        assert!(fallback.starts_with("Podcast_"));
+        assert_eq!(recording_title("  ", &fallback), fallback);
+        assert_eq!(recording_title("Puntata: uno", &fallback), "Puntata  uno");
+        assert_eq!(recording_title("NUL.test", &fallback), "NUL_.test");
+        let folder = tempfile::tempdir().map_err(|err| err.to_string())?;
+        for (split, ext, file) in [
+            (false, "mp3", "Puntata.mp3"),
+            (true, "wav", "Puntata_system_audio.wav"),
+        ] {
+            let name = || available_recording_title(folder.path(), "Puntata", ext, split);
+            assert_eq!(name()?, "Puntata");
+            let saved = folder.path().join(file);
+            std::fs::write(&saved, b"original").map_err(|err| err.to_string())?;
+            assert_eq!(name()?, "Puntata (2)");
+            let tmp = folder.path().join("new.tmp");
+            std::fs::write(&tmp, b"new").map_err(|err| err.to_string())?;
+            assert!(rename_atomic(&tmp, &saved).is_err());
+            assert_eq!(
+                std::fs::read(saved).map_err(|err| err.to_string())?,
+                b"original"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn discard_removes_all_temporary_recordings_but_preserves_published_file() -> Result<(), String>
     {
         let folder = std::env::temp_dir().join(format!(
@@ -2293,6 +2235,7 @@ mod synchronization_tests {
             std::fs::write(path, b"example").map_err(|e| e.to_string())?;
         }
         let handle = RecorderHandle {
+            music_monitor: None,
             shared: Arc::new(SharedState::new(true, true)),
             buffer: Arc::new(MixBuffer::new(2)?),
             stop: Arc::new(AtomicBool::new(false)),

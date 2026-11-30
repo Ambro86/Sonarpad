@@ -6,6 +6,7 @@ Version 0.9.35 – 2026-11-30
 2. „SonarTube“ paieškos rezultatuose dabar rodoma, kada vaizdo įrašas buvo paskelbtas, pavyzdžiui, „prieš 4 valandas“, jei „YouTube“ pateikia šią informaciją. Šalia peržiūrų skaičiaus taip pat rodoma įrašo trukmė žodžiais, pavyzdžiui, „5 minutės ir 35 sekundės“.
 3. Išsaugoti kaip → HTML, PDF, Markdown, TXT. Konvertuojant HTML į Markdown išsaugomos antraštės, nuorodos, sąrašai, paryškintas tekstas ir kursyvas. Paspaudus Ctrl+S, tolesni pakeitimai išsaugomi pasirinktu formatu.
 4. Žiūrėdami vaizdo įrašą paspauskite F arba pasirinkite „Atkūrimas → Vaizdas visame ekrane“, kad vaizdas užimtų visą ekraną. Paspaudus Esc grąžinamas ankstesnis lango dydis, o įrašas grojamas toliau. Šis meniu punktas rodomas tik įjungus parinktį „Peržiūrėti → Rodyti vaizdo įrašą atkūrimo metu“.
+5. Įrašydami tinklalaidę galite pakeisti siūlomą pavadinimą laukelyje prieš įrašymo vietą. Galite pridėti pradžios ir pabaigos melodijas bei kalbant pasikartojančią foninę muziką. Pradinis muzikos garsumas yra 20 % ir jį galima keisti. Norėdami girdėti muziką įrašymo metu, pažymėkite klausymosi langelį, kuris iš pradžių nepažymėtas. Naudokite ausines, kad mikrofonas muzikos neįrašytų antrą kartą. Pristabdžius ir pratęsus įrašymą, taip pat pristabdoma ir pratęsiama muzika.
 
 Version 0.9.34 – 2026-11-25
 

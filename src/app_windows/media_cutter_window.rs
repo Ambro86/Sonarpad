@@ -1747,7 +1747,7 @@ fn choose_project(
         })
     }
 }
-fn choose(
+pub(super) fn choose(
     hwnd: HWND,
     save: bool,
     video: bool,

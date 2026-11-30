@@ -6,6 +6,7 @@ Version 0.9.35 – 2026-11-30
 2. Sökresultaten i SonarTube visar nu när en video publicerades, till exempel ”för 4 timmar sedan”, om YouTube anger det. Bredvid antalet visningar kan du också läsa videons längd i ord, till exempel ”5 minuter och 35 sekunder”.
 3. Spara som → HTML, PDF, Markdown, TXT. Konvertering från HTML till Markdown bevarar rubriker, länkar, listor, fetstil och kursiv stil. Ctrl+S sparar fortsatta ändringar i det valda formatet.
 4. När du tittar på en video kan du trycka på F eller välja ”Uppspelning → Video i helskärm” för att visa den i helskärm. Tryck på Esc för att återställa fönstrets tidigare storlek medan videon fortsätter att spelas upp. Menyalternativet visas bara när ”Visa → Visa video under uppspelning” är aktiverat.
+5. När du spelar in en podd kan du ändra den föreslagna titeln i fältet före sökvägen. Du kan lägga till en inledningsjingel, en avslutningsjingel och bakgrundsmusik som upprepas medan du pratar. Musikvolymen är från början 20 % och kan justeras. Vill du höra musiken under inspelningen markerar du kryssrutan för medhörning, som är avmarkerad från början. Använd hörlurar så att mikrofonen inte spelar in musiken en gång till. Medhörningen pausas och återupptas tillsammans med inspelningen.
 
 Version 0.9.34 – 2026-11-25
 
