@@ -1,4 +1,5 @@
 {
+  "audio_description.user_prompt": "Petunjuk untuk Gemini (opsional). Misalnya, fokuslah pada pakaian atau gunakan bahasa yang lebih sederhana.",
   "audio_description.tmdb.title": "Film atau serial (opsional)",
   "audio_description.tmdb.year": "Tahun (opsional)",
   "audio_description.tmdb.production": "Pilih film atau serial",

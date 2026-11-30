@@ -7,6 +7,7 @@ Version 0.9.35 – 2026-11-30
 3. Sačuvaj kao → HTML, PDF, Markdown, TXT. Konverzija iz HTML-a u Markdown čuva naslove, veze, liste, podebljani i kurzivni tekst. Ctrl+S čuva naredne izmene u izabranom formatu.
 4. Dok gledate video, pritisnite F ili izaberite „Reprodukcija → Video preko celog ekrana“ za prikaz preko celog ekrana. Pritisnite Esc da vratite prozor na prethodnu veličinu bez prekidanja reprodukcije. Ova stavka menija prikazuje se samo kada je uključena opcija „Prikaz → Prikaži video tokom reprodukcije“.
 5. Pri snimanju podkasta možete promeniti ponuđeni naslov u polju pre putanje za čuvanje. Možete dodati uvodnu i odjavnu špicu, kao i pozadinsku muziku koja se ponavlja dok govorite. Početna jačina muzike je 20% i može se menjati. Da biste je čuli tokom snimanja, označite polje za slušanje, koje je podrazumevano isključeno. Koristite slušalice da mikrofon ne bi ponovo snimio muziku. Slušanje se pauzira i nastavlja zajedno sa snimanjem.
+6. Pri izradi audio-opisa možete dati dodatna uputstva za Gemini, na primer „Opiši pre svega odeću“ ili „Obrati pažnju na poglede koje likovi razmenjuju“. Za sportski prenos pokušajte sa „Opisuj prvenstveno akcije na terenu“. Možete zatražiti i jednostavniji jezik ili manje formalan ton. Ako polje ostavite prazno, audio-opis se pravi kao i ranije.
 
 Version 0.9.34 – 2026-11-25
 

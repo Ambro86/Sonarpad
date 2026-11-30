@@ -95,6 +95,7 @@ const ID_ALLOW_DIALOGUE_OVERLAP: usize = 9689;
 const ID_BITRATE: usize = 9688;
 const ID_TMDB_TITLE: usize = 9690;
 const ID_TMDB_YEAR: usize = 9691;
+const ID_USER_PROMPT: usize = 9692;
 const EM_SETPASSWORDCHAR: u32 = 0x00CC;
 const SONARPAD_AI_SERVICE_URL: &str = "https://sonarpad.com/sonarpad-ai";
 
@@ -205,6 +206,7 @@ struct WindowState {
     output: HWND,
     language_combo: HWND,
     verbosity_combo: HWND,
+    user_prompt: HWND,
     extended_checkbox: HWND,
     allow_nonverbal_vocals_checkbox: HWND,
     allow_dialogue_overlap_checkbox: HWND,
@@ -2607,6 +2609,7 @@ fn start_job(hwnd: HWND, state: &mut WindowState) {
                 job.tts_volume = state.tts_volume;
                 job.source_volume = mix_preview::selected_volume(state.source_volume_combo);
                 job.gemini_model = selected_model;
+                job.user_prompt = get_text(state.user_prompt).trim().to_string();
                 job.recognize_screen_text = checkbox_checked(state.recognize_screen_text_checkbox);
                 if !use_sonarpad_ai {
                     persist_gemini_settings(state.parent, &gemini_api_key, &job.gemini_model);
@@ -2740,6 +2743,7 @@ fn start_job(hwnd: HWND, state: &mut WindowState) {
             audio_stream_index,
             language_code: language_code(description_language).to_string(),
             tts_language: description_language,
+            user_prompt: get_text(state.user_prompt).trim().to_string(),
             verbosity: selected_verbosity(state.verbosity_combo),
             allow_extended_pauses: extended,
             allow_nonverbal_vocals: checkbox_checked(state.allow_nonverbal_vocals_checkbox),
@@ -3123,7 +3127,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     None,
                 );
 
-                let language_label = create_label(hwnd, &labels.language, 16, 126, 180, hfont);
+                let language_label = create_label(hwnd, &labels.language, 16, 126, 138, hfont);
                 let language_combo = CreateWindowExW(
                     Default::default(),
                     WC_COMBOBOXW,
@@ -3131,7 +3135,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
                     16,
                     146,
-                    200,
+                    138,
                     260,
                     hwnd,
                     HMENU(ID_LANGUAGE as isize),
@@ -3154,15 +3158,15 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     LPARAM(0),
                 );
 
-                let verbosity_label = create_label(hwnd, &labels.verbosity, 236, 126, 190, hfont);
+                let verbosity_label = create_label(hwnd, &labels.verbosity, 162, 126, 138, hfont);
                 let verbosity_combo = CreateWindowExW(
                     Default::default(),
                     WC_COMBOBOXW,
                     PCWSTR::null(),
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
-                    236,
+                    162,
                     146,
-                    200,
+                    138,
                     150,
                     hwnd,
                     HMENU(ID_VERBOSITY as isize),
@@ -3177,6 +3181,35 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     CB_SETCURSEL,
                     WPARAM(usize::from(verbosity.min(2))),
                     LPARAM(0),
+                );
+
+                let user_prompt_label = CreateWindowExW(
+                    Default::default(),
+                    WC_STATIC,
+                    PCWSTR(to_wide(&i18n::tr(language, "audio_description.user_prompt")).as_ptr()),
+                    WS_CHILD | WS_VISIBLE,
+                    310,
+                    113,
+                    364,
+                    48,
+                    hwnd,
+                    HMENU(0),
+                    HINSTANCE(0),
+                    None,
+                );
+                let user_prompt = CreateWindowExW(
+                    WS_EX_CLIENTEDGE,
+                    WC_EDIT,
+                    PCWSTR::null(),
+                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+                    310,
+                    161,
+                    356,
+                    24,
+                    hwnd,
+                    HMENU(ID_USER_PROMPT as isize),
+                    HINSTANCE(0),
+                    None,
                 );
 
                 let extended_checkbox = CreateWindowExW(
@@ -4036,6 +4069,8 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     output_browse,
                     language_combo,
                     verbosity_combo,
+                    user_prompt_label,
+                    user_prompt,
                     extended_checkbox,
                     allow_nonverbal_vocals_checkbox,
                     allow_dialogue_overlap_checkbox,
@@ -4082,6 +4117,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     output,
                     language_combo,
                     verbosity_combo,
+                    user_prompt,
                     extended_checkbox,
                     allow_nonverbal_vocals_checkbox,
                     allow_dialogue_overlap_checkbox,
@@ -4158,6 +4194,8 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                         output_browse,
                         language_combo,
                         verbosity_combo,
+                        user_prompt_label,
+                        user_prompt,
                         extended_checkbox,
                         allow_nonverbal_vocals_checkbox,
                         allow_dialogue_overlap_checkbox,
@@ -5282,6 +5320,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     set_text(state.input, "");
                     set_text(state.output, "");
                     set_text(state.character_catalog_name_edit, "");
+                    set_text(state.user_prompt, "");
                     set_text(state.tmdb_title, "");
                     set_text(state.tmdb_year, "");
                     set_text(state.gemini_model_label, &current_labels.gemini_model);
@@ -5317,6 +5356,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     select_bitrate(state.bitrate_combo, resume.output_bitrate_kbps);
                     state.resume_checkpoint_path = Some(resume.checkpoint_path);
                     state.resume_mode = true;
+                    set_text(state.user_prompt, &resume.user_prompt);
                     set_path(state.input, &resume.input_path);
                     set_path(state.output, &resume.output_path);
                     SendMessageW(
@@ -5455,6 +5495,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     clear_player_return_for_window(hwnd);
                     state.return_to_editor_after_player = false;
                     state.mix_preview.stop();
+                    set_text(state.user_prompt, "");
                     state.source_player_path = Some(input_path.clone());
                     state.resume_checkpoint_path = None;
                     state.resume_mode = false;

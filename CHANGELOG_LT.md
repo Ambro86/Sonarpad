@@ -7,6 +7,7 @@ Version 0.9.35 – 2026-11-30
 3. Išsaugoti kaip → HTML, PDF, Markdown, TXT. Konvertuojant HTML į Markdown išsaugomos antraštės, nuorodos, sąrašai, paryškintas tekstas ir kursyvas. Paspaudus Ctrl+S, tolesni pakeitimai išsaugomi pasirinktu formatu.
 4. Žiūrėdami vaizdo įrašą paspauskite F arba pasirinkite „Atkūrimas → Vaizdas visame ekrane“, kad vaizdas užimtų visą ekraną. Paspaudus Esc grąžinamas ankstesnis lango dydis, o įrašas grojamas toliau. Šis meniu punktas rodomas tik įjungus parinktį „Peržiūrėti → Rodyti vaizdo įrašą atkūrimo metu“.
 5. Įrašydami tinklalaidę galite pakeisti siūlomą pavadinimą laukelyje prieš įrašymo vietą. Galite pridėti pradžios ir pabaigos melodijas bei kalbant pasikartojančią foninę muziką. Pradinis muzikos garsumas yra 20 % ir jį galima keisti. Norėdami girdėti muziką įrašymo metu, pažymėkite klausymosi langelį, kuris iš pradžių nepažymėtas. Naudokite ausines, kad mikrofonas muzikos neįrašytų antrą kartą. Pristabdžius ir pratęsus įrašymą, taip pat pristabdoma ir pratęsiama muzika.
+6. Kurdami garsinį vaizdavimą galite pateikti „Gemini“ papildomų nurodymų, pavyzdžiui, „Daugiausia dėmesio skirk aprangai“ arba „Apibūdink veikėjų susižvalgymus“. Sporto renginiui tinka „Daugiausia dėmesio skirk žaidimo epizodams“. Taip pat galite paprašyti paprastesnės kalbos ar mažiau formalaus tono. Palikus lauką tuščią, garsinis vaizdavimas kuriamas kaip anksčiau.
 
 Version 0.9.34 – 2026-11-25
 

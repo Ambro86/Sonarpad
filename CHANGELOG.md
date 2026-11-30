@@ -7,6 +7,7 @@ Version 0.9.35 – 2026-11-30
 3. In Save As, choose HTML, PDF, Markdown or plain text. Converting HTML to Markdown preserves headings, links, lists and emphasis. Ctrl+S saves subsequent changes in the selected format.
 4. While watching a video, press F or choose Playback → Full-screen video to go full screen. Press Esc to restore the previous window size and keep watching. This menu item appears only when View → Show video during playback is enabled.
 5. In Record Podcast you can edit the suggested title before the save location. You can add an intro, an outro and background music that loops under your voice. The music volume starts at 20% and can be adjusted. To hear it while recording, select the listening checkbox, which is off by default. Use headphones to keep the microphone from picking up the music a second time. Playback pauses and resumes with the recording.
+6. When creating an audio description, you can give Gemini optional instructions such as “Focus on the clothing” or “Describe the looks the characters exchange.” For a sporting event, try “Focus on the action on the field.” You can also ask for “simpler language” or “a less formal tone.” Leave the field blank for the usual audio description.
 
 Version 0.9.34 – 2026-11-25
 

@@ -9,6 +9,7 @@ Version 0.9.35 – 2026-11-30
 5. RaiPlay Sound ora usa lo stesso lettore mpv di RaiPlay e delle audiodescrizioni. Puoi iniziare ad ascoltare una puntata senza aspettare che venga scaricata per intero. Dal lettore puoi anche scegliere «Salva media» per salvarla in MP3 o «Trascrivi media corrente» per trascriverla.
 6. Mentre guardi un video, premi F o scegli «Riproduzione → Video a tutto schermo» per passare a tutto schermo. Premi Esc per tornare alle dimensioni precedenti senza interrompere la riproduzione. Questa voce compare solo se è attiva l’opzione «Visualizza → Mostra video durante la riproduzione».
 7. In Registra podcast puoi modificare il titolo già compilato prima del percorso di salvataggio. Puoi aggiungere una sigla iniziale, una finale e una base musicale che si ripete sotto la voce. Il volume della base è regolabile e parte dal 20%. Per sentirla mentre registri, attiva la casella di ascolto, inizialmente deselezionata. Usa le cuffie per evitare che il microfono registri la base una seconda volta. L’ascolto segue le pause e la ripresa della registrazione.
+8. In Crea audiodescrizione puoi dare a Gemini istruzioni facoltative. Ad esempio, «Descrivi soprattutto gli abiti» oppure «Soffermati sugli sguardi tra i personaggi». Per un evento sportivo puoi chiedere «Descrivi soprattutto le azioni di gioco». Puoi anche indicare lo stile, ad esempio «Usa un linguaggio più semplice» o «Usa un tono meno formale». Lascia il campo vuoto per ottenere un’audiodescrizione come prima.
 
 Version 0.9.34 – 2026-11-25
 

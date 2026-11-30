@@ -1,4 +1,5 @@
 {
+  "audio_description.user_prompt": "Упутства за Gemini (опционо). На пример, опиши пре свега одећу или користи једноставнији језик.",
   "audio_description.tmdb.title": "Film ili serija (opciono)",
   "audio_description.tmdb.year": "Godina (opciono)",
   "audio_description.tmdb.production": "Izaberite film ili seriju",

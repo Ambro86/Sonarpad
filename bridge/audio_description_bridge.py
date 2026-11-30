@@ -523,7 +523,7 @@ def run(request: dict) -> dict:
     generated = audio_describer.generate_descriptions_chunked(
         input_path,
         CHUNK_DURATION_SECONDS,
-        "",
+        (request.get("user_prompt") or "").strip(),
         _gemini_status,
         dialogue_free_windows=free_windows_text,
         dialogue_intervals=dialogue_intervals,

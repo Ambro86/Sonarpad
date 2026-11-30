@@ -1,4 +1,5 @@
 {
+  "audio_description.user_prompt": "Gemini के लिए निर्देश (वैकल्पिक). उदाहरण के लिए, खास तौर पर कपड़ों का वर्णन करें या सरल भाषा का प्रयोग करें।",
   "audio_description.tmdb.title": "फ़िल्म या सीरीज़ (वैकल्पिक)",
   "audio_description.tmdb.year": "वर्ष (वैकल्पिक)",
   "audio_description.tmdb.production": "फ़िल्म या सीरीज़ चुनें",

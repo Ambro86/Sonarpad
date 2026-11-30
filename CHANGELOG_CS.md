@@ -7,6 +7,7 @@ Version 0.9.35 – 2026-11-30
 3. Uložit jako → HTML, PDF, Markdown, TXT. Převod HTML na Markdown zachová nadpisy, odkazy, seznamy a zvýraznění. Další změny uložíte ve zvoleném formátu pomocí Ctrl+S.
 4. Při sledování videa stiskněte F nebo zvolte „Přehrávání → Video na celou obrazovku“ pro přechod na celou obrazovku. Klávesou Esc obnovíte původní velikost okna bez přerušení přehrávání. Tato položka nabídky se zobrazí pouze tehdy, když je zapnutá volba „Zobrazení → Zobrazit video během přehrávání“.
 5. Při nahrávání podcastu můžete před polem pro umístění souboru upravit předvyplněný název. Můžete přidat úvodní a závěrečnou znělku a hudbu, která se pod mluveným slovem opakuje. Výchozí hlasitost hudby je 20 % a lze ji změnit. Chcete-li hudbu při nahrávání slyšet, zaškrtněte políčko pro poslech, které je ve výchozím stavu nezaškrtnuté. Použijte sluchátka, aby mikrofon hudbu nezachytil podruhé. Poslech se pozastaví a obnoví spolu s nahráváním.
+6. Při vytváření zvukového popisu můžete zadat vlastní pokyny pro Gemini, například „Zaměř se hlavně na oblečení“ nebo „Popiš pohledy, které si postavy vyměňují“. U sportovního přenosu zkuste „Zaměř se hlavně na průběh hry“. Můžete také požádat o jednodušší jazyk nebo méně formální tón. Pokud pole necháte prázdné, zvukový popis se vytvoří jako dosud.
 
 Version 0.9.34 – 2026-11-25
 

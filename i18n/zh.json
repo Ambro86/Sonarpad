@@ -1,4 +1,5 @@
 {
+  "audio_description.user_prompt": "给 Gemini 的指示（可选）。例如，重点描述服装，或使用更简单的语言。",
   "audio_description.tmdb.title": "电影或剧集（可选）",
   "audio_description.tmdb.year": "年份（可选）",
   "audio_description.tmdb.production": "选择电影或剧集",

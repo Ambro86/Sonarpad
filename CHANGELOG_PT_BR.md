@@ -7,6 +7,7 @@ Version 0.9.35 – 2026-11-30
 3. Salvar como → HTML, PDF, Markdown, TXT. A conversão de HTML para Markdown preserva títulos, links, listas, negrito e itálico. Ctrl+S salva as alterações seguintes no formato escolhido.
 4. Ao assistir a um vídeo, pressione F ou escolha “Reprodução → Vídeo em tela cheia” para entrar no modo de tela cheia. Pressione Esc para voltar ao tamanho anterior da janela sem interromper a reprodução. Esse comando só aparece no menu quando a opção “Ver → Mostrar vídeo durante a reprodução” está ativada.
 5. Ao gravar um podcast, você pode editar o título sugerido antes do campo de local de salvamento. É possível adicionar vinhetas de abertura e encerramento e música de fundo que se repete enquanto você fala. O volume inicial da música é de 20% e pode ser ajustado. Para ouvi-la durante a gravação, marque a caixa de escuta, desmarcada por padrão. Use fones de ouvido para evitar que o microfone capte a música duas vezes. A escuta acompanha as pausas e a retomada da gravação.
+6. Ao criar uma audiodescrição, você pode dar instruções ao Gemini, como “Descreva principalmente as roupas” ou “Dê atenção à troca de olhares entre os personagens”. Para um evento esportivo, experimente “Descreva principalmente os lances da partida”. Você também pode pedir uma linguagem mais simples ou um tom menos formal. Deixe o campo em branco para criar a audiodescrição como antes.
 
 Version 0.9.34 – 2026-11-25
 

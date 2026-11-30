@@ -1,4 +1,5 @@
 {
+  "audio_description.user_prompt": "Chỉ dẫn cho Gemini (không bắt buộc). Ví dụ, hãy tập trung mô tả trang phục hoặc dùng ngôn ngữ đơn giản hơn.",
   "audio_description.tmdb.title": "Phim hoặc loạt phim (tùy chọn)",
   "audio_description.tmdb.year": "Năm (tùy chọn)",
   "audio_description.tmdb.production": "Chọn phim hoặc loạt phim",

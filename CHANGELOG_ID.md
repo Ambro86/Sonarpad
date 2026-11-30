@@ -7,6 +7,7 @@ Version 0.9.35 – 2026-11-30
 3. Simpan Sebagai → HTML, PDF, Markdown, TXT. Konversi HTML ke Markdown mempertahankan judul, tautan, daftar, serta teks tebal dan miring. Ctrl+S menyimpan perubahan berikutnya dalam format yang dipilih.
 4. Saat menonton video, tekan F atau pilih “Pemutaran → Video layar penuh” untuk beralih ke layar penuh. Tekan Esc untuk mengembalikan ukuran jendela sebelumnya tanpa menghentikan pemutaran. Perintah ini hanya muncul jika opsi “Tampilan → Tampilkan video selama pemutaran” diaktifkan.
 5. Saat merekam podcast, Anda dapat mengubah judul yang sudah terisi sebelum kolom lokasi penyimpanan. Anda dapat menambahkan jingle pembuka, jingle penutup, dan musik latar yang berulang selama Anda berbicara. Volume awal musik adalah 20% dan dapat diatur. Untuk mendengarkannya saat merekam, centang kotak pemantauan yang awalnya tidak dicentang. Gunakan headphone agar mikrofon tidak merekam musik untuk kedua kalinya. Musik ikut dijeda dan dilanjutkan bersama rekaman.
+6. Saat membuat deskripsi audio, Anda dapat memberi Gemini petunjuk seperti “Fokus pada pakaian” atau “Jelaskan bagaimana para tokoh saling memandang”. Untuk pertandingan olahraga, coba “Utamakan jalannya permainan”. Anda juga dapat meminta bahasa yang lebih sederhana atau gaya yang tidak terlalu formal. Kosongkan kolom ini untuk membuat deskripsi audio seperti biasa.
 
 Version 0.9.34 – 2026-11-25
 

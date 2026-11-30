@@ -1,4 +1,5 @@
 {
+  "audio_description.user_prompt": "Consignes pour Gemini (facultatif). Par exemple, décris surtout les vêtements ou utilise un langage plus simple.",
   "audio_description.tmdb.title": "Film ou série (facultatif)",
   "audio_description.tmdb.year": "Année (facultatif)",
   "audio_description.tmdb.production": "Choisir le film ou la série",

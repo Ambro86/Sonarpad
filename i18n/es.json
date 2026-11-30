@@ -1,4 +1,5 @@
 {
+  "audio_description.user_prompt": "Instrucciones para Gemini (opcional). Por ejemplo, describe sobre todo la ropa o utiliza un lenguaje más sencillo.",
   "audio_description.tmdb.title": "Película o serie (opcional)",
   "audio_description.tmdb.year": "Año (opcional)",
   "audio_description.tmdb.production": "Elegir película o serie",

@@ -7,6 +7,7 @@ Version 0.9.35 – 2026-11-30
 3. En «Guardar como» puedes elegir HTML, PDF, Markdown o texto sin formato. La conversión de HTML a Markdown conserva los encabezados, enlaces, listas y énfasis. Ctrl+S guarda los cambios posteriores en el formato elegido.
 4. Mientras ves un vídeo, pulsa F o elige «Reproducción → Vídeo a pantalla completa» para verlo a pantalla completa. Pulsa Esc para volver al tamaño anterior de la ventana sin interrumpir la reproducción. Esta opción de menú solo aparece si está activada la opción «Ver → Mostrar video durante la reproducción».
 5. Al grabar un pódcast puedes editar el título propuesto antes del campo de ubicación de guardado. Puedes añadir una sintonía inicial, otra final y música de fondo que se repite mientras hablas. El volumen de la música empieza al 20 % y se puede ajustar. Para escucharla mientras grabas, marca la casilla de escucha, desactivada de forma predeterminada. Usa auriculares para que el micrófono no vuelva a captar la música. La escucha se pausa y se reanuda con la grabación.
+6. Al crear una audiodescripción, puedes dar instrucciones opcionales a Gemini, como «Describe sobre todo la ropa» o «Fíjate en las miradas que intercambian los personajes». Para un evento deportivo, prueba «Céntrate en las jugadas». También puedes pedir un lenguaje más sencillo o un tono menos formal. Deja el campo vacío para crear la audiodescripción como hasta ahora.
 
 Version 0.9.34 – 2026-11-25
 

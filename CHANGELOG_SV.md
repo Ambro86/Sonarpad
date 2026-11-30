@@ -7,6 +7,7 @@ Version 0.9.35 – 2026-11-30
 3. Spara som → HTML, PDF, Markdown, TXT. Konvertering från HTML till Markdown bevarar rubriker, länkar, listor, fetstil och kursiv stil. Ctrl+S sparar fortsatta ändringar i det valda formatet.
 4. När du tittar på en video kan du trycka på F eller välja ”Uppspelning → Video i helskärm” för att visa den i helskärm. Tryck på Esc för att återställa fönstrets tidigare storlek medan videon fortsätter att spelas upp. Menyalternativet visas bara när ”Visa → Visa video under uppspelning” är aktiverat.
 5. När du spelar in en podd kan du ändra den föreslagna titeln i fältet före sökvägen. Du kan lägga till en inledningsjingel, en avslutningsjingel och bakgrundsmusik som upprepas medan du pratar. Musikvolymen är från början 20 % och kan justeras. Vill du höra musiken under inspelningen markerar du kryssrutan för medhörning, som är avmarkerad från början. Använd hörlurar så att mikrofonen inte spelar in musiken en gång till. Medhörningen pausas och återupptas tillsammans med inspelningen.
+6. När du skapar en syntolkning kan du ge Gemini egna instruktioner, till exempel ”Beskriv framför allt kläderna” eller ”Fokusera på blickarna som personerna utbyter”. För en match kan du prova ”Beskriv främst spelet på planen”. Du kan också be om enklare språk eller en mindre formell ton. Lämna fältet tomt för att skapa syntolkningen som tidigare.
 
 Version 0.9.34 – 2026-11-25
 
