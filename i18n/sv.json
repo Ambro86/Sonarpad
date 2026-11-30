@@ -1322,6 +1322,8 @@
   "playback.split_media": "&Dela media",
   "playback.split_media.parts": "&I delar",
   "playback.split_media.time": "&Efter tid",
+  "playback.window_size_restored": "Fönstrets tidigare storlek har återställts",
+  "playback.fullscreen": "Video i helskärm",
   "playback.stop": "&Stopp\t.",
   "playback.track_next": "N&ästa spår\tCtrl+PageDown",
   "playback.track_prev": "F&öregående spår\tCtrl+PageUp",

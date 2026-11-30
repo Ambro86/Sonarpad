@@ -1374,6 +1374,8 @@
   "playback.split_media": "&Bölünmüş ortalama",
   "playback.split_media.parts": "&parçalarda",
   "playback.split_media.time": "&Zamana göre",
+  "playback.window_size_restored": "Önceki pencere boyutu geri yüklendi",
+  "playback.fullscreen": "Tam ekran video",
   "playback.stop": "&Dur\t.",
   "playback.track_next": "&Sonraki şarkı\tCtrl+PageDown",
   "playback.track_prev": "Ön&ceki şarkı\tCtrl+PageUp",

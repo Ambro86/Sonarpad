@@ -1322,6 +1322,8 @@
   "playback.split_media": "&Розділити медіа",
   "playback.split_media.parts": "&На частини",
   "playback.split_media.time": "&За часом",
+  "playback.window_size_restored": "Попередній розмір вікна відновлено",
+  "playback.fullscreen": "Відео на весь екран",
   "playback.stop": "З&упинити\t.",
   "playback.track_next": "&Наступний трек\tCtrl+PageDown",
   "playback.track_prev": "Попередній &трек\tCtrl+PageUp",

@@ -1374,6 +1374,8 @@
   "playback.split_media": "Dividir m&édia",
   "playback.split_media.parts": "&Em partes",
   "playback.split_media.time": "&Por tempo",
+  "playback.window_size_restored": "Tamanho da janela restaurado",
+  "playback.fullscreen": "Vídeo em tela cheia",
   "playback.stop": "&Parar\t.",
   "playback.track_next": "Pr&óxima faixa\tCtrl+PageDown",
   "playback.track_prev": "Fai&xa anterior\tCtrl+PageUp",

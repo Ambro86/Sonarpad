@@ -1374,6 +1374,8 @@
   "playback.split_media": "&Dividi media",
   "playback.split_media.parts": "In &parti",
   "playback.split_media.time": "&In base al tempo",
+  "playback.window_size_restored": "Dimensioni della finestra ripristinate",
+  "playback.fullscreen": "Video a tutto schermo",
   "playback.stop": "&Ferma\t.",
   "playback.track_next": "&Brano successivo\tCtrl+PageDown",
   "playback.track_prev": "B&rano precedente\tCtrl+PageUp",

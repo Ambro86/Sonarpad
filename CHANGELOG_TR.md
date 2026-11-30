@@ -5,6 +5,7 @@ Sürüm 0.9.35 – 2026-11-30
 1. SAPI sesleriyle oluşturulan uzun bir sesli kitabı tek bir MP3 dosyasına aktarırken işlemin sonuna doğru oluşabilen bir hata düzeltildi.
 2. YouTube bu bilgiyi sağladığında SonarTube arama sonuçlarında videonun ne zaman yayımlandığı da gösterilir, örneğin “4 saat önce”.
 3. Farklı Kaydet → HTML, PDF, Markdown, TXT. HTML belgelerini Markdown’a dönüştürürken başlıklar, bağlantılar, listeler, kalın ve italik yazılar korunur. Ctrl+S sonraki değişiklikleri seçilen biçimde kaydeder.
+4. Video izlerken tam ekrana geçmek için F tuşuna basın veya “Oynatma → Tam ekran video” seçeneğini seçin. Esc tuşuna bastığınızda oynatma devam ederken pencere önceki boyutuna döner. Bu menü öğesi yalnızca “Görüntüle → Oynatma sırasında videoyu göster” seçeneği etkinse görünür.
 
 Sürüm 0.9.34 – 2026-11-25
 

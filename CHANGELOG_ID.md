@@ -5,6 +5,7 @@ Version 0.9.35 – 2026-11-30
 1. Memperbaiki kesalahan yang dapat menghentikan ekspor buku audio panjang dengan suara SAPI ke satu berkas MP3 menjelang akhir proses.
 2. Hasil pencarian SonarTube kini menampilkan kapan video diunggah, misalnya “4 jam yang lalu”, jika YouTube menyediakan informasi tersebut.
 3. Simpan Sebagai → HTML, PDF, Markdown, TXT. Konversi HTML ke Markdown mempertahankan judul, tautan, daftar, serta teks tebal dan miring. Ctrl+S menyimpan perubahan berikutnya dalam format yang dipilih.
+4. Saat menonton video, tekan F atau pilih “Pemutaran → Video layar penuh” untuk beralih ke layar penuh. Tekan Esc untuk mengembalikan ukuran jendela sebelumnya tanpa menghentikan pemutaran. Perintah ini hanya muncul jika opsi “Tampilan → Tampilkan video selama pemutaran” diaktifkan.
 
 Version 0.9.34 – 2026-11-25
 

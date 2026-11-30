@@ -5,6 +5,7 @@ Version 0.9.35 – 2026-11-30
 1. Naprawiono błąd, który mógł przerwać pod koniec eksport długiego audiobooka z głosem SAPI do jednego pliku MP3.
 2. Wyniki wyszukiwania w SonarTube pokazują teraz, kiedy opublikowano film, na przykład „4 godziny temu”, jeśli YouTube udostępnia tę informację.
 3. Zapisz jako → HTML, PDF, Markdown, TXT. Konwersja HTML na Markdown zachowuje nagłówki, odnośniki, listy i wyróżnienia. Ctrl+S zapisuje kolejne zmiany w wybranym formacie.
+4. Podczas oglądania filmu naciśnij F lub wybierz „Odtwarzanie → Wideo na pełnym ekranie”, aby przejść do trybu pełnoekranowego. Naciśnij Esc, aby przywrócić poprzedni rozmiar okna bez przerywania odtwarzania. Ta pozycja menu jest widoczna tylko wtedy, gdy włączona jest opcja „Widok → Pokaż wideo podczas odtwarzania”.
 
 Version 0.9.34 – 2026-11-25
 

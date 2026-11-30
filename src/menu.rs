@@ -76,6 +76,7 @@ pub const IDM_SPELLCHECK_IGNORE_ONCE: usize = 12101;
 pub const IDM_EDIT_TRANSLATE_TARGET_BASE: usize = 12200;
 pub const IDM_EDIT_TRANSLATE_TARGET_MAX: usize = 15;
 pub const IDM_PLAYBACK_PLAY_PAUSE: usize = 8001;
+pub const IDM_PLAYBACK_FULLSCREEN: usize = 8034;
 pub const IDM_PLAYBACK_STOP: usize = 8002;
 pub const IDM_PLAYBACK_SEEK_FORWARD: usize = 8003;
 pub const IDM_PLAYBACK_SEEK_BACKWARD: usize = 8004;
@@ -813,6 +814,14 @@ pub fn update_playback_menu(hwnd: HWND, show: bool) {
                 &play_pause,
             );
             append_menu_string(playback_menu, MF_STRING, IDM_PLAYBACK_STOP, &stop);
+            if crate::is_local_mpv_video_mode_active(hwnd) {
+                append_menu_string(
+                    playback_menu,
+                    MF_STRING,
+                    IDM_PLAYBACK_FULLSCREEN,
+                    &format!("{}\tF", i18n::tr(language, "playback.fullscreen")),
+                );
+            }
             // Provider recordings (including RaiPlay, La7 Play and both AD
             // catalogues) use the same time navigation as YouTube. Live TV and
             // non-seekable direct HTTP radio streams retain their restrictions.

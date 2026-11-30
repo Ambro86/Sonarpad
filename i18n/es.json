@@ -1322,6 +1322,8 @@
   "playback.split_media": "Di&vidir medio",
   "playback.split_media.parts": "&En partes",
   "playback.split_media.time": "&Por tiempo",
+  "playback.window_size_restored": "Tamaño de ventana restablecido",
+  "playback.fullscreen": "Vídeo a pantalla completa",
   "playback.stop": "&Detener\t.",
   "playback.track_next": "Pista si&guiente\tCtrl+PageDown",
   "playback.track_prev": "&Pista anterior\tCtrl+PageUp",

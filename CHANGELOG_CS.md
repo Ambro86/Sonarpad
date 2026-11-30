@@ -5,6 +5,7 @@ Version 0.9.35 – 2026-11-30
 1. Opravena chyba, která mohla těsně před koncem přerušit export dlouhé audioknihy s hlasy SAPI do jediného souboru MP3.
 2. Ve výsledcích vyhledávání SonarTube se nyní zobrazuje, kdy bylo video zveřejněno, například „před 4 hodinami“, pokud YouTube tento údaj poskytuje.
 3. Uložit jako → HTML, PDF, Markdown, TXT. Převod HTML na Markdown zachová nadpisy, odkazy, seznamy a zvýraznění. Další změny uložíte ve zvoleném formátu pomocí Ctrl+S.
+4. Při sledování videa stiskněte F nebo zvolte „Přehrávání → Video na celou obrazovku“ pro přechod na celou obrazovku. Klávesou Esc obnovíte původní velikost okna bez přerušení přehrávání. Tato položka nabídky se zobrazí pouze tehdy, když je zapnutá volba „Zobrazení → Zobrazit video během přehrávání“.
 
 Version 0.9.34 – 2026-11-25
 

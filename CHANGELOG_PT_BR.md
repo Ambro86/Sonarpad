@@ -5,6 +5,7 @@ Version 0.9.35 – 2026-11-30
 1. Corrigido um erro que podia interromper, perto do fim, a exportação de um audiolivro longo com vozes SAPI para um único arquivo MP3.
 2. Os resultados da busca no SonarTube agora mostram quando o vídeo foi publicado, por exemplo, “há 4 horas”, se o YouTube disponibilizar essa informação.
 3. Salvar como → HTML, PDF, Markdown, TXT. A conversão de HTML para Markdown preserva títulos, links, listas, negrito e itálico. Ctrl+S salva as alterações seguintes no formato escolhido.
+4. Ao assistir a um vídeo, pressione F ou escolha “Reprodução → Vídeo em tela cheia” para entrar no modo de tela cheia. Pressione Esc para voltar ao tamanho anterior da janela sem interromper a reprodução. Esse comando só aparece no menu quando a opção “Ver → Mostrar vídeo durante a reprodução” está ativada.
 
 Version 0.9.34 – 2026-11-25
 

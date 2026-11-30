@@ -1322,6 +1322,8 @@
   "playback.split_media": "&拆分媒体",
   "playback.split_media.parts": "按&部分",
   "playback.split_media.time": "&按时间",
+  "playback.window_size_restored": "已恢复窗口大小",
+  "playback.fullscreen": "全屏视频",
   "playback.stop": "&停止\t.",
   "playback.track_next": "下一&首 Ctrl+PageDown",
   "playback.track_prev": "&上一首 Ctrl+PageUp",

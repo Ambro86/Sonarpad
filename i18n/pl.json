@@ -1322,6 +1322,8 @@
   "playback.split_media": "Podziel &multimedia",
   "playback.split_media.parts": "&Na części",
   "playback.split_media.time": "&Według czasu",
+  "playback.window_size_restored": "Przywrócono poprzedni rozmiar okna",
+  "playback.fullscreen": "Wideo na pełnym ekranie",
   "playback.stop": "Za&trzymaj\t.",
   "playback.track_next": "Następn&y utwór\tCtrl+PageDown",
   "playback.track_prev": "Poprzedni utw&ór\tCtrl+PageUp",

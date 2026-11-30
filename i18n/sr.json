@@ -1322,6 +1322,8 @@
   "playback.split_media": "P&odeli medij",
   "playback.split_media.parts": "&Na delove",
   "playback.split_media.time": "&Po vremenu",
+  "playback.window_size_restored": "Prethodna veličina prozora je vraćena",
+  "playback.fullscreen": "Video preko celog ekrana",
   "playback.stop": "&Zaustavi\t.",
   "playback.track_next": "Slede&ća numera\tCtrl+PageDown",
   "playback.track_prev": "Pret&hodna numera\tCtrl+PageUp",

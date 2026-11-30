@@ -1322,6 +1322,8 @@
   "playback.split_media": "मीडिया वि&भाजित करें",
   "playback.split_media.parts": "&भागों में",
   "playback.split_media.time": "&समय के आधार पर",
+  "playback.window_size_restored": "विंडो का पिछला आकार बहाल हो गया",
+  "playback.fullscreen": "वीडियो पूर्ण स्क्रीन में",
   "playback.stop": "रो&कें\t.",
   "playback.track_next": "अगला &ट्रैक\tCtrl+PageDown",
   "playback.track_prev": "पि&छला ट्रैक\tCtrl+PageUp",

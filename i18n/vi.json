@@ -1322,6 +1322,8 @@
   "playback.split_media": "Chia &media",
   "playback.split_media.parts": "Thành &các phần",
   "playback.split_media.time": "&Theo thời gian",
+  "playback.window_size_restored": "Đã khôi phục kích thước cửa sổ",
+  "playback.fullscreen": "Video toàn màn hình",
   "playback.stop": "D&ừng\t.",
   "playback.track_next": "B&ài tiếp theo\tCtrl+PageDown",
   "playback.track_prev": "Bài t&rước\tCtrl+PageUp",

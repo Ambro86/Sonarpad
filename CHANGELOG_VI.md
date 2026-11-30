@@ -5,6 +5,7 @@ Version 0.9.35 – 2026-11-30
 1. Đã sửa lỗi có thể làm gián đoạn quá trình xuất sách nói dài dùng giọng SAPI thành một tệp MP3 khi gần hoàn tất.
 2. Kết quả tìm kiếm trên SonarTube giờ đây cho biết video được đăng khi nào, chẳng hạn như “4 giờ trước”, nếu YouTube cung cấp thông tin này.
 3. Lưu mới thành → HTML, PDF, Markdown, TXT. Khi chuyển HTML sang Markdown, các tiêu đề, liên kết, danh sách, chữ đậm và chữ nghiêng được giữ lại. Ctrl+S lưu các thay đổi tiếp theo theo định dạng đã chọn.
+4. Khi xem video, nhấn F hoặc chọn “Phát lại → Video toàn màn hình” để chuyển sang chế độ toàn màn hình. Nhấn Esc để khôi phục kích thước cửa sổ trước đó trong khi video tiếp tục phát. Mục này chỉ xuất hiện trong trình đơn khi tùy chọn “Hiển thị → Hiển thị video trong khi phát” được bật.
 
 Version 0.9.34 – 2026-11-25
 

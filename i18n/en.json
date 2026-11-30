@@ -1322,6 +1322,8 @@
   "playback.split_media": "S&plit media",
   "playback.split_media.parts": "&Into parts",
   "playback.split_media.time": "&By time",
+  "playback.window_size_restored": "Window size restored",
+  "playback.fullscreen": "Full-screen video",
   "playback.stop": "&Stop\t.",
   "playback.track_next": "Ne&xt Track\tCtrl+PageDown",
   "playback.track_prev": "Previous Trac&k\tCtrl+PageUp",

@@ -1374,6 +1374,8 @@
   "playback.split_media": "Medium au&fteilen",
   "playback.split_media.parts": "In &Teile",
   "playback.split_media.time": "Nach &Zeit",
+  "playback.window_size_restored": "Vorherige Fenstergröße wiederhergestellt",
+  "playback.fullscreen": "Video im Vollbild",
   "playback.stop": "&Stoppen\t.",
   "playback.track_next": "&Nächster Titel\tStrg+Bild ab",
   "playback.track_prev": "Vorher&iger Titel\tStrg+Bild auf",

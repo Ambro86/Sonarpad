@@ -1322,6 +1322,8 @@
   "playback.split_media": "Rozdělit &média",
   "playback.split_media.parts": "&Na části",
   "playback.split_media.time": "&Podle času",
+  "playback.window_size_restored": "Původní velikost okna obnovena",
+  "playback.fullscreen": "Video na celou obrazovku",
   "playback.stop": "Zas&tavit\t.",
   "playback.track_next": "&Další stopa\tCtrl+PageDown",
   "playback.track_prev": "Před&chozí stopa\tCtrl+PageUp",

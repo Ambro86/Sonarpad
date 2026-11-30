@@ -1322,6 +1322,8 @@
   "playback.split_media": "Padalyti medi&ją",
   "playback.split_media.parts": "&Į dalis",
   "playback.split_media.time": "&Pagal laiką",
+  "playback.window_size_restored": "Atkurtas ankstesnis lango dydis",
+  "playback.fullscreen": "Vaizdas visame ekrane",
   "playback.stop": "&Stop .",
   "playback.track_next": "&Kitas takelis Ctrl+PageDown",
   "playback.track_prev": "&Ankstesnis takelis Ctrl+PageUp",

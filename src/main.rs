@@ -4705,6 +4705,98 @@ pub(crate) fn set_local_mpv_video_mode(hwnd: HWND, active: bool) {
     );
 }
 
+fn can_show_fullscreen_video(hwnd: HWND) -> bool {
+    is_local_mpv_video_mode_active(hwnd)
+        && query_managed_mpv_property_transient(hwnd, "video-params")
+            .is_ok_and(|params| params["w"].as_u64().is_some_and(|w| w > 0))
+}
+
+fn announce_video_display_mode(hwnd: HWND, key: &str) {
+    let language = with_state(hwnd, |s| s.settings.language).unwrap_or_default();
+    screen_reader_speak(&i18n::tr(language, key));
+}
+
+fn leave_video_fullscreen(hwnd: HWND, announce: bool) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let Some((style, placement)) = with_state(hwnd, |s| s.fullscreen_restore.take()).flatten()
+    else {
+        return false;
+    };
+    unsafe {
+        SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+        let placement_result = SetWindowPlacement(hwnd, &placement);
+        let frame_result = SetWindowPos(
+            hwnd,
+            HWND(0),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED,
+        );
+        match placement_result.and(frame_result) {
+            Ok(()) if announce => {
+                announce_video_display_mode(hwnd, "playback.window_size_restored")
+            }
+            Ok(()) => {}
+            Err(err) => log_debug(&format!("Restore video window: {err}")),
+        }
+    }
+    true
+}
+
+fn enter_video_fullscreen(hwnd: HWND) {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    if with_state(hwnd, |s| s.fullscreen_restore.is_some()).unwrap_or(false)
+        || !can_show_fullscreen_video(hwnd)
+    {
+        return;
+    }
+    unsafe {
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let mut placement = WINDOWPLACEMENT {
+            length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(monitor, &mut info).as_bool()
+            || GetWindowPlacement(hwnd, &mut placement).is_err()
+        {
+            return;
+        }
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        with_state(hwnd, |s| s.fullscreen_restore = Some((style, placement)));
+        set_local_mpv_video_menu_visible(hwnd, false);
+        if IsZoomed(hwnd).as_bool() {
+            show_window_safe(hwnd, SW_RESTORE);
+        }
+        SetWindowLongPtrW(
+            hwnd,
+            GWL_STYLE,
+            (style & !(WS_OVERLAPPEDWINDOW.0 as isize)) | WS_POPUP.0 as isize,
+        );
+        let rc = info.rcMonitor;
+        if let Err(err) = SetWindowPos(
+            hwnd,
+            HWND(0),
+            rc.left,
+            rc.top,
+            rc.right - rc.left,
+            rc.bottom - rc.top,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        ) {
+            log_debug(&format!("Fullscreen video: {err}"));
+            leave_video_fullscreen(hwnd, false);
+        } else {
+            announce_video_display_mode(hwnd, "playback.fullscreen");
+        }
+    }
+}
+
 fn set_local_mpv_video_menu_visible(hwnd: HWND, visible: bool) {
     let should_post = with_state(hwnd, |state| {
         if !state.local_mpv_video_mode_active || state.local_mpv_hidden_menu.0 == 0 {
@@ -10789,6 +10881,10 @@ pub(crate) struct AppState {
     local_mpv_video_hwnd: HWND,
     local_mpv_hidden_menu: HMENU,
     local_mpv_video_mode_active: bool,
+    fullscreen_restore: Option<(
+        isize,
+        windows::Win32::UI::WindowsAndMessaging::WINDOWPLACEMENT,
+    )>,
     local_mpv_alt_menu_pending: bool,
     local_mpv_menu_visible: bool,
     alt_menu_suppressed: bool,
@@ -11687,6 +11783,27 @@ fn run_app(
                     {
                         set_local_mpv_video_menu_visible(hwnd, should_show_menu);
                     }
+                }
+            }
+            if msg.message == WM_KEYDOWN
+                && (msg.hwnd == hwnd || IsChild(hwnd, msg.hwnd).as_bool())
+                && IsWindowEnabled(hwnd).as_bool()
+                && is_local_mpv_video_mode_active(hwnd)
+                && GetKeyState(VK_CONTROL.0 as i32) >= 0
+                && GetKeyState(VK_SHIFT.0 as i32) >= 0
+                && GetKeyState(VK_MENU.0 as i32) >= 0
+            {
+                let repeated = msg.lParam.0 & (1 << 30) != 0;
+                if msg.wParam.0 == usize::from(b'F') {
+                    if !repeated {
+                        enter_video_fullscreen(hwnd);
+                    }
+                    continue;
+                }
+                if msg.wParam.0 == usize::from(VK_ESCAPE.0)
+                    && (repeated || leave_video_fullscreen(hwnd, true))
+                {
+                    continue;
                 }
             }
             if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)
@@ -13042,6 +13159,7 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                     local_mpv_video_hwnd,
                     local_mpv_hidden_menu: HMENU(0),
                     local_mpv_video_mode_active: false,
+                    fullscreen_restore: None,
                     local_mpv_alt_menu_pending: false,
                     local_mpv_menu_visible: false,
                     alt_menu_suppressed: false,
@@ -13539,6 +13657,9 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
             }
             WM_LOCAL_MPV_VIDEO_MODE => {
                 let entering = wparam.0 != 0;
+                if !entering {
+                    leave_video_fullscreen(hwnd, false);
+                }
                 let (hwnd_tab, hwnd_status, video_hwnd, hidden_menu) = with_state(hwnd, |state| {
                     (
                         state.hwnd_tab,
@@ -15005,6 +15126,25 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                     with_state(hwnd, |state| state.local_mpv_hidden_menu).unwrap_or(HMENU(0))
                 ));
                 if main_menu.0 != 0 {
+                    if with_state(hwnd, |s| s.playback_menu == hmenu).unwrap_or(false) {
+                        let fullscreen =
+                            with_state(hwnd, |s| s.fullscreen_restore.is_some()).unwrap_or(false);
+                        let _enabled = EnableMenuItem(
+                            hmenu,
+                            IDM_PLAYBACK_FULLSCREEN as u32,
+                            MF_BYCOMMAND
+                                | if fullscreen || can_show_fullscreen_video(hwnd) {
+                                    MF_ENABLED
+                                } else {
+                                    MF_GRAYED
+                                },
+                        );
+                        CheckMenuItem(
+                            hmenu,
+                            IDM_PLAYBACK_FULLSCREEN as u32,
+                            (MF_BYCOMMAND | if fullscreen { MF_CHECKED } else { MF_UNCHECKED }).0,
+                        );
+                    }
                     update_voice_panel_menu_check(hwnd);
                     let file_menu = GetSubMenu(main_menu, 0);
                     if file_menu == hmenu {
@@ -16033,6 +16173,12 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                         );
                         update_voice_panel_menu_check(hwnd);
                         focus_editor(hwnd);
+                        LRESULT(0)
+                    }
+                    IDM_PLAYBACK_FULLSCREEN => {
+                        if !leave_video_fullscreen(hwnd, true) {
+                            enter_video_fullscreen(hwnd);
+                        }
                         LRESULT(0)
                     }
                     IDM_VIEW_SHOW_VIDEO_DURING_PLAYBACK => {
