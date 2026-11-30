@@ -56,7 +56,7 @@ pub(crate) fn finish_context_transcription(parent: HWND, succeeded: bool) {
     }
 }
 
-fn take_context_transcription_browser_exit(parent: HWND) -> bool {
+pub(crate) fn take_context_transcription_browser_exit(parent: HWND) -> bool {
     if RAIPLAY_CONTEXT_TRANSCRIPTION_EXIT_PARENT
         .compare_exchange(parent.0, 0, Ordering::SeqCst, Ordering::SeqCst)
         .is_ok()

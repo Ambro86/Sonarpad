@@ -1,6 +1,6 @@
 [package]
 name = "sonarpad"
-version = "0.9.34"
+version = "0.9.35"
 edition = "2024"
 authors = ["Ambrogio Riili"]
 description = "A modern Notepad with PDF, DOCX, XLS, EPUB, Kindle and DAISY support and TTS capabilities."
@@ -249,6 +249,7 @@ sentry = { version = "0.35", default-features = false, features = [
 webview2 = "0.1.4"
 winapi = { version = "0.3", features = ["winuser"] }
 keyring = { version = "3", features = ["windows-native", "apple-native"] }
+htmd = "0.7.0"
 
 [build-dependencies]
 bindgen = { version = "0.70", default-features = false, features = ["runtime"] }

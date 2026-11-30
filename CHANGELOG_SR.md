@@ -1,5 +1,11 @@
 # Dnevnik izmena
 
+Version 0.9.35 – 2026-11-30
+
+1. Ispravljena je greška zbog koje je izvoz dugačke audio-knjige sa SAPI glasovima u jednu MP3 datoteku mogao da se prekine pred kraj.
+2. Rezultati pretrage u SonarTube-u sada prikazuju kada je video objavljen, na primer „pre 4 sata“, ako je taj podatak dostupan na YouTube-u.
+3. Sačuvaj kao → HTML, PDF, Markdown, TXT. Konverzija iz HTML-a u Markdown čuva naslove, veze, liste, podebljani i kurzivni tekst. Ctrl+S čuva naredne izmene u izabranom formatu.
+
 Version 0.9.34 – 2026-11-25
 
 1. U SonarTube-u otvorite kanal i pritisnite Enter na prvoj stavci „Филтрирај садржај“ da biste izabrali video-snimke, plejliste, Shorts, kurseve ili podkaste. Možete promeniti odeljak čak i ako kanal nema karticu sa video-snimcima.

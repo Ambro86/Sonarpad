@@ -59,6 +59,7 @@ pub(crate) struct LoadedDocument {
     pub(crate) opened_text_encoding: Option<TextEncoding>,
     pub(crate) epub_index: Vec<EpubIndexEntry>,
     pub(crate) epub_original_text: Option<String>,
+    pub(crate) html_source: Option<String>,
 }
 
 pub(crate) struct DocumentLoadResult {
@@ -1368,6 +1369,7 @@ pub struct Document {
     pub route_navigation: Option<RouteNavigation>,
     pub epub_index: Vec<EpubIndexEntry>,
     pub epub_original_text: Option<String>,
+    pub html_source: Option<String>,
     pub pdf_is_imported_source: bool,
     // Session only: never serialized or included in diagnostics.
     pub pdf_password: Option<String>,
@@ -1405,6 +1407,7 @@ impl Default for Document {
             route_navigation: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
             pdf_is_imported_source: false,
             pdf_password: None,
         }
@@ -3469,6 +3472,7 @@ pub fn new_document(hwnd: HWND) {
                 route_navigation: None,
                 epub_index: Vec::new(),
                 epub_original_text: None,
+                html_source: None,
                 pdf_is_imported_source: false,
                 pdf_password: None,
             };
@@ -3522,6 +3526,7 @@ pub fn ensure_audio_document_tab(hwnd: HWND, path: &Path) -> Option<usize> {
                 route_navigation: None,
                 epub_index: Vec::new(),
                 epub_original_text: None,
+                html_source: None,
                 pdf_is_imported_source: false,
                 pdf_password: None,
             };
@@ -3631,6 +3636,7 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
         }));
     }
     if is_odt_path(path) {
@@ -3641,6 +3647,7 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
         }));
     }
     if is_pptx_path(path) {
@@ -3651,6 +3658,7 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
         }));
     }
     if is_ppt_path(path) {
@@ -3661,6 +3669,7 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
         }));
     }
     if is_odp_path(path) {
@@ -3671,6 +3680,7 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
         }));
     }
     if is_kindle_path(path) {
@@ -3681,6 +3691,7 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: document.index,
             epub_original_text: None,
+            html_source: None,
         }));
     }
     if is_daisy_path(path) {
@@ -3691,6 +3702,7 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: document.index,
             epub_original_text: None,
+            html_source: None,
         }));
     }
     if path
@@ -3712,16 +3724,21 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: document.index,
             epub_original_text: Some(original_text),
+            html_source: None,
         }));
     }
     if is_html_path(path) {
-        let (text, _encoding) = read_html_text(path, language)?;
+        let bytes = std::fs::read(path)
+            .map_err(|err| crate::settings::error_open_file_message(language, err))?;
+        let (source, _) = decode_text(&bytes, language)?;
+        let text = html_to_text(&source);
         return Ok(Some(LoadedDocument {
             content: text,
             format: FileFormat::Html,
             opened_text_encoding: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: Some(source),
         }));
     }
     let is_rtf = path
@@ -3738,6 +3755,7 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
         }));
     }
     if is_gdoc_path(path) {
@@ -3785,6 +3803,7 @@ fn load_document_content(
             opened_text_encoding: Some(encoding),
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
         }));
     }
     if is_doc_path(path) {
@@ -3795,6 +3814,7 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
         }));
     }
     if is_spreadsheet_path(path) {
@@ -3805,6 +3825,7 @@ fn load_document_content(
             opened_text_encoding: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
         }));
     }
 
@@ -3818,6 +3839,7 @@ fn load_document_content(
             opened_text_encoding: Some(encoding),
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
         }));
     }
     let (text, encoding) = decode_text(&bytes, language)?;
@@ -3827,6 +3849,7 @@ fn load_document_content(
         opened_text_encoding: Some(encoding),
         epub_index: Vec::new(),
         epub_original_text: None,
+        html_source: None,
     }))
 }
 
@@ -4127,6 +4150,7 @@ pub fn get_or_create_rss_document(hwnd: HWND, title: &str) -> Option<HWND> {
                 route_navigation: None,
                 epub_index: Vec::new(),
                 epub_original_text: None,
+                html_source: None,
                 pdf_is_imported_source: false,
                 pdf_password: None,
             };
@@ -4887,10 +4911,13 @@ pub fn save_document_at(hwnd: HWND, index: usize, force_dialog: bool) -> bool {
                 && epub_original_text.is_some();
             let prefer_title_for_save_suggestion =
                 state.docs[index].prefer_title_for_save_suggestion;
-            let is_lossy_doc = requires_save_as_for_lossy_source(
-                state.docs[index].format,
-                state.docs[index].pdf_is_imported_source,
-            );
+            let saved_html = state.docs[index].format == FileFormat::Html
+                && state.docs[index].current_save_text_encoding.is_some();
+            let is_lossy_doc = !saved_html
+                && requires_save_as_for_lossy_source(
+                    state.docs[index].format,
+                    state.docs[index].pdf_is_imported_source,
+                );
             let mut suggested_name = state.docs[index]
                 .path
                 .as_ref()
@@ -5108,6 +5135,55 @@ pub fn save_document_at(hwnd: HWND, index: usize, force_dialog: bool) -> bool {
                         FileFormat::Doc
                     };
                 }
+            } else if is_html_path(&path)
+                || (state.docs[index].html_source.is_some()
+                    && path
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .is_some_and(|ext| {
+                            ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
+                        }))
+            {
+                let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+                let markup = crate::document_export::editable_markup(
+                    hwnd,
+                    language,
+                    &normalized,
+                    state.docs[index].html_source.as_deref(),
+                )?;
+                let encoding = if is_html_path(&path) {
+                    TextEncoding::Utf8Bom
+                } else {
+                    user_selected_encoding.unwrap_or_default()
+                };
+                let content = match crate::document_export::save_markup(
+                    &path,
+                    &state.docs[index].title,
+                    normalized,
+                    markup,
+                    encoding,
+                ) {
+                    Ok(content) => content,
+                    Err(error) => {
+                        crate::show_error(
+                            hwnd,
+                            language,
+                            &crate::settings::error_save_file_message(language, error),
+                        );
+                        return None;
+                    }
+                };
+                if !exporting_epub_copy {
+                    if is_html_path(&path) {
+                        state.docs[index].html_source = Some(content);
+                        state.docs[index].format = FileFormat::Html;
+                    } else {
+                        set_edit_text(state.docs[index].hwnd_edit, &content);
+                        state.docs[index].format = FileFormat::Text(encoding);
+                    }
+                    state.docs[index].current_save_text_encoding = Some(encoding);
+                    state.docs[index].opened_text_encoding = Some(encoding);
+                }
             } else if is_rtf {
                 if let Err(message) =
                     crate::audio_utils::write_rtf_text(&path, state.docs[index].hwnd_edit)
@@ -5159,6 +5235,9 @@ pub fn save_document_at(hwnd: HWND, index: usize, force_dialog: bool) -> bool {
 
             if !is_epub {
                 state.docs[index].epub_original_text = None;
+                if !is_html_path(&path) {
+                    state.docs[index].html_source = None;
+                }
                 state.docs[index].epub_index.clear();
             }
 

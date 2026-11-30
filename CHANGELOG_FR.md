@@ -1,5 +1,11 @@
 # Journal des modifications
 
+Version 0.9.35 – 2026-11-30
+
+1. Correction d’une erreur qui pouvait interrompre vers la fin l’exportation d’un long livre audio avec une voix SAPI dans un seul fichier MP3.
+2. Les résultats de recherche de SonarTube indiquent désormais quand une vidéo a été publiée, par exemple « il y a 4 heures », si YouTube fournit cette information.
+3. Dans « Enregistrer sous », choisissez HTML, PDF, Markdown ou texte brut. La conversion du HTML en Markdown conserve les titres, les liens, les listes, le gras et l’italique. Ctrl+S enregistre les modifications suivantes dans le format choisi.
+
 Version 0.9.34 – 2026-11-25
 
 1. Dans SonarTube, ouvrez une chaîne et appuyez sur Entrée sur le premier élément, « Filtrer le contenu », pour choisir entre vidéos, playlists, Shorts, cours et podcasts. Vous pouvez changer de rubrique même si la chaîne ne possède pas d’onglet Vidéos.

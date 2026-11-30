@@ -1,5 +1,11 @@
 # Ändringslogg
 
+Version 0.9.35 – 2026-11-30
+
+1. Åtgärdade ett fel som kunde avbryta exporten mot slutet när en lång ljudbok med SAPI-röster sparades som en enda MP3-fil.
+2. Sökresultaten i SonarTube visar nu när en video publicerades, till exempel ”för 4 timmar sedan”, om YouTube anger det.
+3. Spara som → HTML, PDF, Markdown, TXT. Konvertering från HTML till Markdown bevarar rubriker, länkar, listor, fetstil och kursiv stil. Ctrl+S sparar fortsatta ändringar i det valda formatet.
+
 Version 0.9.34 – 2026-11-25
 
 1. Öppna en kanal i SonarTube och tryck på Enter på det första alternativet, ”Filtrera innehåll”, för att välja mellan videor, spellistor, Shorts, kurser och poddar. Du kan byta avsnitt även om kanalen saknar en videoflik.

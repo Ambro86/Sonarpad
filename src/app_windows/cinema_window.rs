@@ -1,4 +1,5 @@
-use chrono::{Datelike, NaiveDate};
+use crate::result_labels::format_date;
+use chrono::NaiveDate;
 use windows::Win32::Foundation::HWND;
 
 use crate::app_windows::cinema_service::{CinemaClient, CinemaMovie};
@@ -214,18 +215,6 @@ fn release_text(movie: &CinemaMovie, language: Language) -> String {
         "cinema.released"
     };
     i18n::tr_f(language, key, &[("date", date.as_str())])
-}
-
-fn format_date(raw: &str, language: Language) -> String {
-    let Ok(date) = NaiveDate::parse_from_str(raw, "%Y-%m-%d") else {
-        return raw.to_string();
-    };
-    match language {
-        Language::German => format!("{:02}.{:02}.{}", date.day(), date.month(), date.year()),
-        Language::English => format!("{:02}/{:02}/{}", date.month(), date.day(), date.year()),
-        Language::Chinese => format!("{}年{}月{}日", date.year(), date.month(), date.day()),
-        _ => format!("{:02}/{:02}/{}", date.day(), date.month(), date.year()),
-    }
 }
 
 fn show_cinema_error(parent: HWND, language: Language, error: &str) {

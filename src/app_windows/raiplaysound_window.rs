@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 use windows::Win32::Foundation::HWND;
 
@@ -67,6 +68,54 @@ pub fn reopen_last(parent: HWND) {
         }
         Err(err) => show_error(parent, language, &err),
     }
+}
+
+fn episode_context_actions(
+    parent: HWND,
+    language: Language,
+    items: &[BrowseItem],
+) -> Vec<crate::app_windows::interpreter_select_window::InterpreterContextAction> {
+    let episodes: Arc<HashMap<_, _>> = Arc::new(
+        items
+            .iter()
+            .filter(|item| item.kind == BrowseItemKind::Audio)
+            .filter_map(|item| {
+                let url = item.audio_url.as_deref()?.trim();
+                (!url.is_empty()).then(|| (item.id.clone(), (url.to_owned(), item.title.clone())))
+            })
+            .collect(),
+    );
+    let action = |key: &str, run: fn(HWND, Language, String, Option<String>)| {
+        let enabled = Arc::clone(&episodes);
+        let selected = Arc::clone(&episodes);
+        crate::app_windows::interpreter_select_window::InterpreterContextAction {
+            label: crate::app_windows::rai_audiodescrizioni_window::context_menu_label(
+                language, key,
+            ),
+            ctrl_c_shortcut: false,
+            delete_shortcut: false,
+            children: Vec::new(),
+            enabled: Arc::new(move |id| enabled.contains_key(id)),
+            handler: Arc::new(move |id| {
+                let Some((url, title)) = selected.get(&id) else {
+                    return;
+                };
+                match crate::tools::rai_audiodescrizioni::resolve_final_audio_url(url) {
+                    Ok(url) => run(parent, language, url, Some(title.clone())),
+                    Err(err) => show_error(parent, language, &err),
+                }
+            }),
+        }
+    };
+    vec![
+        action(
+            "playback.download_episode",
+            crate::save_rai_audio_description_context_media,
+        ),
+        action("playback.transcribe_current", |parent, _, url, title| {
+            crate::start_whisper_transcription_for_raiplay_context(parent, url, title)
+        }),
+    ]
 }
 
 fn browse_page(
@@ -184,6 +233,8 @@ fn browse_page(
                 }),
             };
 
+        let mut context_actions = episode_context_actions(parent, language, &page.items);
+        context_actions.extend([copy_context_action, add_to_podcasts_context_action]);
         let selection = youtube_transcript_window::select_multiline_items_with_search(
             parent,
             language,
@@ -195,7 +246,7 @@ fn browse_page(
                 search_button_label: "Cerca".to_string(),
                 show_search_edit: true,
                 secondary_action_label: None,
-                context_actions: vec![copy_context_action, add_to_podcasts_context_action],
+                context_actions,
                 right_arrow_accepts_selection: true,
                 left_arrow_closes: true,
                 escape_stops_active_player: false,
@@ -228,6 +279,11 @@ fn browse_page(
                 continue;
             }
             MultilineSelectionResult::Cancelled => {
+                if crate::app_windows::raiplay_window::take_context_transcription_browser_exit(
+                    parent,
+                ) {
+                    return BrowseOutcome::Cancelled;
+                }
                 if let Some((previous_page_path, previous_selected_id)) = history.pop() {
                     match raiplaysound::load_page(&previous_page_path) {
                         Ok(previous_page) => {
@@ -282,8 +338,9 @@ fn browse_page(
                 }
             }
             BrowseItemKind::Audio => {
-                open_audio_item(parent, language, &page, &selected_item, &history);
-                return BrowseOutcome::AudioStarted;
+                if open_audio_item(parent, language, &page, &selected_item, &history) {
+                    return BrowseOutcome::AudioStarted;
+                }
             }
         }
     }
@@ -295,7 +352,7 @@ fn open_audio_item(
     page: &BrowsePage,
     item: &BrowseItem,
     history: &[(String, Option<String>)],
-) {
+) -> bool {
     let Some(audio_url) = item
         .audio_url
         .as_ref()
@@ -306,25 +363,72 @@ fn open_audio_item(
             language,
             "Il contenuto selezionato non ha un URL audio disponibile.",
         );
-        return;
+        return false;
     };
 
     let title = item.title.trim();
-    let title = if title.is_empty() {
-        None
-    } else {
-        Some(title.to_string())
-    };
+    if let Err(error) = crate::launch_stream_url_in_mpv(
+        parent,
+        audio_url.trim(),
+        (!title.is_empty()).then_some(title),
+        None,
+        None,
+        None,
+    ) {
+        show_error(parent, language, &error);
+        return false;
+    }
     with_state(parent, |state| {
         state.raiplaysound_navigation_stack = history.to_vec();
         state.last_raiplaysound_page_path = Some(page.source.clone());
         state.last_raiplaysound_item_id = Some(item.id.clone());
+        state.active_podcast_episode_from_rai = RaiAudioOrigin::RaiPlaySound;
+        state.raiplay_live_audio_variants.clear();
     });
-    crate::play_named_remote_audio_from_url_with_rai_origin(
-        parent,
-        audio_url.clone(),
-        title,
-        Some("audio/mpeg"),
-        RaiAudioOrigin::RaiPlaySound,
-    );
+    crate::focus_editor(parent);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn context_menu_offers_save_and_transcribe_only_for_playable_episodes() {
+        let item = |id: &str, kind, url: Option<&str>| BrowseItem {
+            id: id.into(),
+            title: id.into(),
+            description: None,
+            path_id: None,
+            audio_url: url.map(String::from),
+            kind,
+        };
+        let items = [
+            item(
+                "episode",
+                BrowseItemKind::Audio,
+                Some("https://example.org/episode.mp3"),
+            ),
+            item("page", BrowseItemKind::Page, None),
+            item("empty", BrowseItemKind::Audio, Some(" ")),
+        ];
+        let actions = episode_context_actions(HWND(0), Language::Italian, &items);
+        assert_eq!(actions.len(), 2);
+        for (action, key) in actions
+            .iter()
+            .zip(["playback.download_episode", "playback.transcribe_current"])
+        {
+            assert_eq!(
+                action.label,
+                crate::app_windows::rai_audiodescrizioni_window::context_menu_label(
+                    Language::Italian,
+                    key
+                )
+            );
+            assert!((action.enabled)("episode"));
+            for id in ["page", "empty", "unknown"] {
+                assert!(!(action.enabled)(id));
+            }
+        }
+    }
 }

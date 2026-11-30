@@ -1,5 +1,11 @@
 # Pakeitimų žurnalas
 
+Version 0.9.35 – 2026-11-30
+
+1. Ištaisyta klaida, dėl kurios ilgos garsinės knygos su SAPI balsais eksportas į vieną MP3 failą galėjo nutrūkti prieš pat pabaigą.
+2. „SonarTube“ paieškos rezultatuose dabar rodoma, kada vaizdo įrašas buvo paskelbtas, pavyzdžiui, „prieš 4 valandas“, jei „YouTube“ pateikia šią informaciją.
+3. Išsaugoti kaip → HTML, PDF, Markdown, TXT. Konvertuojant HTML į Markdown išsaugomos antraštės, nuorodos, sąrašai, paryškintas tekstas ir kursyvas. Paspaudus Ctrl+S, tolesni pakeitimai išsaugomi pasirinktu formatu.
+
 Version 0.9.34 – 2026-11-25
 
 1. Atverkite kanalą „SonarTube“ ir ties pirmuoju sąrašo elementu „Filtruoti turinį“ paspauskite Enter. Galite rinktis vaizdo įrašus, grojaraščius, „Shorts“, kursus ar tinklalaides, net jei kanalas neturi vaizdo įrašų kortelės.

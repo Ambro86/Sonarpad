@@ -2,7 +2,7 @@ use serde::Deserialize;
 
 const SONARPAD_AUDIO_DESCRIPTIONS_API_URL: &str =
     "https://www.nicofranca.it/index.php?api=sonarpad";
-const API_RESULT_LIMIT: usize = 1000;
+const PAGE_SIZE: usize = 50;
 
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct CatalogItem {
@@ -94,47 +94,48 @@ struct ApiResponse {
     message: String,
     #[serde(default)]
     items: Vec<CatalogItem>,
+    total: Option<usize>,
+    offset: Option<usize>,
 }
 
-pub(crate) fn load_recent_catalog() -> Result<Vec<CatalogItem>, String> {
-    request_catalog("recent", None, None, Some("recent"), true).map(|items| {
-        items
-            .into_iter()
-            .filter(CatalogItem::is_catalog_entry)
-            .collect()
-    })
+#[derive(Clone)]
+pub(crate) enum CatalogRequest {
+    Recent,
+    Folder(String),
+    Search(String),
 }
 
-pub(crate) fn load_folder_catalog(folder: &str) -> Result<Vec<CatalogItem>, String> {
-    let folder = folder.trim();
-    let action = if folder.is_empty() {
-        "catalog"
-    } else {
-        "folder"
-    };
-    request_catalog(
-        action,
-        None,
-        (!folder.is_empty()).then_some(folder),
-        Some("alpha"),
-        false,
-    )
-    .map(|items| {
-        items
-            .into_iter()
-            .filter(CatalogItem::is_catalog_entry)
-            .collect()
-    })
+pub(crate) struct CatalogPage {
+    pub(crate) items: Vec<CatalogItem>,
+    pub(crate) next_offset: Option<usize>,
 }
 
-fn request_catalog(
-    action: &str,
-    query: Option<&str>,
-    folder: Option<&str>,
-    sort: Option<&str>,
-    group_recent_folders: bool,
-) -> Result<Vec<CatalogItem>, String> {
-    let code = crate::settings::load_saved_rai_luce_code()
+impl CatalogRequest {
+    fn body(&self, offset: usize) -> serde_json::Value {
+        let mut body = serde_json::json!({
+            "show_branding": false, "limit": PAGE_SIZE, "offset": offset, "sort": "alpha"
+        });
+        match self {
+            Self::Recent => {
+                body["action"] = "recent".into();
+                body["sort"] = "recent".into();
+                body["group_recent_folders"] = true.into();
+            }
+            Self::Folder(path) if path.is_empty() => body["action"] = "catalog".into(),
+            Self::Folder(path) => {
+                body["action"] = "folder".into();
+                body["folder"] = path.as_str().into();
+            }
+            Self::Search(query) => {
+                body["action"] = "search".into();
+                body["q"] = query.trim().into();
+            }
+        }
+        body
+    }
+
+    pub(crate) fn load(&self, offset: usize) -> Result<CatalogPage, String> {
+        let code = crate::settings::load_saved_rai_luce_code()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .ok_or_else(|| {
@@ -142,55 +143,89 @@ fn request_catalog(
                 .to_string()
         })?;
 
-    let mut body = serde_json::json!({
-        "action": action,
-        "show_branding": false,
-        "limit": API_RESULT_LIMIT,
-        "offset": 0
-    });
-    if let Some(query) = query.map(str::trim).filter(|value| !value.is_empty()) {
-        body["q"] = serde_json::Value::String(query.to_string());
+        let authorization = format!("X-Sonarpad-Password: {code}");
+        let headers = [
+            "Content-Type: application/json",
+            "Accept: application/json",
+            authorization.as_str(),
+        ];
+        let bytes = crate::curl_client::CurlClient::post_form_impersonated(
+            SONARPAD_AUDIO_DESCRIPTIONS_API_URL,
+            &self.body(offset).to_string(),
+            &headers,
+        )
+        .map_err(|err| format!("Impossibile contattare il catalogo Sonarpad: {err}"))?;
+        let page: ApiResponse = serde_json::from_slice(&bytes)
+            .map_err(|err| format!("Risposta non valida dal catalogo Sonarpad: {err}"))?;
+        page.into_page(offset)
     }
-    if let Some(folder) = folder.map(str::trim).filter(|value| !value.is_empty()) {
-        body["folder"] = serde_json::Value::String(folder.to_string());
-    }
-    if let Some(sort) = sort.map(str::trim).filter(|value| !value.is_empty()) {
-        body["sort"] = serde_json::Value::String(sort.to_string());
-    }
-    if group_recent_folders {
-        body["group_recent_folders"] = serde_json::Value::Bool(true);
-    }
+}
 
-    let authorization = format!("X-Sonarpad-Password: {code}");
-    let headers = [
-        "Content-Type: application/json",
-        "Accept: application/json",
-        authorization.as_str(),
-    ];
-    let bytes = crate::curl_client::CurlClient::post_form_impersonated(
-        SONARPAD_AUDIO_DESCRIPTIONS_API_URL,
-        &body.to_string(),
-        &headers,
-    )
-    .map_err(|err| format!("Impossibile contattare il catalogo Sonarpad: {err}"))?;
-    let response: ApiResponse = serde_json::from_slice(&bytes)
-        .map_err(|err| format!("Risposta non valida dal catalogo Sonarpad: {err}"))?;
-
-    if !response.ok {
-        let message = response.message.trim();
-        return Err(if message.is_empty() {
-            "Il catalogo Sonarpad ha rifiutato la richiesta.".to_string()
-        } else {
-            message.to_string()
-        });
+impl ApiResponse {
+    fn into_page(self, offset: usize) -> Result<CatalogPage, String> {
+        if !self.ok {
+            return Err(if self.message.trim().is_empty() {
+                "Il catalogo Sonarpad ha rifiutato la richiesta.".to_string()
+            } else {
+                self.message
+            });
+        }
+        if self.offset.is_some_and(|value| value != offset) {
+            return Err("Il catalogo Sonarpad ha restituito una pagina inattesa.".into());
+        }
+        let count = self.items.len();
+        let end = offset + count;
+        let has_more = count > 0 && self.total.map_or(count == PAGE_SIZE, |total| end < total);
+        Ok(CatalogPage {
+            items: self
+                .items
+                .into_iter()
+                .filter(CatalogItem::is_catalog_entry)
+                .collect(),
+            next_offset: has_more.then_some(end),
+        })
     }
-
-    Ok(response.items)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::CatalogItem;
+    use super::*;
+
+    #[test]
+    fn offsets_count_raw_entries_before_filtering() {
+        let raw: ApiResponse = serde_json::from_value(serde_json::json!({"ok":true,"offset":50,"total":54,"items":[{},{"type":"folder","title":"Serie"}]})).expect("page");
+        let page = raw.into_page(50).expect("valid offset");
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.next_offset, Some(52));
+    }
+
+    #[test]
+    #[ignore = "Requires the live catalog and a configured Sonarpad code"]
+    fn live_catalog_global_search_and_pagination() {
+        let recent = CatalogRequest::Recent.load(0).expect("recent");
+        assert_eq!(recent.items.len(), PAGE_SIZE);
+        let search = CatalogRequest::Search("Le paludi della morte".into())
+            .load(0)
+            .expect("search");
+        assert!(search.items.iter().any(|item| item.is_playable_file()
+            && item.title.to_lowercase().contains("le paludi della morte")));
+        for request in [
+            CatalogRequest::Folder(String::new()),
+            CatalogRequest::Search("stagione".into()),
+        ] {
+            let first = request.load(0).expect("first page");
+            let second = request
+                .load(first.next_offset.expect("another page"))
+                .expect("second page");
+            assert!(!second.items.is_empty());
+            assert!(
+                second
+                    .items
+                    .iter()
+                    .all(|item| !first.items.iter().any(|other| other.path == item.path))
+            );
+        }
+    }
 
     #[test]
     fn suggested_download_name_prefers_server_filename() {

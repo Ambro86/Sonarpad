@@ -8,24 +8,49 @@ use crate::app_windows::interpreter_select_window::{
     InterpreterContextAction, InterpreterSecondaryActionOptions, InterpreterSelectionResult,
 };
 use crate::settings::Language;
-use crate::tools::sonarpad_audiodescrizioni::{self, CatalogItem};
+use crate::tools::sonarpad_audiodescrizioni::{CatalogItem, CatalogPage, CatalogRequest};
 use crate::{show_error, with_state};
 
-#[derive(Clone)]
-enum SonarpadCatalogView {
-    Recent,
-    Folder {
-        path: String,
-        title: String,
-        recent_root_path: Option<String>,
-        recent_root_label: Option<String>,
-    },
+const NEXT: &str = "Vai alla pagina successiva";
+const PREVIOUS: &str = "Vai alla pagina precedente";
+const ALL: &str = "Tutte le audiodescrizioni Sonarpad";
+
+struct CatalogView {
+    request: CatalogRequest,
+    title: String,
+    pages: Vec<CatalogPage>,
+    index: usize,
+    selected: Option<String>,
 }
 
-#[derive(Clone)]
+impl CatalogView {
+    fn open(request: CatalogRequest, title: String) -> Result<Self, String> {
+        let page = request.load(0)?;
+        Ok(Self {
+            request,
+            title,
+            pages: vec![page],
+            index: 0,
+            selected: None,
+        })
+    }
+
+    fn page(&self) -> &CatalogPage {
+        &self.pages[self.index]
+    }
+
+    fn advance(&mut self, offset: usize) -> Result<(), String> {
+        if self.index + 1 == self.pages.len() {
+            self.pages.push(self.request.load(offset)?);
+        }
+        self.index += 1;
+        self.selected = None;
+        Ok(())
+    }
+}
+
 struct SonarpadPlayerReturnContext {
-    view: SonarpadCatalogView,
-    selected_label: String,
+    views: Vec<CatalogView>,
     stream_url: String,
 }
 
@@ -55,45 +80,15 @@ pub(crate) fn restore_after_player_stop(parent: HWND, stopped_url: Option<&str>)
     let context = player_return_context()
         .lock()
         .ok()
-        .and_then(|stored| stored.clone())
-        .filter(|context| context.stream_url == stopped_url);
+        .and_then(|mut stored| stored.take_if(|context| context.stream_url == stopped_url));
     let Some(context) = context else {
         return false;
     };
 
-    clear_player_return_context();
     let language = with_state(parent, |state| state.settings.language).unwrap_or_default();
     crate::enable_window_safe(parent, true);
     crate::set_foreground_window_safe(parent);
-    crate::log_debug(&format!(
-        "Sonarpad audiodescrizioni: restoring list after mpv stop view={} selected={}",
-        match &context.view {
-            SonarpadCatalogView::Recent => "recent",
-            SonarpadCatalogView::Folder { .. } => "folder",
-        },
-        context.selected_label
-    ));
-    match context.view {
-        SonarpadCatalogView::Recent => {
-            open_recent_catalog(parent, language, Some(context.selected_label));
-        }
-        SonarpadCatalogView::Folder {
-            path,
-            title,
-            recent_root_path,
-            recent_root_label,
-        } => {
-            open_folder_catalog_internal(
-                parent,
-                language,
-                path,
-                title,
-                Some(context.selected_label),
-                recent_root_path,
-                recent_root_label,
-            );
-        }
-    }
+    browse_catalog(parent, language, context.views);
     true
 }
 
@@ -105,7 +100,11 @@ pub fn open(parent: HWND) {
     if crate::settings::load_saved_rai_luce_code().is_none() {
         return;
     }
-    open_recent_catalog(parent, language, None);
+    crate::screen_reader_speak("Caricamento audiodescrizioni Sonarpad");
+    match CatalogView::open(CatalogRequest::Recent, "Audiodescrizioni Sonarpad".into()) {
+        Ok(view) => browse_catalog(parent, language, vec![view]),
+        Err(error) => show_error(parent, language, &error),
+    }
 }
 
 fn context_menu_label(language: Language, key: &str) -> String {
@@ -203,297 +202,92 @@ fn catalog_context_actions(
     vec![save_action, copy_action]
 }
 
-fn open_recent_catalog(parent: HWND, language: Language, initial_label: Option<String>) {
-    crate::screen_reader_speak("Caricamento audiodescrizioni Sonarpad");
-    let items = match sonarpad_audiodescrizioni::load_recent_catalog() {
-        Ok(items) => items,
-        Err(err) => {
-            show_error(parent, language, &err);
-            return;
+fn browse_catalog(parent: HWND, language: Language, mut views: Vec<CatalogView>) {
+    while let Some(view) = views.last_mut() {
+        let recent = matches!(view.request, CatalogRequest::Recent);
+        let page = view.page();
+        let (entries, mut labels) = build_display_items(&page.items, recent);
+        let next_offset = page.next_offset;
+        if view.index > 0 {
+            labels.insert(0, PREVIOUS.into());
         }
-    };
-    if items.is_empty() {
-        show_error(
-            parent,
-            language,
-            "Nessuna audiodescrizione Sonarpad disponibile.",
-        );
-        return;
-    }
-
-    let (display_items, labels) = build_display_items(&items, true);
-    let context_items = display_items
-        .iter()
-        .cloned()
-        .collect::<HashMap<String, CatalogItem>>();
-    let selection = interpreter_select_window::select_interpreter_with_secondary_action_and_context_actions_and_initial_without_parent_restore_and_right_navigation(
-        parent,
-        labels,
-        language,
-        "Audiodescrizioni Sonarpad".to_string(),
-        InterpreterSecondaryActionOptions {
-            label: "Tutte le audiodescrizioni Sonarpad".to_string(),
-            filter_label: Some(crate::i18n::tr(language, "wikipedia.search_label")),
-        },
-        initial_label,
-        catalog_context_actions(parent, language, context_items),
-    );
-
-    match selection {
-        Some(InterpreterSelectionResult::Item(selected_label)) => {
-            let Some((_, selected_item)) = display_items
-                .into_iter()
-                .find(|(label, _)| label == &selected_label)
-            else {
-                show_error(
-                    parent,
-                    language,
-                    "Impossibile aprire l'audiodescrizione selezionata.",
-                );
-                return;
-            };
-            crate::enable_window_safe(parent, true);
-            crate::set_foreground_window_safe(parent);
-            if selected_item.is_folder() {
-                let folder_path = selected_item.path.trim_matches('/').to_string();
-                let folder_title = if selected_item.title.trim().is_empty() {
-                    folder_title_from_path(&folder_path)
-                } else {
-                    selected_item.title.trim().to_string()
-                };
-                open_folder_catalog_internal(
-                    parent,
-                    language,
-                    folder_path.clone(),
-                    folder_title,
-                    None,
-                    Some(folder_path),
-                    Some(selected_label),
-                );
-            } else {
-                open_item(
-                    parent,
-                    language,
-                    &selected_item,
-                    SonarpadCatalogView::Recent,
-                    selected_label,
-                );
-            }
+        if next_offset.is_some() {
+            labels.push(NEXT.into());
         }
-        Some(InterpreterSelectionResult::SecondaryAction) => {
-            crate::enable_window_safe(parent, true);
-            crate::set_foreground_window_safe(parent);
-            open_all_catalog(parent, language, None);
-        }
-        Some(InterpreterSelectionResult::BackNavigation) | None => {
-            crate::enable_window_safe(parent, true);
-            crate::set_foreground_window_safe(parent);
-            crate::focus_editor(parent);
-        }
-    }
-}
-
-fn open_all_catalog(parent: HWND, language: Language, initial_label: Option<String>) {
-    open_folder_catalog(
-        parent,
-        language,
-        String::new(),
-        "Tutte le audiodescrizioni Sonarpad".to_string(),
-        initial_label,
-    );
-}
-
-fn open_folder_catalog(
-    parent: HWND,
-    language: Language,
-    start_path: String,
-    start_title: String,
-    initial_label: Option<String>,
-) {
-    open_folder_catalog_internal(
-        parent,
-        language,
-        start_path,
-        start_title,
-        initial_label,
-        None,
-        None,
-    );
-}
-
-fn open_folder_catalog_internal(
-    parent: HWND,
-    language: Language,
-    start_path: String,
-    start_title: String,
-    initial_label: Option<String>,
-    recent_root_path: Option<String>,
-    recent_root_label: Option<String>,
-) {
-    let recent_root_path = recent_root_path.map(|path| path.trim_matches('/').to_string());
-    let mut current_path = start_path.trim_matches('/').to_string();
-    let mut current_title = if start_title.trim().is_empty() {
-        folder_title_from_path(&current_path)
-    } else {
-        start_title
-    };
-    let mut initial_label = initial_label;
-    let mut initial_item_path: Option<String> = None;
-
-    loop {
-        crate::screen_reader_speak(if current_path.is_empty() {
-            "Caricamento catalogo completo audiodescrizioni Sonarpad"
-        } else {
-            "Caricamento cartella audiodescrizioni Sonarpad"
-        });
-
-        let items = match sonarpad_audiodescrizioni::load_folder_catalog(&current_path) {
-            Ok(items) => items,
-            Err(err) => {
-                show_error(parent, language, &err);
-                return;
-            }
-        };
-        if items.is_empty() {
-            show_error(
-                parent,
-                language,
-                "Nessun contenuto disponibile in questa cartella.",
-            );
-            return;
-        }
-
-        let (display_items, labels) = build_display_items(&items, false);
-        let context_items = display_items
-            .iter()
-            .cloned()
-            .collect::<HashMap<String, CatalogItem>>();
-
-        let selector_initial = initial_item_path
-            .take()
-            .and_then(|path| label_for_path(&display_items, &path))
-            .or_else(|| initial_label.take());
-
-        let selection =
-            interpreter_select_window::select_interpreter_with_context_actions_and_back_navigation_without_parent_restore_on_accept(
+        let actions = catalog_context_actions(parent, language, entries.iter().cloned().collect());
+        let selection = if recent {
+            interpreter_select_window::select_catalog_with_search(
                 parent,
                 labels,
                 language,
-                current_title.clone(),
-                selector_initial,
-                catalog_context_actions(parent, language, context_items),
-            );
-
-        let selected_label = match selection {
-            Some(InterpreterSelectionResult::Item(selected_label)) => selected_label,
-            Some(InterpreterSelectionResult::BackNavigation) => {
-                crate::enable_window_safe(parent, true);
-                crate::set_foreground_window_safe(parent);
-                if recent_root_path
-                    .as_deref()
-                    .is_some_and(|root| current_path == root)
-                {
-                    open_recent_catalog(parent, language, recent_root_label.clone());
-                    return;
-                }
-                if current_path.is_empty() {
-                    open_recent_catalog(parent, language, None);
-                    return;
-                }
-
-                let child_path = current_path.clone();
-                current_path = parent_folder_path(&current_path);
-                current_title = if current_path.is_empty() {
-                    "Tutte le audiodescrizioni Sonarpad".to_string()
-                } else {
-                    folder_title_from_path(&current_path)
-                };
-                initial_item_path = Some(child_path);
-                continue;
-            }
-            Some(InterpreterSelectionResult::SecondaryAction) | None => {
-                crate::enable_window_safe(parent, true);
-                crate::set_foreground_window_safe(parent);
-                crate::focus_editor(parent);
-                return;
-            }
+                view.title.clone(),
+                InterpreterSecondaryActionOptions {
+                    label: ALL.into(),
+                    filter_label: Some("Cerca in tutte le audiodescrizioni (Invio)".into()),
+                },
+                view.selected.clone(),
+                actions,
+            )
+        } else {
+            interpreter_select_window::select_interpreter_with_context_actions_and_back_navigation_without_parent_restore_on_accept(
+                parent, labels, language, view.title.clone(), view.selected.clone(), actions,
+            )
         };
-
-        let Some((_, selected_item)) = display_items
-            .into_iter()
-            .find(|(label, _)| label == &selected_label)
-        else {
-            show_error(
-                parent,
-                language,
-                "Impossibile aprire l'elemento selezionato.",
-            );
-            return;
-        };
-
         crate::enable_window_safe(parent, true);
         crate::set_foreground_window_safe(parent);
-
-        if selected_item.is_folder() {
-            current_path = selected_item.path.trim_matches('/').to_string();
-            current_title = if selected_item.title.trim().is_empty() {
-                folder_title_from_path(&current_path)
-            } else {
-                selected_item.title.trim().to_string()
-            };
-            initial_label = None;
-            initial_item_path = None;
-            continue;
+        let (request, title) = match selection {
+            Some(InterpreterSelectionResult::Search(query)) => (
+                CatalogRequest::Search(query.clone()),
+                format!("Risultati per {query}"),
+            ),
+            Some(InterpreterSelectionResult::SecondaryAction) => {
+                (CatalogRequest::Folder(String::new()), ALL.into())
+            }
+            Some(InterpreterSelectionResult::BackNavigation) => {
+                views.pop();
+                continue;
+            }
+            None => break,
+            Some(InterpreterSelectionResult::Item(label)) => {
+                view.selected = Some(label.clone());
+                if label == NEXT
+                    && let Some(offset) = next_offset
+                {
+                    if let Err(error) = view.advance(offset) {
+                        show_error(parent, language, &error);
+                    }
+                    continue;
+                }
+                if label == PREVIOUS && view.index > 0 {
+                    view.index -= 1;
+                    view.selected = Some(NEXT.into());
+                    continue;
+                }
+                let Some((_, item)) = entries.into_iter().find(|(key, _)| *key == label) else {
+                    continue;
+                };
+                if !item.is_folder() {
+                    open_item(parent, language, &item, views);
+                    return;
+                }
+                (
+                    CatalogRequest::Folder(item.path.trim_matches('/').into()),
+                    item.title,
+                )
+            }
+        };
+        match CatalogView::open(request, title) {
+            Ok(next) if next.page().items.is_empty() && next.page().next_offset.is_none() => {
+                crate::show_info(parent, language, "Nessun risultato.")
+            }
+            Ok(next) => views.push(next),
+            Err(error) => show_error(parent, language, &error),
         }
-
-        open_item(
-            parent,
-            language,
-            &selected_item,
-            SonarpadCatalogView::Folder {
-                path: current_path.clone(),
-                title: current_title.clone(),
-                recent_root_path: recent_root_path.clone(),
-                recent_root_label: recent_root_label.clone(),
-            },
-            selected_label,
-        );
-        return;
     }
+    crate::focus_editor(parent);
 }
 
-fn parent_folder_path(path: &str) -> String {
-    let trimmed = path.trim_matches('/');
-    trimmed
-        .rsplit_once('/')
-        .map(|(parent, _)| parent.to_string())
-        .unwrap_or_default()
-}
-
-fn folder_title_from_path(path: &str) -> String {
-    let trimmed = path.trim_matches('/');
-    trimmed
-        .rsplit('/')
-        .next()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or("Tutte le audiodescrizioni Sonarpad")
-        .to_string()
-}
-
-fn label_for_path(display_items: &[(String, CatalogItem)], path: &str) -> Option<String> {
-    display_items
-        .iter()
-        .find(|(_, item)| item.path.trim_matches('/') == path.trim_matches('/'))
-        .map(|(label, _)| label.clone())
-}
-
-fn open_item(
-    parent: HWND,
-    language: Language,
-    item: &CatalogItem,
-    view: SonarpadCatalogView,
-    selected_label: String,
-) {
+fn open_item(parent: HWND, language: Language, item: &CatalogItem, views: Vec<CatalogView>) {
     let Some(stream_url) = item
         .stream_url
         .as_deref()
@@ -510,8 +304,7 @@ fn open_item(
     let title = item.title.trim();
     let title = (!title.is_empty()).then_some(title);
     remember_player_return_context(SonarpadPlayerReturnContext {
-        view,
-        selected_label,
+        views,
         stream_url: stream_url.to_string(),
     });
     if let Err(err) = crate::launch_stream_url_in_mpv(parent, stream_url, title, None, None, None) {
@@ -526,7 +319,7 @@ fn build_display_items(
     items: &[CatalogItem],
     show_date: bool,
 ) -> (Vec<(String, CatalogItem)>, Vec<String>) {
-    let mut used = HashSet::new();
+    let mut used = HashSet::from([NEXT.to_string(), PREVIOUS.to_string()]);
     let mut display_items = Vec::with_capacity(items.len());
     let mut labels = Vec::with_capacity(items.len());
 

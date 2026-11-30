@@ -149,7 +149,7 @@ pub(crate) fn resolve_audio_url(audio_url: &str) -> Result<String, String> {
     Ok(audio_url.to_string())
 }
 
-pub(crate) fn resolve_audio_url_for_clipboard(audio_url: &str) -> Result<String, String> {
+pub(crate) fn resolve_final_audio_url(audio_url: &str) -> Result<String, String> {
     let audio_url = resolve_audio_url(audio_url)?;
     if !audio_url.contains("/relinker/relinkerServlet") {
         return Ok(audio_url);

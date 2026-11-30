@@ -129,7 +129,7 @@ pub(crate) fn ensure_rai_luce_access_with_title(
     )
 }
 
-fn context_menu_label(language: Language, key: &str) -> String {
+pub(crate) fn context_menu_label(language: Language, key: &str) -> String {
     crate::i18n::tr(language, key)
         .replace('&', "")
         .split('\t')
@@ -328,7 +328,10 @@ fn open_recent_catalog(parent: HWND, language: Language, initial_item_id: Option
             crate::set_foreground_window_safe(parent);
             open_grouped(parent);
         }
-        Some(InterpreterSelectionResult::BackNavigation) | None => {}
+        Some(
+            InterpreterSelectionResult::BackNavigation | InterpreterSelectionResult::Search(_),
+        )
+        | None => {}
     }
 }
 
@@ -475,8 +478,7 @@ pub(crate) fn format_resolved_audio_url_clipboard_text(
     title: &str,
     audio_url: &str,
 ) -> String {
-    let resolved_audio_url = match rai_audiodescrizioni::resolve_audio_url_for_clipboard(audio_url)
-    {
+    let resolved_audio_url = match rai_audiodescrizioni::resolve_final_audio_url(audio_url) {
         Ok(url) => url,
         Err(err) => {
             crate::log_debug(&format!(

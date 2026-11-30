@@ -1869,7 +1869,7 @@ pub fn read_html_text(path: &Path, language: Language) -> Result<(String, TextEn
 const SONARPAD_LINE_BREAK_CLASS: &str = "sonarpad-preserve-line-break";
 const SONARPAD_EXPLICIT_BREAK_MARKER: char = '\u{E000}';
 
-fn html_to_text(html: &str) -> String {
+pub(crate) fn html_to_text(html: &str) -> String {
     html_to_text_with_anchors(html)
         .0
         .replace(SONARPAD_EXPLICIT_BREAK_MARKER, "")

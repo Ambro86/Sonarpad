@@ -175,6 +175,7 @@ pub(crate) struct GroupedSelectGroup {
 #[derive(Clone)]
 pub(crate) enum InterpreterSelectionResult {
     Item(String),
+    Search(String),
     SecondaryAction,
     BackNavigation,
 }
@@ -186,6 +187,7 @@ enum InterpreterDialogInitMode {
 }
 
 struct InterpreterSelectInit {
+    submit_search: bool,
     keep_stream_focus_on_close: bool,
     parent: HWND,
     mode: InterpreterDialogInitMode,
@@ -200,6 +202,7 @@ struct InterpreterSelectInit {
 
 #[derive(Default)]
 struct InterpreterSelectOptions {
+    submit_search: bool,
     keep_stream_focus_on_close: bool,
     suppress_parent_restore_on_accept: bool,
     suppress_parent_restore_on_secondary: bool,
@@ -220,6 +223,7 @@ enum ControlKind {
 }
 
 struct InterpreterSelectState {
+    submit_search: bool,
     keep_stream_focus_on_close: bool,
     control: ControlKind,
     original_mode: InterpreterDialogInitMode,
@@ -357,7 +361,7 @@ pub fn select_interpreter_with_secondary_action_and_context_actions_and_initial_
     )
 }
 
-pub fn select_interpreter_with_secondary_action_and_context_actions_and_initial_without_parent_restore_and_right_navigation(
+pub fn select_catalog_with_search(
     parent: HWND,
     items: Vec<String>,
     language: Language,
@@ -372,6 +376,7 @@ pub fn select_interpreter_with_secondary_action_and_context_actions_and_initial_
         language,
         title,
         InterpreterSelectOptions {
+            submit_search: true,
             filter_label: secondary_action.filter_label,
             secondary_action_label: Some(secondary_action.label),
             initial_list_value: initial_value,
@@ -501,7 +506,9 @@ fn select_interpreter_internal(
     options: InterpreterSelectOptions,
 ) -> Option<InterpreterSelectionResult> {
     match &mode {
-        InterpreterDialogInitMode::List(items) if items.is_empty() => return None,
+        InterpreterDialogInitMode::List(items) if items.is_empty() && !options.submit_search => {
+            return None;
+        }
         InterpreterDialogInitMode::Tree(groups) if groups.is_empty() => return None,
         _ => {}
     }
@@ -522,6 +529,7 @@ fn select_interpreter_internal(
 
     let result = Arc::new(Mutex::new(None));
     let init = Box::new(InterpreterSelectInit {
+        submit_search: options.submit_search,
         keep_stream_focus_on_close: options.keep_stream_focus_on_close,
         parent,
         mode: mode.clone(),
@@ -611,6 +619,23 @@ fn select_interpreter_internal(
                 continue;
             }
             if msg.message == WM_KEYDOWN && msg.wParam.0 as u32 == VK_RETURN.0 as u32 {
+                if options.submit_search
+                    && let Some(query) = with_interpreter_state(hwnd, |state| {
+                        state
+                            .filter_edit
+                            .filter(|edit| *edit == focused)
+                            .map(read_window_text)
+                    })
+                    .flatten()
+                {
+                    let query = query.trim();
+                    if !query.is_empty() {
+                        *result.lock().unwrap_or_else(|e| e.into_inner()) =
+                            Some(InterpreterSelectionResult::Search(query.to_owned()));
+                        crate::log_if_err!(PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0)));
+                    }
+                    continue;
+                }
                 let command_id = with_interpreter_state(hwnd, |state| {
                     if state
                         .secondary_button
@@ -770,7 +795,9 @@ fn select_interpreter_internal(
 
     let result_value = result.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let suppress_parent_restore = match &result_value {
-        Some(InterpreterSelectionResult::Item(_)) => options.suppress_parent_restore_on_accept,
+        Some(InterpreterSelectionResult::Item(_) | InterpreterSelectionResult::Search(_)) => {
+            options.suppress_parent_restore_on_accept
+        }
         Some(InterpreterSelectionResult::SecondaryAction) => {
             options.suppress_parent_restore_on_secondary
         }
@@ -1083,6 +1110,7 @@ fn interpreter_select_wndproc_inner(
             }
 
             let state = Box::new(InterpreterSelectState {
+                submit_search: init.submit_search,
                 keep_stream_focus_on_close: init.keep_stream_focus_on_close,
                 control,
                 original_mode: init.mode,
@@ -1393,6 +1421,9 @@ fn selected_tree_value(tree: HWND, tree_values: &[String]) -> Option<String> {
 
 fn refresh_filtered_control(hwnd: HWND) {
     with_interpreter_state(hwnd, |state| {
+        if state.submit_search {
+            return;
+        }
         let filter_text = state
             .filter_edit
             .map(read_window_text)

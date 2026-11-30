@@ -58,6 +58,7 @@ use audio_player::*;
 mod bass_ffmpeg_stream;
 mod bass_output;
 mod bass_sys;
+mod document_export;
 mod editor_manager;
 mod ffmpeg_dyn;
 mod ffmpeg_export;
@@ -2663,7 +2664,9 @@ pub(crate) fn download_active_podcast_episode(hwnd: HWND) {
     // I contenuti RaiPlay e La Sette Play devono passare dal selettore MP3/MP4.
     // Un HLS La7, altrimenti, verrebbe intercettato come streaming audio generico
     // e proporrebbe soltanto il salvataggio audio.
+    let sound_episode = rai_origin == RaiAudioOrigin::RaiPlaySound;
     if !uses_video_save_dialog
+        && !sound_episode
         && let Some(active_url) = url.as_deref()
         && app_windows::youtube_transcript_window::download_active_streaming_audio_media(
             hwnd, active_url, language,
@@ -2673,7 +2676,7 @@ pub(crate) fn download_active_podcast_episode(hwnd: HWND) {
     }
     let fallback_cache_path =
         current_playback_media_path(hwnd).filter(|path| is_local_cached_media_path(path));
-    if uses_video_save_dialog {
+    if uses_video_save_dialog || sound_episode {
         download_podcast_episode_with_progress(PodcastProgressDownloadRequest {
             hwnd,
             url,
@@ -2687,7 +2690,7 @@ pub(crate) fn download_active_podcast_episode(hwnd: HWND) {
             raiplay_context_audio_description: false,
             la7_context_audio_description: false,
             rai_audio_context_save: false,
-            forced_save_mode: None,
+            forced_save_mode: sound_episode.then_some(RaiPlaySaveMode::Mp3),
         });
         return;
     }
@@ -3045,18 +3048,21 @@ fn download_podcast_episode_with_progress(request: PodcastProgressDownloadReques
                     .map(|s| s.to_string())
             })
             .unwrap_or_else(|| "podcast_episode".to_string());
-    let described_audio_url = url.as_deref().and_then(|value| {
-        crate::tools::raiplay::resolve_playback_target(value)
-            .ok()
-            .and_then(|target| match target {
-                crate::tools::raiplay::PlaybackTarget::DirectStream {
-                    url: audio_only_url,
-                    media_url,
-                    ..
-                } => (audio_only_url != media_url).then_some(audio_only_url),
-                crate::tools::raiplay::PlaybackTarget::Download(_) => None,
-            })
-    });
+    let described_audio_url = url
+        .as_deref()
+        .filter(|_| rai_origin != RaiAudioOrigin::RaiPlaySound)
+        .and_then(|value| {
+            crate::tools::raiplay::resolve_playback_target(value)
+                .ok()
+                .and_then(|target| match target {
+                    crate::tools::raiplay::PlaybackTarget::DirectStream {
+                        url: audio_only_url,
+                        media_url,
+                        ..
+                    } => (audio_only_url != media_url).then_some(audio_only_url),
+                    crate::tools::raiplay::PlaybackTarget::Download(_) => None,
+                })
+        });
     let save_mode = if let Some(save_mode) = forced_save_mode {
         save_mode
     } else if open_audio_description {
@@ -3199,14 +3205,24 @@ fn download_podcast_episode_with_progress(request: PodcastProgressDownloadReques
                     Err("RaiPlay described audio stream not available.".to_string())
                 }
             }
-            RaiPlaySaveMode::Mp3 => crate::ffmpeg_export::convert_audio_file_with_preferred_stream(
-                &input_path,
-                &target,
-                &convert_settings,
-                Some(cancel_flag.clone()),
-                Some(&mut progress_callback),
-                selected_audio_track,
-            ),
+            RaiPlaySaveMode::Mp3 => {
+                let source = if rai_origin == RaiAudioOrigin::RaiPlaySound {
+                    tools::rai_audiodescrizioni::resolve_final_audio_url(&stream_url)
+                        .map(PathBuf::from)
+                } else {
+                    Ok(input_path)
+                };
+                source.and_then(|path| {
+                    crate::ffmpeg_export::convert_audio_file_with_preferred_stream(
+                        &path,
+                        &target,
+                        &convert_settings,
+                        Some(cancel_flag.clone()),
+                        Some(&mut progress_callback),
+                        selected_audio_track,
+                    )
+                })
+            }
         };
         match result {
             Ok(()) => {
@@ -9191,7 +9207,14 @@ fn start_whisper_transcription_with_media(
         return;
     };
 
-    if download_direct_stream_with_ytdlp && is_direct_stream_url_path(&media_path) {
+    let sound_episode = download_direct_stream_with_ytdlp
+        && with_state(hwnd, |state| {
+            state.active_podcast_episode_from_rai == RaiAudioOrigin::RaiPlaySound
+                && state.active_podcast_episode_url.as_deref() == media_path.to_str()
+        })
+        .unwrap_or(false);
+    if download_direct_stream_with_ytdlp && !sound_episode && is_direct_stream_url_path(&media_path)
+    {
         let active_url = media_path.to_string_lossy().to_string();
         let Some(downloaded_path) = app_windows::youtube_transcript_window::download_active_streaming_audio_media_for_transcription(
             hwnd,
@@ -9251,7 +9274,14 @@ fn start_whisper_transcription_with_media(
                     WPARAM(10),
                     LPARAM(0),
                 );
-                crate::audio_player::prepare_media_wav_for_transcription(&media_path, stream_index)?
+                let source = if sound_episode {
+                    PathBuf::from(tools::rai_audiodescrizioni::resolve_final_audio_url(
+                        &media_path.to_string_lossy(),
+                    )?)
+                } else {
+                    media_path.clone()
+                };
+                crate::audio_player::prepare_media_wav_for_transcription(&source, stream_index)?
             };
 
             let model = map_profile_to_bridge_model(whisper_profile);
@@ -25260,6 +25290,7 @@ pub(crate) fn open_pdf_document_async(hwnd: HWND, path: &Path, from_copydata: bo
             route_navigation: None,
             epub_index: Vec::new(),
             epub_original_text: None,
+            html_source: None,
             pdf_is_imported_source: true,
             pdf_password: None,
         };
@@ -25627,6 +25658,7 @@ fn handle_document_loaded(hwnd: HWND, payload: editor_manager::DocumentLoadResul
                 route_navigation: None,
                 epub_index: loaded.epub_index,
                 epub_original_text: loaded.epub_original_text,
+                html_source: loaded.html_source,
                 pdf_is_imported_source: false,
                 pdf_password: None,
             };

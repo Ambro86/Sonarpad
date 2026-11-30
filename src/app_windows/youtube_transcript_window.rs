@@ -11617,6 +11617,33 @@ fn format_stream_entry_duration(entry: &serde_json::Value, language: Language) -
     })?;
     Some(crate::result_labels::spoken_time(seconds as f64, language))
 }
+fn stream_publication_label(entry: &serde_json::Value, language: Language) -> Option<String> {
+    if let Some(raw) = entry["published"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if let Ok(time) = chrono::DateTime::parse_from_rfc3339(raw) {
+            let date = time.with_timezone(&chrono::Local).date_naive();
+            return Some(crate::result_labels::format_date(
+                &date.to_string(),
+                language,
+            ));
+        }
+        return Some(crate::result_labels::format_date(raw, language));
+    }
+    let date = entry["upload_date"]
+        .as_str()
+        .and_then(|raw| chrono::NaiveDate::parse_from_str(raw, "%Y%m%d").ok())
+        .or_else(|| {
+            let time = chrono::DateTime::from_timestamp(entry["timestamp"].as_i64()?, 0)?;
+            Some(time.with_timezone(&chrono::Local).date_naive())
+        })?;
+    Some(crate::result_labels::format_date(
+        &date.to_string(),
+        language,
+    ))
+}
 fn format_stream_entry_label(entry: &serde_json::Value, language: Language) -> String {
     let title = entry
         .get("title")
@@ -11652,6 +11679,12 @@ fn format_stream_entry_label(entry: &serde_json::Value, language: Language) -> S
         && let Some(subscriber_count) = format_stream_entry_subscriber_count(entry, language)
     {
         parts.push(subscriber_count);
+    }
+    if !is_channel
+        && !is_playlist
+        && let Some(published) = stream_publication_label(entry, language)
+    {
+        parts.push(published);
     }
     if let Some(view_count) = format_stream_entry_view_count(entry, language) {
         parts.push(view_count);
@@ -16461,22 +16494,36 @@ mod media_result_tests {
     use super::*;
     use serde_json::json;
     #[test]
+    #[ignore = "Requires access to the live YouTube catalog"]
+    fn live_turkish_series_search_shows_publication_age() {
+        let page = crate::sonartube::search_page("Gönül Dağı TRT", "en", 0, 1)
+            .unwrap()
+            .unwrap();
+        assert!(page.entries.iter().any(|entry| {
+            let Some(age) = entry["published"].as_str() else {
+                return false;
+            };
+            age.contains("ago") && format_stream_entry_label(entry, Language::English).contains(age)
+        }));
+    }
+    #[test]
     fn native_video_keeps_text_views_and_expands_duration() {
         let label = format_stream_entry_label(
-            &json!({"title":"Example", "kind":"video", "url":"https://www.youtube.com/watch?v=4K6cvc27_CE", "duration_string":"1:02:03", "view_count":"1,2 M di visualizzazioni"}),
+            &json!({"title":"Example", "kind":"video", "url":"https://www.youtube.com/watch?v=4K6cvc27_CE", "duration_string":"1:02:03", "published":"4 ore fa", "view_count":"1,2 M di visualizzazioni"}),
             Language::Italian,
         );
         assert!(label.contains("1 ora, 2 minuti e 3 secondi"));
-        assert!(label.contains("1,2 M di visualizzazioni"));
+        assert!(label.contains("4 ore fa - 1,2 M di visualizzazioni"));
     }
     #[test]
     fn ytdlp_numeric_metadata_is_preserved() {
         let label = format_stream_entry_label(
-            &json!({"title":"Example", "duration":65, "view_count":12345}),
+            &json!({"title":"Example", "duration":65, "upload_date":"20261127", "view_count":12345}),
             Language::Italian,
         );
         assert!(label.contains("1 minuto e 5 secondi"));
         assert!(label.contains("12.345"));
+        assert!(label.contains("27/11/2026"));
         assert_eq!(
             format_stream_entry_view_count(&json!({"view_count":"0"}), Language::English).unwrap(),
             "Views 0"

@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+Version 0.9.35 – 2026-11-30
+
+1. Đã sửa lỗi có thể làm gián đoạn quá trình xuất sách nói dài dùng giọng SAPI thành một tệp MP3 khi gần hoàn tất.
+2. Kết quả tìm kiếm trên SonarTube giờ đây cho biết video được đăng khi nào, chẳng hạn như “4 giờ trước”, nếu YouTube cung cấp thông tin này.
+3. Lưu mới thành → HTML, PDF, Markdown, TXT. Khi chuyển HTML sang Markdown, các tiêu đề, liên kết, danh sách, chữ đậm và chữ nghiêng được giữ lại. Ctrl+S lưu các thay đổi tiếp theo theo định dạng đã chọn.
+
 Version 0.9.34 – 2026-11-25
 
 1. Trong SonarTube, mở một kênh rồi nhấn Enter ở mục đầu tiên, “Lọc nội dung”, để chọn video, danh sách phát, Shorts, khóa học hoặc podcast. Bạn vẫn có thể chuyển mục ngay cả khi kênh không có thẻ Video.

@@ -17,6 +17,13 @@ class AllOnDemandTimeSeekingTests(unittest.TestCase):
         self.assertIn('crate::launch_stream_url_in_mpv(', RAI_AD)
         self.assertIn('crate::launch_stream_url_in_mpv(', SONAR_AD)
 
+    def test_raiplay_sound_episodes_use_mpv_and_keep_the_return_origin(self):
+        source = (ROOT / 'src/app_windows/raiplaysound_window.rs').read_text(encoding='utf-8')
+        playback = source[source.index('fn open_audio_item('):]
+        self.assertIn('crate::launch_stream_url_in_mpv(', playback)
+        self.assertIn('state.active_podcast_episode_from_rai = RaiAudioOrigin::RaiPlaySound', playback)
+        self.assertNotIn('play_named_remote_audio_from_url_with_rai_origin', playback)
+
     def test_source_url_mismatch_uses_mpv_document_identity(self):
         start = MAIN.index('fn should_route_player_command_to_mpv(')
         end = MAIN.index('#[derive(Clone, Copy)]', start)

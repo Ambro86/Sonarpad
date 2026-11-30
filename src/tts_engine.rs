@@ -7269,17 +7269,18 @@ fn merge_and_finalize_sapi4_mp3(
         return Ok(());
     }
 
-    let output_name = output
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("audiobook.mp3");
-    let concat_output = output.with_file_name(format!("{output_name}.concat.tmp.mp3"));
-
-    let mut out_file = std::fs::File::create(&concat_output).map_err(|e| e.to_string())?;
-    for path in mp3_files {
-        let mut in_file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-        std::io::copy(&mut in_file, &mut out_file).map_err(|e| e.to_string())?;
-    }
+    let merged;
+    let input = if let [part] = mp3_files {
+        part.as_path()
+    } else {
+        merged = tempfile::Builder::new()
+            .suffix(".mp3")
+            .tempfile_in(output.parent().unwrap_or(Path::new(".")))
+            .map_err(|e| e.to_string())?
+            .into_temp_path();
+        crate::ffmpeg_export::concatenate_audio_files_copy(mp3_files, &merged)?;
+        &merged
+    };
 
     set_audiobook_progress_phase(progress_hwnd, true);
     set_audiobook_progress_total(progress_hwnd, 100);
@@ -7297,18 +7298,12 @@ fn merge_and_finalize_sapi4_mp3(
         }
     };
     let convert_result = crate::ffmpeg_export::convert_audio_file(
-        &concat_output,
+        input,
         output,
         &settings,
         None,
         Some(&mut progress),
     );
-    if let Err(err) = std::fs::remove_file(&concat_output) {
-        crate::log_debug(&format!(
-            "Failed to remove temporary concatenated MP3 {:?}: {}",
-            concat_output, err
-        ));
-    }
     match convert_result {
         Ok(()) => {
             post_audiobook_progress(progress_hwnd, 100);
@@ -7334,6 +7329,113 @@ mod tests {
         split_text_for_engine, split_voice_tag_spans, strip_dashed_lines, utf16_len,
         wav_interleaved_sample_count,
     };
+
+    #[test]
+    fn single_mp3_audiobook_preserves_audio_across_many_tagged_parts() {
+        use crate::ffmpeg_export::{ConvertAudioFormat, ConvertAudioQuality, ConvertAudioSettings};
+        use rodio::Source;
+
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("tone.wav");
+        let part = dir.path().join("part.mp3");
+        let samples: Vec<f32> = (0..12000)
+            .map(|i| (i as f32 * std::f32::consts::TAU * 440.0 / 24000.0).sin() * 0.5)
+            .collect();
+        super::write_wav_from_pcm(&wav, &samples, 24000, 1).unwrap();
+        let settings = ConvertAudioSettings {
+            format: ConvertAudioFormat::Mp3,
+            quality: ConvertAudioQuality::BitrateKbps(80),
+        };
+        crate::ffmpeg_export::convert_audio_file(&wav, &part, &settings, None, None).unwrap();
+        assert!(std::fs::read(&part).unwrap().starts_with(b"ID3"));
+        for parts in [1, 413] {
+            let output = dir.path().join("book.mp3");
+            super::merge_and_finalize_sapi4_mp3(
+                &vec![part.clone(); parts],
+                &output,
+                super::Language::English,
+                64,
+                super::HWND(0),
+            )
+            .unwrap();
+            let decoded =
+                crate::ffmpeg_source::FfmpegSource::try_new(&output, 0, None, None).unwrap();
+            let rate = f64::from(decoded.sample_rate()) * f64::from(decoded.channels());
+            let audible = decoded.filter(|s| s.abs() > 0.05).count() as f64 / rate;
+            assert!((0.44..0.5).contains(&(audible / parts as f64)), "{audible}");
+        }
+    }
+
+    #[test]
+    #[ignore = "requires an installed SAPI5 voice and synthesizes a full-length book"]
+    fn long_sapi5_book_exports_through_worker_and_final_mp3_merges() {
+        use crate::sapi5_engine::{SapiExportOptions, speak_sapi_to_file};
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicBool;
+
+        let dir = tempfile::tempdir().unwrap();
+        let voice = std::env::var("SONARPAD_TEST_SAPI5_VOICE")
+            .unwrap_or_else(|_| "Microsoft Elsa Desktop - Italian (Italy)".into());
+        let sentence = "Il sentiero sale tra i boschi. Al mattino la luce raggiunge il paese. ";
+        let chunks: Vec<_> = (1..=413)
+            .map(|i| format!("Paragrafo numero {i}. {}", sentence.repeat(26)))
+            .collect();
+        let bytes: usize = chunks.iter().map(String::len).sum();
+        assert!((700_000..800_000).contains(&bytes));
+        let parts = std::thread::scope(|scope| {
+            let mut workers = Vec::new();
+            for (index, group) in chunks.chunks(52).enumerate() {
+                let path = dir.path().join(format!("worker-{index}.mp3"));
+                let voice = &voice;
+                workers.push(scope.spawn(move || {
+                    let mut completed = 0;
+                    speak_sapi_to_file(
+                        SapiExportOptions {
+                            chunks: group,
+                            voice_name: voice,
+                            output_path: &path,
+                            language: super::Language::Italian,
+                            rate: 5,
+                            pitch: 0,
+                            volume: 100,
+                            audiobook_bitrate_kbps: 64,
+                            cancel: Arc::new(AtomicBool::new(false)),
+                        },
+                        |n| completed = n,
+                    )
+                    .unwrap();
+                    assert_eq!(completed, group.len());
+                    path
+                }));
+            }
+            workers
+                .into_iter()
+                .map(|w| w.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        let expected: std::time::Duration = parts
+            .iter()
+            .map(|p| mp3_duration::from_path(p).unwrap())
+            .sum();
+        let output = dir.path().join("book.mp3");
+        super::merge_and_finalize_sapi4_mp3(
+            &parts,
+            &output,
+            super::Language::Italian,
+            64,
+            super::HWND(0),
+        )
+        .unwrap();
+        let actual = mp3_duration::from_path(&output).unwrap();
+        eprintln!(
+            "SAPI5 book: {bytes} bytes, {} chunks, {} seconds, {} MP3 bytes",
+            chunks.len(),
+            actual.as_secs(),
+            std::fs::metadata(&output).unwrap().len()
+        );
+        assert!(actual.as_secs() > 3600);
+        assert!(actual.abs_diff(expected).as_secs() < 3);
+    }
 
     #[test]
     fn wav_sample_count_uses_pcm_frames_and_channels() {
@@ -11678,6 +11780,57 @@ mod sapi4_worker_tests {
 #[cfg(test)]
 mod google_audiobook_optimization_tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires an installed Italian Google voice and its browser runtime"]
+    fn installed_google_voice_exports_many_chunks_to_one_mp3() {
+        let voice = crate::google_tts::installed_voices()
+            .into_iter()
+            .find(|voice| voice.locale.starts_with("it"))
+            .expect("install an Italian Google voice");
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("book.mp3");
+        let chunks: Vec<_> = (1..=413)
+            .map(|index| {
+                let text = format!("Questa è la frase numero {index}.");
+                TtsChunk {
+                    original_len: utf16_len(&text),
+                    text_to_read: text,
+                    override_voice: None,
+                    pause_ms: None,
+                }
+            })
+            .collect();
+        let options = AudiobookCommonOptions {
+            voice: &voice.short_name,
+            output: &output,
+            progress_hwnd: HWND(0),
+            cancel: Arc::new(AtomicBool::new(false)),
+            language: Language::Italian,
+            part_naming_mode: Default::default(),
+            part_announcement_mode: Default::default(),
+            audiobook_title: "",
+            audiobook_bitrate_kbps: 64,
+            rate: 0,
+            pitch: 0,
+            volume: 100,
+            sapi4_threads: None,
+        };
+        let mut processed = 0;
+        render_mixed_audiobook_part(
+            &chunks,
+            &mut processed,
+            &output,
+            &options,
+            &MixedAudiobookConfig {
+                main_engine: TtsEngine::Google,
+            },
+        )
+        .unwrap();
+        assert_eq!(processed, chunks.len());
+        let duration = mp3_duration::from_path(output).unwrap();
+        assert!(duration.as_secs() > chunks.len() as u64);
+    }
 
     #[test]
     fn google_batch_splitter_preserves_unicode_sentence_boundaries() {

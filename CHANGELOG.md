@@ -1,5 +1,11 @@
 # Changelog
 
+Version 0.9.35 – 2026-11-30
+
+1. Fixed an export error near the end of long SAPI audiobooks saved as a single MP3.
+2. SonarTube search results now show when a video was uploaded, for example “4 hours ago”, when YouTube provides that information.
+3. In Save As, choose HTML, PDF, Markdown or plain text. Converting HTML to Markdown preserves headings, links, lists and emphasis. Ctrl+S saves subsequent changes in the selected format.
+
 Version 0.9.34 – 2026-11-25
 
 1. In SonarTube, open a channel and press Enter on “Filter content”, the first item, to choose videos, playlists, Shorts, courses or podcasts. You can switch sections even when the channel has no Videos tab.

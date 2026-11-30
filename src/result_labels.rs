@@ -1,3 +1,18 @@
+use chrono::{Datelike, NaiveDate};
+
+pub(crate) fn format_date(raw: &str, language: crate::settings::Language) -> String {
+    use crate::settings::Language;
+    let Ok(date) = NaiveDate::parse_from_str(raw, "%Y-%m-%d") else {
+        return raw.to_string();
+    };
+    match language {
+        Language::German => format!("{:02}.{:02}.{}", date.day(), date.month(), date.year()),
+        Language::English => format!("{:02}/{:02}/{}", date.month(), date.day(), date.year()),
+        Language::Chinese => format!("{}年{}月{}日", date.year(), date.month(), date.day()),
+        _ => format!("{:02}/{:02}/{}", date.day(), date.month(), date.year()),
+    }
+}
+
 /// Distinguish identical combo values for screen readers that suppress an
 /// unchanged value. This changes presentation only, never item IDs or order.
 pub fn accessible_result_labels(labels: Vec<String>) -> Vec<String> {

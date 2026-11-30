@@ -1364,12 +1364,16 @@ fn speak_sapi_to_file_with_voice(
                 progress_callback(*chunk_idx + 1);
             }
 
-            let mut out_file =
-                std::fs::File::create(options.output_path).map_err(|e| e.to_string())?;
-            for path in &converted_parts {
-                let mut in_file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-                std::io::copy(&mut in_file, &mut out_file).map_err(|e| e.to_string())?;
-            }
+            let merge_result = if let [part] = converted_parts.as_slice() {
+                std::fs::copy(part, options.output_path)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            } else {
+                crate::ffmpeg_export::concatenate_audio_files_copy(
+                    &converted_parts,
+                    options.output_path,
+                )
+            };
 
             for p in &converted_parts {
                 if let Err(e) = std::fs::remove_file(p) {
@@ -1379,6 +1383,7 @@ fn speak_sapi_to_file_with_voice(
             if let Err(e) = std::fs::remove_dir_all(&temp_root) {
                 crate::log_debug(&format!("Failed to remove temp SAPI5 folder: {}", e));
             }
+            merge_result?;
         } else {
             let wav_path = options.output_path.to_path_buf();
             let sample_rate = SAPI5_FILE_SAMPLE_RATE;

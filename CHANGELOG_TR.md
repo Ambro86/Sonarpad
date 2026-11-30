@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+Sürüm 0.9.35 – 2026-11-30
+
+1. SAPI sesleriyle oluşturulan uzun bir sesli kitabı tek bir MP3 dosyasına aktarırken işlemin sonuna doğru oluşabilen bir hata düzeltildi.
+2. YouTube bu bilgiyi sağladığında SonarTube arama sonuçlarında videonun ne zaman yayımlandığı da gösterilir, örneğin “4 saat önce”.
+3. Farklı Kaydet → HTML, PDF, Markdown, TXT. HTML belgelerini Markdown’a dönüştürürken başlıklar, bağlantılar, listeler, kalın ve italik yazılar korunur. Ctrl+S sonraki değişiklikleri seçilen biçimde kaydeder.
+
 Sürüm 0.9.34 – 2026-11-25
 
 1. SonarTube’da bir kanal açıp ilk öğe olan “İçeriği filtrele” üzerinde Enter tuşuna basarak videolar, oynatma listeleri, Shorts, kurslar veya podcast’ler arasında seçim yapabilirsiniz. Kanalın Videolar sekmesi olmasa bile bölümler arasında geçiş yapabilirsiniz.

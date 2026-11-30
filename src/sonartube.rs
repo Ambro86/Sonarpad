@@ -85,7 +85,7 @@ fn parse_page(data: &Value, collection: bool) -> Result<Page, String> {
             continue;
         }
         entries.push(json!({"id":id,"kind":kind,"url":url,"title":text(item,"title"),"channel":text(item,"channel"),
-            "duration_string":text(item,"duration"),"view_count":text(item,"views"),"subscriber_count":text(item,"subscribers"),"collection_type":text(item,"collection_type")}));
+            "published":text(item,"published"),"duration_string":text(item,"duration"),"view_count":text(item,"views"),"subscriber_count":text(item,"subscribers"),"collection_type":text(item,"collection_type")}));
     }
     let next = data["next_token"]
         .as_str()
@@ -383,7 +383,7 @@ mod tests {
         }
     }
     fn video() -> Value {
-        json!({"kind":"video","id":"4K6cvc27_CE","title":"Wish","views":"12 views","duration":"5:34"})
+        json!({"kind":"video","id":"4K6cvc27_CE","title":"Wish","published":"4 hours ago","views":"12 views","duration":"5:34"})
     }
     #[test]
     fn protected_video_bypasses_direct() {
@@ -411,6 +411,7 @@ mod tests {
         let p = parse_page(&json!({"ok":true,"items":[video()]}), false).unwrap();
         assert_eq!(p.entries.len(), 1);
         assert_eq!(p.entries[0]["duration_string"], "5:34");
+        assert_eq!(p.entries[0]["published"], "4 hours ago");
     }
     #[test]
     fn missing_views_filtered() {

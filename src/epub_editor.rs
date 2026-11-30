@@ -342,6 +342,41 @@ fn build_epub_edit_model(
     })
 }
 
+/// Apply editor text changes to the original HTML text nodes. Only return markup
+/// that still opens as exactly the text the user is exporting.
+pub(crate) fn html_for_export(html: &str, text: &str, language: Language) -> Option<String> {
+    let html = normalize_newlines(html);
+    if crate::file_handler::html_to_text(&html) == text {
+        return Some(html);
+    }
+    let extraction = extract_html_for_editing(&html);
+    let edits = compute_text_edits(
+        &extraction.chars,
+        &text.chars().collect::<Vec<_>>(),
+        MAX_EPUB_EDIT_DISTANCE,
+    )
+    .ok()?;
+    let resource = EditableResource {
+        archive_path: String::new(),
+        html,
+        filtered_sources: extraction.sources,
+        nodes: extraction.nodes,
+    };
+    let mut plan = ResourcePlan::default();
+    for edit in edits {
+        match edit {
+            TextEdit::Delete { old_index } => plan.filtered_deletions.push(old_index),
+            TextEdit::Insert { old_index, ch } => plan
+                .filtered_insertions
+                .entry(old_index)
+                .or_default()
+                .push(ch),
+        }
+    }
+    let result = apply_resource_plan(&resource, &plan, language).ok()?;
+    (crate::file_handler::html_to_text(&result) == text).then_some(result)
+}
+
 fn extract_html_for_editing(html: &str) -> HtmlExtraction {
     let mut chars = Vec::new();
     let mut sources = Vec::new();
@@ -1301,7 +1336,7 @@ fn render_edited_node(node: &HtmlTextNode, plan: &NodePlan, html: &str) -> Strin
     output
 }
 
-fn append_inserted_xhtml_char(output: &mut String, ch: char) {
+pub(crate) fn append_inserted_xhtml_char(output: &mut String, ch: char) {
     match ch {
         '\n' => output.push_str("<br class=\"sonarpad-preserve-line-break\"/>"),
         '\r' => {}

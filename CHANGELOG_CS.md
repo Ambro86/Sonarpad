@@ -1,5 +1,11 @@
 # Přehled změn
 
+Version 0.9.35 – 2026-11-30
+
+1. Opravena chyba, která mohla těsně před koncem přerušit export dlouhé audioknihy s hlasy SAPI do jediného souboru MP3.
+2. Ve výsledcích vyhledávání SonarTube se nyní zobrazuje, kdy bylo video zveřejněno, například „před 4 hodinami“, pokud YouTube tento údaj poskytuje.
+3. Uložit jako → HTML, PDF, Markdown, TXT. Převod HTML na Markdown zachová nadpisy, odkazy, seznamy a zvýraznění. Další změny uložíte ve zvoleném formátu pomocí Ctrl+S.
+
 Version 0.9.34 – 2026-11-25
 
 1. V SonarTube otevřete kanál a stiskněte Enter na první položce „Filtrovat obsah“. Můžete vybrat videa, playlisty, Shorts, kurzy nebo podcasty, i když kanál nemá kartu Videa.

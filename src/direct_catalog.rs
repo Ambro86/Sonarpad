@@ -161,7 +161,7 @@ pub fn youtube(
             if !r.is_object() {
                 continue;
             }
-            items.push(json!({"kind":kind,"id":r[idkey],"title":text(&r["title"]),"views":text(&r["viewCountText"]),"duration":text(&r["lengthText"]),"channel":text(&r["ownerText"]),"subscribers":if kind == "channel" { youtube_channel_subscribers(r) } else { String::new() }}));
+            items.push(json!({"kind":kind,"id":r[idkey],"title":text(&r["title"]),"views":text(&r["viewCountText"]),"published":text(&r["publishedTimeText"]),"duration":text(&r["lengthText"]),"channel":text(&r["ownerText"]),"subscribers":if kind == "channel" { youtube_channel_subscribers(r) } else { String::new() }}));
             return false;
         }
         let r = &n["lockupViewModel"];
@@ -174,11 +174,11 @@ pub fn youtube(
                 _ => return false,
             };
             let meta = &r["metadata"]["lockupMetadataViewModel"];
-            let views = lockup_views(meta, !browse.is_empty());
+            let (views, published) = lockup_video_metadata(meta, !browse.is_empty());
             if kind == "video" && views.trim().is_empty() {
                 return false;
             }
-            items.push(json!({"kind":kind,"id":r["contentId"],"title":meta["title"]["content"],"views":views,"collection_type":match s(&r["contentType"]) { "LOCKUP_CONTENT_TYPE_COURSE" => "course", "LOCKUP_CONTENT_TYPE_PODCAST" => "podcast", _ => "" }}));
+            items.push(json!({"kind":kind,"id":r["contentId"],"title":meta["title"]["content"],"views":views,"published":published,"collection_type":match s(&r["contentType"]) { "LOCKUP_CONTENT_TYPE_COURSE" => "course", "LOCKUP_CONTENT_TYPE_PODCAST" => "podcast", _ => "" }}));
             return false;
         }
         true
@@ -198,10 +198,10 @@ fn youtube_channel_subscribers(renderer: &Value) -> String {
 
 // Match Mobile's metadata layout. Never mistake a publication age, duration
 // or channel name containing digits for the video's view count.
-fn lockup_views(metadata: &serde_json::Value, collection: bool) -> &str {
+fn lockup_video_metadata(metadata: &serde_json::Value, collection: bool) -> (&str, &str) {
     let Some(rows) = metadata["metadata"]["contentMetadataViewModel"]["metadataRows"].as_array()
     else {
-        return "";
+        return ("", "");
     };
     if rows.iter().any(|row| {
         row["badges"].as_array().is_some_and(|badges| {
@@ -210,7 +210,7 @@ fn lockup_views(metadata: &serde_json::Value, collection: bool) -> &str {
                 .any(|badge| badge["badgeViewModel"]["badgeStyle"] == "BADGE_MEMBERS_ONLY")
         })
     }) {
-        return "";
+        return ("", "");
     }
     // Hype and other badge-only rows do not describe the channel or views.
     let rows: Vec<_> = rows
@@ -223,9 +223,14 @@ fn lockup_views(metadata: &serde_json::Value, collection: bool) -> &str {
         .collect();
     let single_row = rows.len() == 1
         && (collection || metadata["image"]["decoratedAvatarViewModel"].is_object());
-    rows.get(if single_row { 0 } else { 1 })
-        .and_then(|row| row["metadataParts"][0]["text"]["content"].as_str())
-        .unwrap_or_default()
+    let Some(row) = rows.get(if single_row { 0 } else { 1 }) else {
+        return ("", "");
+    };
+    let parts = &row["metadataParts"];
+    (
+        s(&parts[0]["text"]["content"]),
+        s(&parts[1]["text"]["content"]),
+    )
 }
 fn checked(items: Vec<Value>, next: Option<String>) -> Result<Value, String> {
     if items.is_empty() {
@@ -746,7 +751,7 @@ mod tests {
             {"metadataParts":[{"text":{"content":"Channel 123"}}]},
             {"metadataParts":[{}, {"text":{"content":"2 days ago"}}]}
         ]}}});
-        assert!(lockup_views(&m, false).is_empty());
+        assert_eq!(lockup_video_metadata(&m, false), ("", "2 days ago"));
     }
     #[test]
     fn lockup_reads_views_instead_of_publication_age() {
@@ -754,7 +759,10 @@ mod tests {
             {"metadataParts":[{"text":{"content":"Channel"}}]},
             {"metadataParts":[{"text":{"content":"199 visualizzazioni"}},{"text":{"content":"55 minuti fa"}}]}
         ]}}});
-        assert_eq!(lockup_views(&m, false), "199 visualizzazioni");
+        assert_eq!(
+            lockup_video_metadata(&m, false),
+            ("199 visualizzazioni", "55 minuti fa")
+        );
     }
     #[test]
     fn collection_shelf_excludes_recommendations() {
@@ -904,10 +912,11 @@ mod channel_badge_tests {
         let views: Vec<_> = rows
             .iter()
             .map(|row| {
-                lockup_views(
+                lockup_video_metadata(
                     &row["lockupViewModel"]["metadata"]["lockupMetadataViewModel"],
                     true,
                 )
+                .0
             })
             .collect();
         assert_eq!(
