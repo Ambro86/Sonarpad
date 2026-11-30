@@ -3,7 +3,7 @@
 Version 0.9.35 – 2026-11-30
 
 1. Se ha corregido un error que podía interrumpir casi al final la exportación de un audiolibro largo con voces SAPI a un único archivo MP3.
-2. Los resultados de búsqueda de SonarTube ahora indican cuándo se publicó un vídeo, por ejemplo «hace 4 horas», si YouTube facilita ese dato.
+2. Los resultados de búsqueda de SonarTube ahora indican cuándo se publicó un vídeo, por ejemplo «hace 4 horas», si YouTube facilita ese dato. Junto al número de visualizaciones también puedes leer la duración en palabras, por ejemplo «5 minutos y 35 segundos».
 3. En «Guardar como» puedes elegir HTML, PDF, Markdown o texto sin formato. La conversión de HTML a Markdown conserva los encabezados, enlaces, listas y énfasis. Ctrl+S guarda los cambios posteriores en el formato elegido.
 4. Mientras ves un vídeo, pulsa F o elige «Reproducción → Vídeo a pantalla completa» para verlo a pantalla completa. Pulsa Esc para volver al tamaño anterior de la ventana sin interrumpir la reproducción. Esta opción de menú solo aparece si está activada la opción «Ver → Mostrar video durante la reproducción».
 

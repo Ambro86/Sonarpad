@@ -11660,13 +11660,8 @@ fn format_stream_entry_label(entry: &serde_json::Value, language: Language) -> S
         parts.push(i18n::tr(language, "stream_audio.channel_label"));
     } else if is_playlist {
         parts.push(i18n::tr(language, "stream_audio.playlist_label"));
-    }
-    if let Some(duration) = format_stream_entry_duration(entry, language) {
-        parts.push(format!(
-            "{} {}",
-            i18n::tr(language, "stream_audio.duration_label"),
-            duration
-        ));
+    } else if entry["is_live"] == true {
+        parts.push(i18n::tr(language, "stream_audio.live_label"));
     }
     if !is_channel && let Some(channel) = format_stream_entry_channel(entry) {
         parts.push(format!(
@@ -11675,15 +11670,33 @@ fn format_stream_entry_label(entry: &serde_json::Value, language: Language) -> S
             channel
         ));
     }
+    if is_channel && let Some(handle) = entry["handle"].as_str().filter(|v| !v.is_empty()) {
+        parts.push(handle.to_owned());
+    }
     if is_channel
         && let Some(subscriber_count) = format_stream_entry_subscriber_count(entry, language)
     {
         parts.push(subscriber_count);
     }
-    if !is_channel
-        && !is_playlist
-        && let Some(published) = stream_publication_label(entry, language)
+    if is_playlist
+        && let Some(count) = entry["video_count"]
+            .as_u64()
+            .or_else(|| entry["video_count"].as_str()?.parse().ok())
     {
+        parts.push(format!(
+            "{}: {}",
+            i18n::tr(language, "stream_audio.search_videos"),
+            count
+        ));
+    }
+    if let Some(duration) = format_stream_entry_duration(entry, language) {
+        parts.push(format!(
+            "{} {}",
+            i18n::tr(language, "stream_audio.duration_label"),
+            duration
+        ));
+    }
+    if let Some(published) = stream_publication_label(entry, language) {
         parts.push(published);
     }
     if let Some(view_count) = format_stream_entry_view_count(entry, language) {
@@ -16503,7 +16516,16 @@ mod media_result_tests {
             let Some(age) = entry["published"].as_str() else {
                 return false;
             };
-            age.contains("ago") && format_stream_entry_label(entry, Language::English).contains(age)
+            let label = format_stream_entry_label(entry, Language::English);
+            age.contains("ago")
+                && label.contains(age)
+                && entry["duration_string"].as_str().is_some_and(|clock| {
+                    clock.contains(':')
+                        && label.contains(&crate::result_labels::media_duration(
+                            clock,
+                            Language::English,
+                        ))
+                })
         }));
     }
     #[test]

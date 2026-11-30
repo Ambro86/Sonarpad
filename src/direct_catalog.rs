@@ -161,7 +161,25 @@ pub fn youtube(
             if !r.is_object() {
                 continue;
             }
-            items.push(json!({"kind":kind,"id":r[idkey],"title":text(&r["title"]),"views":text(&r["viewCountText"]),"published":text(&r["publishedTimeText"]),"duration":text(&r["lengthText"]),"channel":text(&r["ownerText"]),"subscribers":if kind == "channel" { youtube_channel_subscribers(r) } else { String::new() }}));
+            let byline = ["shortBylineText", "longBylineText", "ownerText"]
+                .iter()
+                .map(|key| text(&r[*key]))
+                .find(|value| !value.is_empty())
+                .unwrap_or_default();
+            let handle = r["navigationEndpoint"]["browseEndpoint"]["canonicalBaseUrl"]
+                .as_str()
+                .and_then(|url| url.strip_prefix("/@"))
+                .map(|name| format!("@{name}"))
+                .or_else(|| {
+                    Some(text(&r["subscriberCountText"]))
+                        .filter(|name| name.trim_start().starts_with('@'))
+                });
+            let live = r["badges"].as_array().is_some_and(|badges| {
+                badges
+                    .iter()
+                    .any(|b| b["metadataBadgeRenderer"]["style"] == "BADGE_STYLE_TYPE_LIVE_NOW")
+            });
+            items.push(json!({"kind":kind,"id":r[idkey],"title":text(&r["title"]),"views":text(r.get("viewCountText").unwrap_or(&r["shortViewCountText"])),"published":text(&r["publishedTimeText"]),"duration":text(&r["lengthText"]),"channel":byline,"handle":handle,"video_count":r["videoCount"],"live":live,"subscribers":if kind == "channel" { youtube_channel_subscribers(r) } else { String::new() }}));
             return false;
         }
         let r = &n["lockupViewModel"];
@@ -174,11 +192,12 @@ pub fn youtube(
                 _ => return false,
             };
             let meta = &r["metadata"]["lockupMetadataViewModel"];
-            let (views, published) = lockup_video_metadata(meta, !browse.is_empty());
+            let (channel, views, published) = lockup_video_metadata(meta, !browse.is_empty());
             if kind == "video" && views.trim().is_empty() {
                 return false;
             }
-            items.push(json!({"kind":kind,"id":r["contentId"],"title":meta["title"]["content"],"views":views,"published":published,"collection_type":match s(&r["contentType"]) { "LOCKUP_CONTENT_TYPE_COURSE" => "course", "LOCKUP_CONTENT_TYPE_PODCAST" => "podcast", _ => "" }}));
+            let (duration, live) = lockup_video_badge(r);
+            items.push(json!({"kind":kind,"channel":channel,"duration":if kind=="video" {duration} else {""},"live":live,"id":r["contentId"],"title":meta["title"]["content"],"views":views,"published":published,"collection_type":match s(&r["contentType"]) { "LOCKUP_CONTENT_TYPE_COURSE" => "course", "LOCKUP_CONTENT_TYPE_PODCAST" => "podcast", _ => "" }}));
             return false;
         }
         true
@@ -196,12 +215,35 @@ fn youtube_channel_subscribers(renderer: &Value) -> String {
     }
 }
 
+// Modern YouTube results put the duration on the thumbnail instead of lengthText.
+fn lockup_video_badge(lockup: &Value) -> (&str, bool) {
+    lockup["contentImage"]["thumbnailViewModel"]["overlays"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|overlay| overlay["thumbnailBottomOverlayViewModel"]["badges"].as_array())
+        .flatten()
+        .find_map(|badge| {
+            let model = &badge["thumbnailBadgeViewModel"];
+            if model["badgeStyle"] == "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE" {
+                return Some(("", true));
+            }
+            let clock = model["text"].as_str()?.trim();
+            (clock.contains(':')
+                && clock
+                    .split(':')
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())))
+            .then_some((clock, false))
+        })
+        .unwrap_or(("", false))
+}
+
 // Match Mobile's metadata layout. Never mistake a publication age, duration
 // or channel name containing digits for the video's view count.
-fn lockup_video_metadata(metadata: &serde_json::Value, collection: bool) -> (&str, &str) {
+fn lockup_video_metadata(metadata: &serde_json::Value, collection: bool) -> (&str, &str, &str) {
     let Some(rows) = metadata["metadata"]["contentMetadataViewModel"]["metadataRows"].as_array()
     else {
-        return ("", "");
+        return ("", "", "");
     };
     if rows.iter().any(|row| {
         row["badges"].as_array().is_some_and(|badges| {
@@ -210,7 +252,7 @@ fn lockup_video_metadata(metadata: &serde_json::Value, collection: bool) -> (&st
                 .any(|badge| badge["badgeViewModel"]["badgeStyle"] == "BADGE_MEMBERS_ONLY")
         })
     }) {
-        return ("", "");
+        return ("", "", "");
     }
     // Hype and other badge-only rows do not describe the channel or views.
     let rows: Vec<_> = rows
@@ -223,11 +265,19 @@ fn lockup_video_metadata(metadata: &serde_json::Value, collection: bool) -> (&st
         .collect();
     let single_row = rows.len() == 1
         && (collection || metadata["image"]["decoratedAvatarViewModel"].is_object());
+    let channel = if single_row {
+        ""
+    } else {
+        rows.first()
+            .map(|row| s(&row["metadataParts"][0]["text"]["content"]))
+            .unwrap_or("")
+    };
     let Some(row) = rows.get(if single_row { 0 } else { 1 }) else {
-        return ("", "");
+        return (channel, "", "");
     };
     let parts = &row["metadataParts"];
     (
+        channel,
         s(&parts[0]["text"]["content"]),
         s(&parts[1]["text"]["content"]),
     )
@@ -343,7 +393,7 @@ fn row(r: &Value, card: bool) -> Option<Value> {
         if let Some(t) = v.as_str() {
             for part in t.split(['•', '·']) {
                 let p = part.trim();
-                if p.contains(':') && p.chars().all(|c| c.is_ascii_digit() || c == ':') {
+                if crate::result_labels::clock_seconds(p).is_some() {
                     *duration = p.into();
                 }
             }
@@ -746,12 +796,22 @@ pub fn music_ytdlp(request: &crate::sonarmusic::Request, page: usize) -> Result<
 mod tests {
     use super::*;
     #[test]
+    fn lockup_reads_duration_badge_after_an_unrelated_overlay() {
+        let card = json!({"contentImage":{"thumbnailViewModel":{"overlays":[{},
+            {"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"1:02:03"}}]}}]}}});
+        assert_eq!(lockup_video_badge(&card), ("1:02:03", false));
+        assert_eq!(lockup_video_badge(&json!({})), ("", false));
+    }
+    #[test]
     fn lockup_without_views_does_not_use_age_or_channel_digits() {
         let m = json!({"metadata":{"contentMetadataViewModel":{"metadataRows":[
             {"metadataParts":[{"text":{"content":"Channel 123"}}]},
             {"metadataParts":[{}, {"text":{"content":"2 days ago"}}]}
         ]}}});
-        assert_eq!(lockup_video_metadata(&m, false), ("", "2 days ago"));
+        assert_eq!(
+            lockup_video_metadata(&m, false),
+            ("Channel 123", "", "2 days ago")
+        );
     }
     #[test]
     fn lockup_reads_views_instead_of_publication_age() {
@@ -761,7 +821,7 @@ mod tests {
         ]}}});
         assert_eq!(
             lockup_video_metadata(&m, false),
-            ("199 visualizzazioni", "55 minuti fa")
+            ("Channel", "199 visualizzazioni", "55 minuti fa")
         );
     }
     #[test]
@@ -916,7 +976,7 @@ mod channel_badge_tests {
                     &row["lockupViewModel"]["metadata"]["lockupMetadataViewModel"],
                     true,
                 )
-                .0
+                .1
             })
             .collect();
         assert_eq!(

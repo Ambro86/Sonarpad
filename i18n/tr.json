@@ -1995,6 +1995,7 @@
   "stream_audio.direct_play": "İndirmeden oynatma (örn. radyo yayını)",
   "stream_audio.download_failed": "Akış indirilirken hata oluştu: {err}",
   "stream_audio.drm_not_supported": "Bu akış kaynağı DRM korumasını kullanıyor ve desteklenmiyor.",
+  "stream_audio.live_label": "Canlı",
   "stream_audio.duration_label": "Süre",
   "stream_audio.favorites_label": "Favoriler",
   "stream_audio.format.auto": "Otomatik (dönüştürme yok)",

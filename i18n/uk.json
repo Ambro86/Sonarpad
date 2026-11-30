@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "Відтворення без завантаження (наприклад, потокове радіо)",
   "stream_audio.download_failed": "Помилка завантаження потоку: {err}",
   "stream_audio.drm_not_supported": "Це джерело потокового відтворення використовує захист DRM і не підтримується.",
+  "stream_audio.live_label": "Наживо",
   "stream_audio.duration_label": "Тривалість",
   "stream_audio.favorites_label": "Улюблені",
   "stream_audio.format.auto": "Автоматично (без перетворення)",

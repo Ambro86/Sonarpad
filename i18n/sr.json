@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "Reprodukuj bez preuzimanja (npr. internet radio)",
   "stream_audio.download_failed": "Greška pri preuzimanju striminga: {err}",
   "stream_audio.drm_not_supported": "Ovaj izvor striminga koristi DRM zaštitu i nije podržan.",
+  "stream_audio.live_label": "Uživo",
   "stream_audio.duration_label": "Trajanje",
   "stream_audio.favorites_label": "Omiljeni",
   "stream_audio.format.auto": "Automatski (bez konverzije)",

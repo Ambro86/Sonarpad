@@ -1995,6 +1995,7 @@
   "stream_audio.direct_play": "Ohne Download wiedergeben, zum Beispiel Internetradio",
   "stream_audio.download_failed": "Fehler beim Herunterladen des Streams: {err}",
   "stream_audio.drm_not_supported": "Diese Streaming-Quelle ist mit DRM geschützt und wird nicht unterstützt.",
+  "stream_audio.live_label": "Live",
   "stream_audio.duration_label": "Dauer",
   "stream_audio.favorites_label": "Favoriten",
   "stream_audio.format.auto": "Automatisch (keine Konvertierung)",

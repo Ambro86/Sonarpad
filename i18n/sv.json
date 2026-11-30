@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "Spela upp utan nedladdning (t.ex. nätradio)",
   "stream_audio.download_failed": "Fel vid nedladdning av stream: {err}",
   "stream_audio.drm_not_supported": "Den här strömningskällan använder DRM-skydd och stöds inte.",
+  "stream_audio.live_label": "Direkt",
   "stream_audio.duration_label": "Längd",
   "stream_audio.favorites_label": "Favoriter",
   "stream_audio.format.auto": "Automatiskt (ingen konvertering)",

@@ -192,6 +192,12 @@ pub fn spoken_time(seconds: f64, language: crate::settings::Language) -> String 
 
 /// Like Mobile, keep live/unknown metadata intact and expand only clock durations.
 pub fn media_duration(clock: &str, language: crate::settings::Language) -> String {
+    clock_seconds(clock)
+        .map(|seconds| spoken_time(seconds as f64, language))
+        .unwrap_or_else(|| clock.trim().into())
+}
+
+pub(crate) fn clock_seconds(clock: &str) -> Option<u64> {
     let value = clock.trim();
     let parts: Vec<_> = value.split(':').collect();
     if !(2..=3).contains(&parts.len())
@@ -199,22 +205,17 @@ pub fn media_duration(clock: &str, language: crate::settings::Language) -> Strin
             .iter()
             .any(|p| p.is_empty() || !p.bytes().all(|c| c.is_ascii_digit()))
     {
-        return value.into();
+        return None;
     }
     let mut seconds = 0u64;
     for (i, part) in parts.iter().enumerate() {
-        let Ok(n) = part.parse::<u64>() else {
-            return value.into();
-        };
+        let n = part.parse::<u64>().ok()?;
         if i > 0 && (part.len() != 2 || n >= 60) {
-            return value.into();
+            return None;
         }
-        let Some(total) = seconds.checked_mul(60).and_then(|s| s.checked_add(n)) else {
-            return value.into();
-        };
-        seconds = total;
+        seconds = seconds.checked_mul(60)?.checked_add(n)?;
     }
-    spoken_time(seconds as f64, language)
+    Some(seconds)
 }
 
 #[cfg(test)]

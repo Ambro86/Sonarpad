@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "Воспроизводить без загрузки (например, потоковое радио)",
   "stream_audio.download_failed": "Ошибка загрузки потока: {err}",
   "stream_audio.drm_not_supported": "Этот источник потокового вещания использует защиту DRM и не поддерживается.",
+  "stream_audio.live_label": "Прямой эфир",
   "stream_audio.duration_label": "Длительность",
   "stream_audio.favorites_label": "Избранное",
   "stream_audio.format.auto": "Автоматически (без конвертации)",

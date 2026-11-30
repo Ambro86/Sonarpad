@@ -3,7 +3,7 @@
 Version 0.9.35 – 2026-11-30
 
 1. Åtgärdade ett fel som kunde avbryta exporten mot slutet när en lång ljudbok med SAPI-röster sparades som en enda MP3-fil.
-2. Sökresultaten i SonarTube visar nu när en video publicerades, till exempel ”för 4 timmar sedan”, om YouTube anger det.
+2. Sökresultaten i SonarTube visar nu när en video publicerades, till exempel ”för 4 timmar sedan”, om YouTube anger det. Bredvid antalet visningar kan du också läsa videons längd i ord, till exempel ”5 minuter och 35 sekunder”.
 3. Spara som → HTML, PDF, Markdown, TXT. Konvertering från HTML till Markdown bevarar rubriker, länkar, listor, fetstil och kursiv stil. Ctrl+S sparar fortsatta ändringar i det valda formatet.
 4. När du tittar på en video kan du trycka på F eller välja ”Uppspelning → Video i helskärm” för att visa den i helskärm. Tryck på Esc för att återställa fönstrets tidigare storlek medan videon fortsätter att spelas upp. Menyalternativet visas bara när ”Visa → Visa video under uppspelning” är aktiverat.
 

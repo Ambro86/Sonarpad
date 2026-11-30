@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "Phát trực tiếp không cần tải xuống (ví dụ: radio trực tuyến)",
   "stream_audio.download_failed": "Lỗi khi tải luồng phát trực tuyến: {err}",
   "stream_audio.drm_not_supported": "Nguồn phát trực tuyến này sử dụng bảo vệ DRM và không được hỗ trợ.",
+  "stream_audio.live_label": "Trực tiếp",
   "stream_audio.duration_label": "Thời lượng",
   "stream_audio.favorites_label": "Yêu thích",
   "stream_audio.format.auto": "Tự động (không chuyển đổi)",

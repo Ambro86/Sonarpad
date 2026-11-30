@@ -155,7 +155,7 @@ impl Item {
             metadata
                 .iter()
                 .copied()
-                .find(|s| crate::result_labels::media_duration(s, language) != *s)
+                .find(|s| crate::result_labels::clock_seconds(s).is_some())
                 .unwrap_or_default()
         };
         let mut parts = Vec::new();
@@ -180,6 +180,7 @@ impl Item {
         }
         for piece in metadata {
             if piece == clock
+                || crate::result_labels::clock_seconds(piece).is_some()
                 || piece.eq_ignore_ascii_case(&kind)
                 || music_kind_descriptor(&self.kind, piece)
             {
@@ -1453,6 +1454,42 @@ mod media_result_tests {
         assert!(!text.contains("5:34"));
         assert!(text.contains("12 mila visualizzazioni"));
         assert_eq!(Item::parse(&favorite_value(&item)).unwrap(), item);
+    }
+    #[test]
+    fn dedicated_duration_takes_priority_over_subtitle_clock() {
+        let item = Item::parse(&json!({"id":"4K6cvc27_CE","kind":"song","title":"Example","duration":"5:35","subtitle":"Singer • 5:34"})).unwrap();
+        let label = item.display("it");
+        assert!(label.contains("5 minuti e 35 secondi"));
+        assert!(!label.contains("5:34"));
+    }
+
+    #[test]
+    #[ignore = "Requires access to the live YouTube Music catalog"]
+    fn live_song_and_video_search_rows_show_duration() {
+        let client = Client::new("it", "").unwrap();
+        for kind in ["song", "video"] {
+            let page = client
+                .load(
+                    &Request::search("Pink Floyd Wish You Were Here", kind).unwrap(),
+                    None,
+                    1,
+                )
+                .unwrap();
+            let item = page
+                .items
+                .iter()
+                .find(|item| {
+                    item.kind == kind
+                        && crate::result_labels::clock_seconds(&item.duration).is_some()
+                })
+                .unwrap();
+            let label = item.display("it");
+            println!("{kind}: {label}");
+            assert!(label.contains(&crate::result_labels::media_duration(
+                &item.duration,
+                crate::settings::Language::Italian
+            )));
+        }
     }
     #[test]
     fn album_playlist_artist_have_types_without_fake_durations() {

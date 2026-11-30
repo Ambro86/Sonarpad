@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "डाउनलोड किए बिना चलाएँ (उदा. स्ट्रीमिंग रेडियो)",
   "stream_audio.download_failed": "स्ट्रीमिंग डाउनलोड त्रुटि: {err}",
   "stream_audio.drm_not_supported": "यह स्ट्रीमिंग स्रोत DRM सुरक्षा का उपयोग करता है और समर्थित नहीं है।",
+  "stream_audio.live_label": "लाइव",
   "stream_audio.duration_label": "अवधि",
   "stream_audio.favorites_label": "पसंदीदा",
   "stream_audio.format.auto": "स्वचालित (कोई रूपांतरण नहीं)",

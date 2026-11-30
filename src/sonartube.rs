@@ -85,7 +85,7 @@ fn parse_page(data: &Value, collection: bool) -> Result<Page, String> {
             continue;
         }
         entries.push(json!({"id":id,"kind":kind,"url":url,"title":text(item,"title"),"channel":text(item,"channel"),
-            "published":text(item,"published"),"duration_string":text(item,"duration"),"view_count":text(item,"views"),"subscriber_count":text(item,"subscribers"),"collection_type":text(item,"collection_type")}));
+            "published":text(item,"published"),"duration_string":text(item,"duration"),"view_count":text(item,"views"),"handle":text(item,"handle"),"is_live":item["live"],"video_count":item["video_count"],"subscriber_count":text(item,"subscribers"),"collection_type":text(item,"collection_type")}));
     }
     let next = data["next_token"]
         .as_str()

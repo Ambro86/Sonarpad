@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "无需下载即可播放（例如流媒体广播）",
   "stream_audio.download_failed": "流媒体下载错误：{err}",
   "stream_audio.drm_not_supported": "此流媒体源使用 DRM 保护，暂不支持。",
+  "stream_audio.live_label": "直播",
   "stream_audio.duration_label": "时长",
   "stream_audio.favorites_label": "收藏",
   "stream_audio.format.auto": "自动（不转换）",

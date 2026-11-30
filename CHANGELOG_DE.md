@@ -3,7 +3,7 @@
 Version 0.9.35 – 2026-11-30
 
 1. Ein Fehler wurde behoben, durch den der Export langer Hörbücher mit SAPI-Stimmen in eine einzige MP3-Datei kurz vor dem Ende abbrechen konnte.
-2. Die Suchergebnisse in SonarTube zeigen jetzt an, wann ein Video veröffentlicht wurde, zum Beispiel „vor 4 Stunden“, sofern YouTube diese Angabe liefert.
+2. Die Suchergebnisse in SonarTube zeigen jetzt an, wann ein Video veröffentlicht wurde, zum Beispiel „vor 4 Stunden“, sofern YouTube diese Angabe liefert. Neben der Aufrufzahl wird auch die Dauer in Worten angezeigt, zum Beispiel „5 Minuten und 35 Sekunden“.
 3. Unter „Speichern unter“ stehen HTML, PDF, Markdown und reiner Text zur Auswahl. Beim Konvertieren von HTML in Markdown bleiben Überschriften, Links, Listen und Hervorhebungen erhalten. Strg+S speichert weitere Änderungen im gewählten Format.
 4. Drücken Sie beim Ansehen eines Videos F oder wählen Sie „Wiedergabe → Video im Vollbild“, um in den Vollbildmodus zu wechseln. Mit Esc kehren Sie zur vorherigen Fenstergröße zurück, während das Video weiterläuft. Dieser Menüpunkt erscheint nur, wenn „Ansicht → Video während der Wiedergabe anzeigen“ aktiviert ist.
 

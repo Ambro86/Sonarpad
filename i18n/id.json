@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "Putar Tanpa Mengunduh (misalnya Radio Streaming)",
   "stream_audio.download_failed": "Gagal mengunduh stream: {err}",
   "stream_audio.drm_not_supported": "Sumber streaming ini menggunakan perlindungan DRM dan tidak didukung.",
+  "stream_audio.live_label": "Live",
   "stream_audio.duration_label": "Durasi",
   "stream_audio.favorites_label": "Favorit",
   "stream_audio.format.auto": "Otomatis (tanpa konversi)",

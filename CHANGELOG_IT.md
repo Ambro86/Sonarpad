@@ -3,7 +3,7 @@
 Version 0.9.35 – 2026-11-30
 
 1. Corretta un’interruzione che poteva verificarsi verso la fine dell’esportazione di un audiolibro lungo con voci SAPI in un unico file MP3.
-2. Nei risultati di ricerca di SonarTube puoi leggere quando è stato pubblicato un video, per esempio «4 ore fa», se YouTube fornisce questa informazione.
+2. Nei risultati di ricerca di SonarTube puoi leggere quando è stato pubblicato un video, per esempio «4 ore fa», se YouTube fornisce questa informazione. Accanto alle visualizzazioni puoi leggere anche la durata per esteso, per esempio «5 minuti e 35 secondi».
 3. In Salva con nome puoi scegliere HTML, PDF, Markdown o testo semplice. La conversione da HTML a Markdown conserva titoli, collegamenti, elenchi e testo in grassetto o corsivo. Con Ctrl+S salvi le modifiche successive nello stesso formato.
 4. In Sonarpad Audiodescrizioni, all’apertura trovi le prime 50 puntate. A fine elenco puoi passare alla pagina successiva e, a inizio pagina, tornare alla precedente. Anche in «Mostra tutte le audiodescrizioni» puoi sfogliare il catalogo 50 puntate alla volta. Per cercare in tutto il catalogo, premi Tab per raggiungere il campo di ricerca, digita il termine e premi Invio per mostrare i risultati.
 5. RaiPlay Sound ora usa lo stesso lettore mpv di RaiPlay e delle audiodescrizioni. Puoi iniziare ad ascoltare una puntata senza aspettare che venga scaricata per intero. Dal lettore puoi anche scegliere «Salva media» per salvarla in MP3 o «Trascrivi media corrente» per trascriverla.

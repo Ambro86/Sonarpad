@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "Play Without Downloading (e.g. Streaming Radio)",
   "stream_audio.download_failed": "Streaming download error: {err}",
   "stream_audio.drm_not_supported": "This streaming source uses DRM protection and is not supported.",
+  "stream_audio.live_label": "Live",
   "stream_audio.duration_label": "Duration",
   "stream_audio.favorites_label": "Favorites",
   "stream_audio.format.auto": "Automatic (no conversion)",

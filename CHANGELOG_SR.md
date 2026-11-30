@@ -3,7 +3,7 @@
 Version 0.9.35 – 2026-11-30
 
 1. Ispravljena je greška zbog koje je izvoz dugačke audio-knjige sa SAPI glasovima u jednu MP3 datoteku mogao da se prekine pred kraj.
-2. Rezultati pretrage u SonarTube-u sada prikazuju kada je video objavljen, na primer „pre 4 sata“, ako je taj podatak dostupan na YouTube-u.
+2. Rezultati pretrage u SonarTube-u sada prikazuju kada je video objavljen, na primer „pre 4 sata“, ako je taj podatak dostupan na YouTube-u. Pored broja pregleda možete pročitati i trajanje videa izraženo rečima, na primer „5 minuta i 35 sekundi“.
 3. Sačuvaj kao → HTML, PDF, Markdown, TXT. Konverzija iz HTML-a u Markdown čuva naslove, veze, liste, podebljani i kurzivni tekst. Ctrl+S čuva naredne izmene u izabranom formatu.
 4. Dok gledate video, pritisnite F ili izaberite „Reprodukcija → Video preko celog ekrana“ za prikaz preko celog ekrana. Pritisnite Esc da vratite prozor na prethodnu veličinu bez prekidanja reprodukcije. Ova stavka menija prikazuje se samo kada je uključena opcija „Prikaz → Prikaži video tokom reprodukcije“.
 

@@ -3,7 +3,7 @@
 Version 0.9.35 – 2026-11-30
 
 1. Fixed an export error near the end of long SAPI audiobooks saved as a single MP3.
-2. SonarTube search results now show when a video was uploaded, for example “4 hours ago”, when YouTube provides that information.
+2. SonarTube search results now show when a video was uploaded, for example “4 hours ago”, when YouTube provides that information. Alongside the view count, you can also read the duration in words, for example “5 minutes and 35 seconds”.
 3. In Save As, choose HTML, PDF, Markdown or plain text. Converting HTML to Markdown preserves headings, links, lists and emphasis. Ctrl+S saves subsequent changes in the selected format.
 4. While watching a video, press F or choose Playback → Full-screen video to go full screen. Press Esc to restore the previous window size and keep watching. This menu item appears only when View → Show video during playback is enabled.
 

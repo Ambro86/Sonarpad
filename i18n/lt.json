@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "Žaiskite be atsisiuntimo (pvz., transliuojamas radijas)",
   "stream_audio.download_failed": "Srautinio atsisiuntimo klaida: {err}",
   "stream_audio.drm_not_supported": "Šis srautinio perdavimo šaltinis naudoja DRM apsaugą ir nėra palaikomas.",
+  "stream_audio.live_label": "Tiesiogiai",
   "stream_audio.duration_label": "Trukmė",
   "stream_audio.favorites_label": "Mėgstamiausi",
   "stream_audio.format.auto": "Automatinis (be konvertavimo)",

@@ -1943,6 +1943,7 @@
   "stream_audio.direct_play": "Reproducir sin descargar (por ejemplo radio en streaming)",
   "stream_audio.download_failed": "Error al descargar el streaming: {err}",
   "stream_audio.drm_not_supported": "Esta fuente de streaming utiliza protección DRM y no es compatible.",
+  "stream_audio.live_label": "En directo",
   "stream_audio.duration_label": "Duración",
   "stream_audio.favorites_label": "Favoritos",
   "stream_audio.format.auto": "Automático (sin conversión)",

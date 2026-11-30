@@ -3,7 +3,7 @@
 Version 0.9.35 – 2026-11-30
 
 1. Ištaisyta klaida, dėl kurios ilgos garsinės knygos su SAPI balsais eksportas į vieną MP3 failą galėjo nutrūkti prieš pat pabaigą.
-2. „SonarTube“ paieškos rezultatuose dabar rodoma, kada vaizdo įrašas buvo paskelbtas, pavyzdžiui, „prieš 4 valandas“, jei „YouTube“ pateikia šią informaciją.
+2. „SonarTube“ paieškos rezultatuose dabar rodoma, kada vaizdo įrašas buvo paskelbtas, pavyzdžiui, „prieš 4 valandas“, jei „YouTube“ pateikia šią informaciją. Šalia peržiūrų skaičiaus taip pat rodoma įrašo trukmė žodžiais, pavyzdžiui, „5 minutės ir 35 sekundės“.
 3. Išsaugoti kaip → HTML, PDF, Markdown, TXT. Konvertuojant HTML į Markdown išsaugomos antraštės, nuorodos, sąrašai, paryškintas tekstas ir kursyvas. Paspaudus Ctrl+S, tolesni pakeitimai išsaugomi pasirinktu formatu.
 4. Žiūrėdami vaizdo įrašą paspauskite F arba pasirinkite „Atkūrimas → Vaizdas visame ekrane“, kad vaizdas užimtų visą ekraną. Paspaudus Esc grąžinamas ankstesnis lango dydis, o įrašas grojamas toliau. Šis meniu punktas rodomas tik įjungus parinktį „Peržiūrėti → Rodyti vaizdo įrašą atkūrimo metu“.
 
