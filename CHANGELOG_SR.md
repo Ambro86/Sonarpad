@@ -6,6 +6,7 @@ Version 0.9.36 – 2026-11-30
 2. U meniju Datoteka možete podeliti otvoreni dokument na numerisane .txt datoteke. Izaberite od 2 do 10 delova ili broj znakova po delu. U oba režima možete uneti sopstvenu vrednost.
 3. Otvorenu lokalnu audio ili video datoteku možete podeliti iz menija za reprodukciju. Izaberite od 2 do 10 delova ili unesite drugi broj. Kada se podela završi, pritisnite OK da biste se vratili na izvornu datoteku.
 4. Pri izradi audio-opisa, SonarPad pamti opciona uputstva za Gemini dok ih ne izmenite ili obrišete, čak i ako zatvorite prozor pre početka izrade.
+5. Pretraga putovanja iz aplikacije SonarPad Mobile sada je dostupna i na Windowsu. Možete da pretražite vozove, letove, autobuse i trajekte, izaberete putovanje i kupite kartu na sajtu Omio. SonarPad ne prima proviziju od kupovine i ne koristi vaše pretrage za praćenje vaših aktivnosti.
 
 Version 0.9.35 – 2026-11-30
 

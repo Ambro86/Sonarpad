@@ -730,6 +730,7 @@
   "document_split.chars": "Znaki na część",
   "document_split.custom": "Własna wartość",
   "document_split.range": "Wpisz liczbę od 1 do {max}.",
+  "travel.title": "Wyszukiwanie podróży",
   "file.save_as": "Zapisz &jako...",
   "file.save_image": "Z&apisz obraz",
   "file_handler.doc_open_error": "Błąd otwierania pliku DOC: {err}",

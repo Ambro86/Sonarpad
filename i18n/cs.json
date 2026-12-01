@@ -730,6 +730,7 @@
   "document_split.chars": "Znaků na část",
   "document_split.custom": "Vlastní",
   "document_split.range": "Zadejte číslo od 1 do {max}.",
+  "travel.title": "Vyhledávání cest",
   "file.save_as": "Uložit &jako...",
   "file.save_image": "U&ložit obrázek",
   "file_handler.doc_open_error": "Chyba otevírání DOC: {err}",

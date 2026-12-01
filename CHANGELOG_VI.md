@@ -6,6 +6,7 @@ Version 0.9.36 – 2026-11-30
 2. Trong menu Tệp, bạn có thể chia tài liệu đang mở thành các tệp .txt được đánh số. Chọn từ 2 đến 10 phần hoặc chọn số ký tự cho mỗi phần. Cả hai chế độ đều cho phép nhập giá trị tùy chỉnh.
 3. Khi đang mở một tệp âm thanh hoặc video trên máy, bạn có thể dùng menu phát để chia tệp thành 2 đến 10 phần hoặc nhập số phần khác. Sau khi hoàn tất, nhấn OK để quay lại tệp gốc.
 4. Khi tạo mô tả âm thanh, SonarPad ghi nhớ các hướng dẫn tùy chọn dành cho Gemini cho đến khi bạn sửa hoặc xóa chúng, ngay cả khi bạn đóng cửa sổ trước khi bắt đầu.
+5. Tính năng tìm chuyến đi của SonarPad Mobile nay đã có trên Windows. Bạn có thể tìm chuyến tàu hỏa, máy bay, xe khách và phà, chọn chuyến phù hợp rồi mua vé trên Omio. SonarPad không nhận hoa hồng từ giao dịch và không dùng thông tin tìm kiếm để theo dõi bạn.
 
 Version 0.9.35 – 2026-11-30
 

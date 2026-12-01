@@ -6,6 +6,7 @@ Version 0.9.36 – 2026-11-30
 2. V nabídce Soubor můžete otevřený dokument rozdělit na očíslované soubory .txt. Zvolte 2 až 10 částí nebo počet znaků na část. V obou režimech můžete zadat vlastní hodnotu.
 3. Otevřený místní zvukový soubor nebo video můžete v nabídce Přehrávání rozdělit na 2 až 10 částí nebo zadat vlastní počet. Po dokončení se tlačítkem OK vrátíte k původnímu souboru.
 4. Při vytváření audiopopisu si SonarPad pamatuje volitelné pokyny pro Gemini, dokud je nezměníte nebo nesmažete, a to i tehdy, když okno zavřete před zahájením tvorby.
+5. Vyhledávání cest ze SonarPad Mobile je nyní dostupné i ve Windows. Můžete vyhledat vlakové, letecké, autobusové i trajektové spojení, vybrat si cestu a koupit si jízdenku nebo letenku na Omio. SonarPad nedostává z nákupů žádnou provizi a nepoužívá vaše vyhledávání k tomu, aby vás sledoval.
 
 Version 0.9.35 – 2026-11-30
 

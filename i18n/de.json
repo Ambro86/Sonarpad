@@ -782,6 +782,7 @@
   "document_split.chars": "Zeichen pro Teil",
   "document_split.custom": "Benutzerdefiniert",
   "document_split.range": "Gib eine Zahl zwischen 1 und {max} ein.",
+  "travel.title": "Reisesuche",
   "file.save_as": "Speichern &unter...",
   "file.save_image": "&Bild speichern",
   "file_handler.doc_open_error": "Fehler beim Öffnen der DOC-Datei: {err}",

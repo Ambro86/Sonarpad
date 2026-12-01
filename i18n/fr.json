@@ -730,6 +730,7 @@
   "document_split.chars": "Caractères par partie",
   "document_split.custom": "Personnalisé",
   "document_split.range": "Saisissez un nombre entre 1 et {max}.",
+  "travel.title": "Recherche de voyages",
   "file.save_as": "Enregistrer &sous...",
   "file.save_image": "Enregistrer &l’image",
   "file_handler.doc_open_error": "Erreur d'ouverture de fichier DOC : {err}",

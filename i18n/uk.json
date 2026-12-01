@@ -730,6 +730,7 @@
   "document_split.chars": "Символів на частину",
   "document_split.custom": "Власне значення",
   "document_split.range": "Введіть число від 1 до {max}.",
+  "travel.title": "Пошук подорожей",
   "file.save_as": "Зберегти &як...",
   "file.save_image": "З&берегти зображення",
   "file_handler.doc_open_error": "Помилка відкриття файлу DOC: {err}",

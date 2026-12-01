@@ -8,7 +8,7 @@ use crate::settings::Language;
 
 const DEFAULT_BASE_URL: &str = "https://sonarpad.com/api";
 const USER_AGENT: &str = concat!("Sonarpad/", env!("CARGO_PKG_VERSION"));
-const ROUTE_API_CLIENT_TOKEN: &str = match option_env!("SONARPAD_ROUTE_CLIENT_TOKEN") {
+pub(super) const ROUTE_API_CLIENT_TOKEN: &str = match option_env!("SONARPAD_ROUTE_CLIENT_TOKEN") {
     Some(token) => token,
     None => "",
 };

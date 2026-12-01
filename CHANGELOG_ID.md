@@ -6,6 +6,7 @@ Version 0.9.36 – 2026-11-30
 2. Dari menu File, Anda dapat membagi dokumen yang terbuka menjadi file .txt bernomor. Pilih 2 hingga 10 bagian atau jumlah karakter per bagian. Kedua mode juga menerima nilai khusus.
 3. Saat file audio atau video lokal terbuka, gunakan menu pemutaran untuk membaginya menjadi 2 hingga 10 bagian atau masukkan jumlah lain. Setelah selesai, tekan OK untuk kembali ke file asli.
 4. Saat membuat deskripsi audio, SonarPad mengingat petunjuk opsional untuk Gemini sampai Anda mengubah atau menghapusnya, meskipun Anda menutup jendela sebelum memulai.
+5. Fitur pencarian perjalanan dari SonarPad Mobile kini tersedia di Windows. Anda dapat mencari kereta, penerbangan, bus, dan feri, memilih perjalanan, lalu membeli tiket di Omio. SonarPad tidak menerima komisi atas pembelian dan tidak menggunakan pencarian Anda untuk melacak aktivitas Anda.
 
 Version 0.9.35 – 2026-11-30
 

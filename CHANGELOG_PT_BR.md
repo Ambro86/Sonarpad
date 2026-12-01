@@ -6,6 +6,7 @@ Version 0.9.36 – 2026-11-30
 2. No menu Arquivo, você pode dividir o documento aberto em arquivos .txt numerados. Escolha de 2 a 10 partes ou um número de caracteres por parte. Os dois modos aceitam valores personalizados.
 3. Com um arquivo local de áudio ou vídeo aberto, use o menu de reprodução para dividi-lo em 2 a 10 partes ou digitar outra quantidade. Ao terminar, pressione OK para voltar ao arquivo original.
 4. Ao criar uma audiodescrição, o SonarPad guarda suas instruções opcionais para o Gemini até você alterá-las ou apagá-las, mesmo que feche a janela antes de iniciar a criação.
+5. A pesquisa de viagens do SonarPad Mobile agora também está disponível no Windows. Você pode pesquisar trens, voos, ônibus e balsas, escolher a viagem que preferir e comprar a passagem na Omio. O SonarPad não recebe comissão pelas compras nem usa suas pesquisas para rastrear você.
 
 Version 0.9.35 – 2026-11-30
 

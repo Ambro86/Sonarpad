@@ -730,6 +730,7 @@
   "document_split.chars": "प्रति भाग अक्षर",
   "document_split.custom": "कस्टम",
   "document_split.range": "1 से {max} के बीच कोई संख्या दर्ज करें।",
+  "travel.title": "यात्रा खोज",
   "file.save_as": "&इस नाम से सहेजें...",
   "file.save_image": "&छवि सहेजें",
   "file_handler.doc_open_error": "DOC फ़ाइल खोलने में त्रुटि: {err}",

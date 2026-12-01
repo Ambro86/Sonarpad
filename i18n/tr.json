@@ -782,6 +782,7 @@
   "document_split.chars": "Parça başına karakter",
   "document_split.custom": "Özel",
   "document_split.range": "1 ile {max} arasında bir sayı girin.",
+  "travel.title": "Seyahat arama",
   "file.save_as": "Farklı &Kaydet...",
   "file.save_image": "&Resmi kaydet",
   "file_handler.doc_open_error": "DOC dosyası açma hatası: {err}",

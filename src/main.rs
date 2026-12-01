@@ -16459,6 +16459,10 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                         app_windows::sonarmusic_window::open(hwnd);
                         LRESULT(0)
                     }
+                    IDM_TOOLS_TRAVEL => {
+                        app_windows::travel_window::open(hwnd);
+                        LRESULT(0)
+                    }
                     IDM_TOOLS_CINEMA => {
                         log_debug("Menu: Cinema");
                         app_windows::cinema_window::open(hwnd);

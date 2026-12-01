@@ -782,6 +782,7 @@
   "document_split.chars": "Caratteri per parte",
   "document_split.custom": "Personalizzato",
   "document_split.range": "Inserisci un numero tra 1 e {max}.",
+  "travel.title": "Ricerca viaggi",
   "file.save_as": "Salva con no&me...",
   "file.save_image": "Salva &immagine",
   "file_handler.doc_open_error": "Errore apertura file DOC: {err}",

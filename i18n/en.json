@@ -730,6 +730,7 @@
   "document_split.chars": "Characters per part",
   "document_split.custom": "Custom",
   "document_split.range": "Enter a number between 1 and {max}.",
+  "travel.title": "Travel search",
   "file.save_as": "Save &As...",
   "file.save_image": "Save &image",
   "file_handler.doc_open_error": "DOC file open error: {err}",

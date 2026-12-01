@@ -6,6 +6,7 @@ Version 0.9.36 – 2026-11-30
 2. Meniu „Failas“ atvertą dokumentą galima padalyti į sunumeruotus .txt failus. Pasirinkite nuo 2 iki 10 dalių arba simbolių skaičių vienoje dalyje. Abiem atvejais galite įvesti savo reikšmę.
 3. Atvertą vietinį garso ar vaizdo failą atkūrimo meniu galite padalyti į 2–10 dalių arba įvesti kitą dalių skaičių. Baigę paspauskite „Gerai“, kad grįžtumėte į pradinį failą.
 4. Kuriant garsinį vaizdavimą, SonarPad įsimena pasirinktinius nurodymus, skirtus Gemini, kol juos pakeisite arba ištrinsite. Jie išlieka ir užvėrus langą prieš pradedant kurti.
+5. „SonarPad Mobile“ kelionių paieška dabar veikia ir „Windows“. Galite ieškoti traukinių, skrydžių, autobusų ir keltų, pasirinkti tinkamą reisą ir įsigyti bilietą „Omio“ svetainėje. „SonarPad“ negauna komisinių už pirkinius ir nenaudoja jūsų paieškų jūsų veiklai sekti.
 
 Version 0.9.35 – 2026-11-30
 

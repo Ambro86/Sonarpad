@@ -730,6 +730,7 @@
   "document_split.chars": "Znakova po delu",
   "document_split.custom": "Prilagođeno",
   "document_split.range": "Unesite broj od 1 do {max}.",
+  "travel.title": "Pretraga putovanja",
   "file.save_as": "Sačuvaj &kao...",
   "file.save_image": "S&ačuvaj sliku",
   "file_handler.doc_open_error": "Greška pri otvaranju DOC datoteke: {err}",

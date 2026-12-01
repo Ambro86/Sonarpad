@@ -3559,7 +3559,10 @@ fn persist_installed_release_tag_at(path: &std::path::Path, tag: &str) -> Result
 
 // Never delete the previous file on a failed replacement. Unique temporary names
 // also protect against another Sonarpad process saving at the same time.
-fn write_settings_atomically(path: &std::path::Path, json: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_settings_atomically(
+    path: &std::path::Path,
+    json: &[u8],
+) -> std::io::Result<()> {
     static WRITE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let temporary = path.with_extension(format!(
         "json.{}.{}.tmp",

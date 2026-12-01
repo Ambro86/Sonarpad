@@ -7,6 +7,7 @@ Version 0.9.36 – 2026-11-30
 3. Dal menu File, «Dividi documento» salva il testo aperto in file .txt numerati. Puoi scegliere da 2 a 10 parti, indicare quanti caratteri inserire in ogni parte oppure scegliere «Personalizzato» per scrivere il valore desiderato.
 4. Con un file audio o video locale aperto, scegli «Dividi file media» dal menu Riproduci. Puoi scegliere da 2 a 10 parti o inserire un numero personalizzato. Al termine, premi OK per tornare al file originale.
 5. In «Crea audiodescrizione», SonarPad ricorda le istruzioni facoltative per Gemini finché non le modifichi o le cancelli, anche se chiudi la finestra senza avviare la creazione.
+6. «Ricerca viaggi», già disponibile su SonarPad Mobile, arriva anche su Windows. Puoi cercare treni, voli, pullman e traghetti, scegliere la soluzione che preferisci e completare l’acquisto su Omio. SonarPad non riceve commissioni sugli acquisti e non usa le tue ricerche per tracciarti.
 
 Version 0.9.35 – 2026-11-30
 

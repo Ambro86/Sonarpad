@@ -6,6 +6,7 @@ Sürüm 0.9.36 – 2026-11-30
 2. Dosya menüsünden açık belgeyi numaralı .txt dosyalarına bölebilirsiniz. 2 ile 10 arasında parça sayısı veya parça başına karakter sayısı seçin. Her iki seçenek için de özel bir değer girebilirsiniz.
 3. Yerel bir ses veya video dosyası açıkken oynatma menüsünden dosyayı 2 ile 10 arasında parçaya bölebilir veya farklı bir sayı girebilirsiniz. İşlem bitince asıl dosyaya dönmek için Tamam’a basın.
 4. Sesli betimleme oluştururken SonarPad, Gemini için girdiğiniz isteğe bağlı talimatları siz değiştirene veya silene kadar hatırlar. İşlemi başlatmadan pencereyi kapatsanız bile talimatlar saklanır.
+5. SonarPad Mobile’daki seyahat arama özelliği artık Windows’ta da kullanılabilir. Tren, uçak, otobüs ve feribot seferlerini arayabilir, size uygun seferi seçip biletinizi Omio üzerinden satın alabilirsiniz. SonarPad satın alımlardan komisyon almaz ve aramalarınızı sizi takip etmek için kullanmaz.
 
 Sürüm 0.9.35 – 2026-11-30
 

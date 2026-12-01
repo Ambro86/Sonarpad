@@ -157,7 +157,7 @@ fn save_parts(source: &Source, by_parts: bool, value: usize) -> io::Result<()> {
     result
 }
 
-fn control(
+pub(crate) fn control(
     hwnd: HWND,
     class: PCWSTR,
     text: &str,

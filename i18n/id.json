@@ -730,6 +730,7 @@
   "document_split.chars": "Karakter per bagian",
   "document_split.custom": "Kustom",
   "document_split.range": "Masukkan angka antara 1 dan {max}.",
+  "travel.title": "Cari perjalanan",
   "file.save_as": "Simpan Seb&agai...",
   "file.save_image": "S&impan gambar",
   "file_handler.doc_open_error": "Gagal membuka berkas DOC: {err}",

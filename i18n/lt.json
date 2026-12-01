@@ -730,6 +730,7 @@
   "document_split.chars": "Simbolių skaičius dalyje",
   "document_split.custom": "Pasirinktinis",
   "document_split.range": "Įveskite skaičių nuo 1 iki {max}.",
+  "travel.title": "Kelionių paieška",
   "file.save_as": "Išsaugoti &kaip...",
   "file.save_image": "&Išsaugoti vaizdą",
   "file_handler.doc_open_error": "DOC failo atidarymo klaida: {err}",

@@ -730,6 +730,7 @@
   "document_split.chars": "Số ký tự mỗi phần",
   "document_split.custom": "Tùy chỉnh",
   "document_split.range": "Nhập một số từ 1 đến {max}.",
+  "travel.title": "Tìm chuyến đi",
   "file.save_as": "Lư&u mới thành...",
   "file.save_image": "Lưu &hình ảnh",
   "file_handler.doc_open_error": "Lỗi mở tệp DOC: {err}",

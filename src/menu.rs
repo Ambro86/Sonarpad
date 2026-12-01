@@ -168,6 +168,7 @@ pub const IDM_TOOLS_RAIPLAYSOUND: usize = 5013;
 pub const IDM_TOOLS_RAIPLAY: usize = 5014;
 pub const IDM_TOOLS_ITALIAONLINE: usize = 5015;
 pub const IDM_TOOLS_RADIO: usize = 5016;
+pub const IDM_TOOLS_TRAVEL: usize = 5030;
 pub const IDM_TOOLS_PATHS_NAVIGATION: usize = 5017;
 pub const IDM_TOOLS_TV: usize = 5018;
 pub const IDM_TOOLS_WEATHER: usize = 5019;
@@ -1927,6 +1928,12 @@ pub fn create_menus(hwnd: HWND, language: Language) -> (HMENU, HMENU) {
             append_menu_string(
                 utilities_menu,
                 MF_STRING,
+                IDM_TOOLS_TRAVEL,
+                &i18n::tr(language, "travel.title"),
+            );
+            append_menu_string(
+                utilities_menu,
+                MF_STRING,
                 IDM_TOOLS_PATHS_NAVIGATION,
                 &labels.menu_paths_navigation,
             );
@@ -2121,6 +2128,12 @@ pub fn create_menus(hwnd: HWND, language: Language) -> (HMENU, HMENU) {
                 ),
             );
             append_menu_string(tools_menu, MF_STRING, IDM_TOOLS_CINEMA, &labels.menu_cinema);
+            append_menu_string(
+                tools_menu,
+                MF_STRING,
+                IDM_TOOLS_TRAVEL,
+                &i18n::tr(language, "travel.title"),
+            );
             append_menu_string(
                 tools_menu,
                 MF_STRING,
