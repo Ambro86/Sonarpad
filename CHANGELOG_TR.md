@@ -1,5 +1,12 @@
 # Değişiklik günlüğü
 
+Sürüm 0.9.36 – 2026-11-30
+
+1. SonarTube’da bir YouTube videosunun ses parçası ilk denemede değiştirilemezse SonarPad aynı parçaya ait başka bir bağlantıyla otomatik olarak yeniden dener. Bu, örneğin özgün İngilizce ses ile İngilizce sesli betimleme arasında geçişi kolaylaştırır.
+2. Dosya menüsünden açık belgeyi numaralı .txt dosyalarına bölebilirsiniz. 2 ile 10 arasında parça sayısı veya parça başına karakter sayısı seçin. Her iki seçenek için de özel bir değer girebilirsiniz.
+3. Yerel bir ses veya video dosyası açıkken oynatma menüsünden dosyayı 2 ile 10 arasında parçaya bölebilir veya farklı bir sayı girebilirsiniz. İşlem bitince asıl dosyaya dönmek için Tamam’a basın.
+4. Sesli betimleme oluştururken SonarPad, Gemini için girdiğiniz isteğe bağlı talimatları siz değiştirene veya silene kadar hatırlar. İşlemi başlatmadan pencereyi kapatsanız bile talimatlar saklanır.
+
 Sürüm 0.9.35 – 2026-11-30
 
 1. SAPI sesleriyle oluşturulan uzun bir sesli kitabı tek bir MP3 dosyasına aktarırken işlemin sonuna doğru oluşabilen bir hata düzeltildi.

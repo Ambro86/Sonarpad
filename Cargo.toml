@@ -1,6 +1,6 @@
 [package]
 name = "sonarpad"
-version = "0.9.35"
+version = "0.9.36"
 edition = "2024"
 authors = ["Ambrogio Riili"]
 description = "A modern Notepad with PDF, DOCX, XLS, EPUB, Kindle and DAISY support and TTS capabilities."
@@ -130,6 +130,7 @@ languages = [
 ]
 
 [dependencies]
+unicode-segmentation = "1.12"
 windows = { version = "0.54", features = [
   "implement",
   "Foundation_Collections",

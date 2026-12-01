@@ -21,10 +21,15 @@ use windows::core::{PCWSTR, w};
 use crate::accessibility::{handle_accessibility, to_wide};
 use crate::i18n;
 use crate::settings::Language;
-use crate::{log_debug, show_error, show_info, with_state};
+use crate::{log_debug, show_error, with_state};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBN_SELCHANGE, CBS_DROPDOWNLIST, ES_NUMBER, SW_HIDE,
+    SW_SHOW, ShowWindow,
+};
 
 const CLASS_NAME: &str = "SonarpadMediaSplit";
 const ID_INPUT: usize = 9701;
+const ID_CUSTOM: usize = 9704;
 const ID_START: usize = 9702;
 const ID_CLOSE: usize = 9703;
 const WM_SPLIT_PROGRESS: u32 = WM_APP + 180;
@@ -65,6 +70,8 @@ struct SplitWindowState {
     input_path: PathBuf,
     mode: MediaSplitMode,
     input: HWND,
+    custom: HWND,
+    custom_label: HWND,
     progress: HWND,
     status: HWND,
     start_button: HWND,
@@ -72,6 +79,24 @@ struct SplitWindowState {
     cancel: Arc<AtomicBool>,
     running: bool,
     language: Language,
+}
+
+pub(crate) fn local_source(parent: HWND) -> Option<PathBuf> {
+    let path = crate::current_local_playback_media_path(parent)?;
+    with_state(parent, |state| {
+        let doc = state.docs.get(state.current)?;
+        (doc.format == crate::settings::FileFormat::Audiobook
+            && doc.path.as_ref() == Some(&path)
+            && !doc.from_rss
+            && state.active_sonarmusic_stream_url.is_none()
+            && state.active_podcast_episode_from_rai == crate::RaiAudioOrigin::None
+            && !state
+                .active_podcast_episode_url
+                .as_deref()
+                .is_some_and(|url| crate::is_direct_stream_url_path(Path::new(url))))
+        .then_some(path)
+    })
+    .flatten()
 }
 
 pub fn open(parent: HWND, mode: MediaSplitMode) {
@@ -86,7 +111,7 @@ pub fn open(parent: HWND, mode: MediaSplitMode) {
         with_state(parent, |state| state.media_split_window = HWND(0));
     }
 
-    let Some(input_path) = crate::current_local_playback_media_path(parent) else {
+    let Some(input_path) = local_source(parent) else {
         let language = with_state(parent, |state| state.settings.language).unwrap_or_default();
         show_error(
             parent,
@@ -101,7 +126,7 @@ pub fn open(parent: HWND, mode: MediaSplitMode) {
         let class_name = to_wide(CLASS_NAME);
         let language = with_state(parent, |state| state.settings.language).unwrap_or_default();
         let title = match mode {
-            MediaSplitMode::Parts => i18n::tr(language, "media_split.parts.title"),
+            MediaSplitMode::Parts => i18n::tr(language, "playback.split_media").replace('&', ""),
             MediaSplitMode::Time => i18n::tr(language, "media_split.time.title"),
         };
         let title_w = to_wide(&title);
@@ -123,6 +148,8 @@ pub fn open(parent: HWND, mode: MediaSplitMode) {
             input_path,
             mode,
             input: HWND(0),
+            custom: HWND(0),
+            custom_label: HWND(0),
             progress: HWND(0),
             status: HWND(0),
             start_button: HWND(0),
@@ -140,7 +167,7 @@ pub fn open(parent: HWND, mode: MediaSplitMode) {
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             440,
-            210,
+            244,
             parent,
             HMENU(0),
             hinstance,
@@ -199,7 +226,7 @@ fn split_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                     MediaSplitMode::Time => i18n::tr(language, "media_split.time.label"),
                 };
                 let hint = match state.mode {
-                    MediaSplitMode::Parts => i18n::tr(language, "media_split.parts.hint"),
+                    MediaSplitMode::Parts => i18n::tr(language, "media_split.parts.label"),
                     MediaSplitMode::Time => i18n::tr(language, "media_split.time.hint"),
                 };
                 let start = i18n::tr(language, "media_split.start");
@@ -223,27 +250,51 @@ fn split_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                 );
                 let input = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
-                    w!("EDIT"),
+                    if state.mode == MediaSplitMode::Parts {
+                        w!("COMBOBOX")
+                    } else {
+                        w!("EDIT")
+                    },
                     PCWSTR::null(),
-                    WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                    WS_CHILD
+                        | WS_VISIBLE
+                        | WS_TABSTOP
+                        | if state.mode == MediaSplitMode::Parts {
+                            WINDOW_STYLE(CBS_DROPDOWNLIST as u32)
+                                | windows::Win32::UI::WindowsAndMessaging::WS_VSCROLL
+                        } else {
+                            WINDOW_STYLE(0)
+                        },
                     12,
                     36,
-                    140,
-                    24,
+                    240,
+                    if state.mode == MediaSplitMode::Parts {
+                        220
+                    } else {
+                        24
+                    },
                     hwnd,
                     HMENU(ID_INPUT as isize),
                     hinstance,
                     None,
                 );
-                let default_value = match state.mode {
-                    MediaSplitMode::Parts => "2".to_string(),
-                    MediaSplitMode::Time => "00:30:00".to_string(),
-                };
-                crate::log_if_err!(SetWindowTextW(
-                    input,
-                    PCWSTR(to_wide(&default_value).as_ptr()),
-                ));
-                CreateWindowExW(
+                if state.mode == MediaSplitMode::Parts {
+                    for label in (2..=10)
+                        .map(|v| v.to_string())
+                        .chain(std::iter::once(i18n::tr(language, "document_split.custom")))
+                    {
+                        SendMessageW(
+                            input,
+                            CB_ADDSTRING,
+                            WPARAM(0),
+                            LPARAM(to_wide(&label).as_ptr() as isize),
+                        );
+                    }
+                    SendMessageW(input, CB_SETCURSEL, WPARAM(0), LPARAM(0));
+                } else {
+                    crate::log_if_err!(SetWindowTextW(input, w!("00:30:00")));
+                }
+                let hint_label = CreateWindowExW(
                     Default::default(),
                     w!("STATIC"),
                     PCWSTR(to_wide(&hint).as_ptr()),
@@ -257,13 +308,31 @@ fn split_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                     hinstance,
                     None,
                 );
+                if state.mode == MediaSplitMode::Parts {
+                    state.custom_label = hint_label;
+                    ShowWindow(hint_label, SW_HIDE);
+                    state.custom = CreateWindowExW(
+                        WS_EX_CLIENTEDGE,
+                        w!("EDIT"),
+                        PCWSTR::null(),
+                        WS_CHILD | WS_TABSTOP | WINDOW_STYLE(ES_NUMBER as u32),
+                        12,
+                        86,
+                        240,
+                        24,
+                        hwnd,
+                        HMENU(ID_CUSTOM as isize),
+                        hinstance,
+                        None,
+                    );
+                }
                 let progress = CreateWindowExW(
                     Default::default(),
                     PROGRESS_CLASSW,
                     PCWSTR::null(),
                     WS_CHILD | WS_VISIBLE,
                     12,
-                    92,
+                    116,
                     400,
                     22,
                     hwnd,
@@ -279,7 +348,7 @@ fn split_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                     PCWSTR(to_wide(&ready).as_ptr()),
                     WS_CHILD | WS_VISIBLE,
                     12,
-                    120,
+                    144,
                     400,
                     18,
                     hwnd,
@@ -293,7 +362,7 @@ fn split_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                     PCWSTR(to_wide(&start).as_ptr()),
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_DEFPUSHBUTTON as u32),
                     160,
-                    145,
+                    171,
                     120,
                     28,
                     hwnd,
@@ -307,7 +376,7 @@ fn split_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                     PCWSTR(to_wide(&close).as_ptr()),
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP,
                     292,
-                    145,
+                    171,
                     120,
                     28,
                     hwnd,
@@ -326,6 +395,20 @@ fn split_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
             WM_COMMAND => {
                 let id = wparam.0 & 0xffff;
                 match id {
+                    ID_INPUT if wparam.0 >> 16 == CBN_SELCHANGE as usize => {
+                        with_split_state(hwnd, |state| {
+                            let show =
+                                if SendMessageW(state.input, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0
+                                    == 9
+                                {
+                                    SW_SHOW
+                                } else {
+                                    SW_HIDE
+                                };
+                            ShowWindow(state.custom_label, show);
+                            ShowWindow(state.custom, show);
+                        });
+                    }
                     ID_START => start_split(hwnd),
                     ID_CLOSE => {
                         crate::log_if_err!(crate::post_message_w_safe(
@@ -500,7 +583,12 @@ fn split_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                     .flatten();
                     if let Some(dialog) = dialog {
                         if dialog.success {
-                            show_info(dialog.owner, dialog.language, &dialog.message);
+                            crate::show_info_owned_by(
+                                hwnd,
+                                dialog.owner,
+                                dialog.language,
+                                &dialog.message,
+                            );
                             log_debug("Media split: completion dialog closed, posting close");
                             crate::log_if_err!(crate::post_message_w_safe(
                                 hwnd,
@@ -564,6 +652,7 @@ fn split_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                     EnableWindow(state.parent, true);
                     if IsWindow(state.parent).as_bool() {
                         SetForegroundWindow(state.parent);
+                        crate::focus_editor(state.parent);
                         log_debug("Media split: parent re-enabled and foreground restored");
                     }
                 });
@@ -595,13 +684,23 @@ fn start_split(hwnd: HWND) {
         if state.running {
             return None;
         }
-        let input_text = get_window_text(state.input).trim().to_string();
+        let input_text = if state.mode == MediaSplitMode::Parts {
+            let index =
+                crate::send_message_w_safe(state.input, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
+            if (0..9).contains(&index) {
+                (index + 2).to_string()
+            } else {
+                get_window_text(state.custom)
+            }
+        } else {
+            get_window_text(state.input)
+        };
         let value = match state.mode {
-            MediaSplitMode::Parts => match input_text.parse::<u32>() {
+            MediaSplitMode::Parts => match input_text.trim().parse::<u32>() {
                 Ok(parts) if (2..=999).contains(&parts) => SplitValue::Parts(parts),
                 _ => {
                     show_error(
-                        hwnd,
+                        state.parent,
                         state.language,
                         &i18n::tr(state.language, "media_split.error.invalid_parts"),
                     );
@@ -612,7 +711,7 @@ fn start_split(hwnd: HWND) {
                 Ok(seconds) if seconds > 0 => SplitValue::Seconds(seconds),
                 _ => {
                     show_error(
-                        hwnd,
+                        state.parent,
                         state.language,
                         &i18n::tr(state.language, "media_split.error.invalid_time"),
                     );
@@ -677,24 +776,32 @@ where
     if cancel.load(Ordering::Relaxed) {
         return Err(SplitFailure::Canceled);
     }
-    let duration = crate::ffmpeg_export::media_duration_secs(input_path)
-        .or_else(|| crate::audio_player::audiobook_duration_secs(input_path))
+    let duration = crate::ffmpeg_export::media_duration_seconds(input_path)
+        .or_else(|| crate::audio_player::audiobook_duration_secs(input_path).map(|d| d as f64))
+        .filter(|d| d.is_finite() && *d > 0.0)
         .ok_or(SplitFailure::DurationUnavailable)?;
-    let segment_seconds = match value {
-        SplitValue::Parts(parts) => duration.div_ceil(parts as u64).max(1),
-        SplitValue::Seconds(seconds) => {
-            if seconds >= duration {
-                return Err(SplitFailure::TimeTooLong {
-                    part_duration: format_duration(seconds),
-                    media_duration: format_duration(duration),
-                });
-            }
-            seconds.max(1)
+    let (interval, times) = match value {
+        SplitValue::Parts(parts) => (
+            1,
+            Some(
+                (1..parts)
+                    .map(|i| format!("{:.6}", duration * f64::from(i) / f64::from(parts)))
+                    .collect::<Vec<_>>()
+                    .join(","),
+            ),
+        ),
+        SplitValue::Seconds(seconds) if seconds as f64 >= duration => {
+            return Err(SplitFailure::TimeTooLong {
+                part_duration: format_duration(seconds),
+                media_duration: format_duration(duration.ceil() as u64),
+            });
         }
+        SplitValue::Seconds(seconds) => (seconds.min(u32::MAX as u64) as u32, None),
     };
-    let segment_seconds = segment_seconds.min(u32::MAX as u64) as u32;
     let folder = output_folder(input_path)?;
-    std::fs::create_dir_all(&folder).map_err(|e| SplitFailure::Message(e.to_string()))?;
+    let parent = folder.parent().ok_or(SplitFailure::InvalidInputFolder)?;
+    let io_error = |e: std::io::Error| SplitFailure::Message(e.to_string());
+    let mut work = tempfile::tempdir_in(parent).map_err(io_error)?;
     let stem = input_path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -705,25 +812,106 @@ where
         .and_then(|s| s.to_str())
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("mp3");
-    let pattern = folder.join(format!("{}_part_%03d.{}", sanitize_name(stem), ext));
-    let mut cb = |pct: u32| {
-        if !cancel.load(Ordering::Relaxed) {
-            progress(pct);
-        }
-    };
-    crate::ffmpeg_export::segment_media_file(
+    let stem = sanitize_name(stem);
+    let pattern = work
+        .path()
+        .join(format!("{}_part_%03d.{ext}", stem.replace('%', "%%")));
+    let copy_result = crate::ffmpeg_export::segment_media_file(
         input_path,
         &pattern,
-        segment_seconds,
-        1,
-        Some(&mut cb),
-    )
-    .map_err(SplitFailure::Message)?;
+        interval,
+        times.as_deref(),
+        &cancel,
+        Some(&mut progress),
+    );
     if cancel.load(Ordering::Relaxed) {
         return Err(SplitFailure::Canceled);
     }
-    progress(100);
-    Ok(folder)
+    if let SplitValue::Parts(parts) = value {
+        let expected = duration / f64::from(parts);
+        let copied = copy_result.is_ok()
+            && (1..=parts).all(|i| {
+                let path = work.path().join(format!("{stem}_part_{i:03}.{ext}"));
+                crate::ffmpeg_export::media_duration_seconds(&path)
+                    .is_some_and(|d| d > 0.0 && (d - expected).abs() <= 0.15)
+            });
+        if !copied {
+            // The segment muxer can cut video only at existing keyframes. Reuse
+            // the editor's frame-accurate export when packet copying misses a cut.
+            if crate::ffmpeg_source::list_audio_streams(input_path)
+                .map_err(SplitFailure::Message)?
+                .len()
+                > 1
+            {
+                return Err(SplitFailure::Message(
+                    "Cannot split at the requested boundaries while preserving all audio tracks."
+                        .into(),
+                ));
+            }
+            work = tempfile::tempdir_in(parent).map_err(io_error)?;
+            for i in 0..parts {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(SplitFailure::Canceled);
+                }
+                let output = work.path().join(format!("{stem}_part_{:03}.{ext}", i + 1));
+                let plan = crate::media_cutter_export::ExportPlan {
+                    input: input_path.to_owned(),
+                    output: output.clone(),
+                    precise_audio: true,
+                    still_video: None,
+                    sources: Vec::new(),
+                    track: None,
+                    rotation: 0,
+                    parts: vec![crate::media_cutter_model::MediaPart {
+                        start: duration * f64::from(i) / f64::from(parts),
+                        end: duration * f64::from(i + 1) / f64::from(parts),
+                        keep: true,
+                    }],
+                };
+                crate::media_cutter_export::export(&plan, cancel.clone(), &mut |pct| {
+                    progress((100 * i + pct) / parts)
+                })
+                .map_err(|e| {
+                    if cancel.load(Ordering::Relaxed) {
+                        SplitFailure::Canceled
+                    } else {
+                        SplitFailure::Message(e)
+                    }
+                })?;
+                if !crate::ffmpeg_export::media_duration_seconds(&output)
+                    .is_some_and(|d| d > 0.0 && (d - expected).abs() <= 0.15)
+                {
+                    return Err(SplitFailure::Message(
+                        "The requested part duration cannot be represented in this format.".into(),
+                    ));
+                }
+            }
+        }
+    } else {
+        copy_result.map_err(SplitFailure::Message)?;
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err(SplitFailure::Canceled);
+    }
+    for n in 1.. {
+        let target = if n == 1 {
+            folder.clone()
+        } else {
+            parent.join(format!("{stem}_parts ({n})"))
+        };
+        if target.exists() {
+            continue;
+        }
+        match std::fs::rename(work.path(), &target) {
+            Ok(()) => {
+                progress(100);
+                return Ok(target);
+            }
+            Err(_) if target.exists() => continue,
+            Err(e) => return Err(io_error(e)),
+        }
+    }
+    unreachable!()
 }
 
 fn output_folder(input_path: &Path) -> Result<PathBuf, SplitFailure> {

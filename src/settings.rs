@@ -912,6 +912,8 @@ pub struct AppSettings {
     pub audio_description_verbosity: u8,
     #[serde(default)]
     pub audio_description_extended_pauses: bool,
+    #[serde(default)]
+    pub audio_description_user_prompt: String,
     #[serde(default = "default_true")]
     pub audio_description_allow_nonverbal_vocals: bool,
     #[serde(default)]
@@ -1479,6 +1481,7 @@ impl Default for AppSettings {
                 crate::audio_description::default_audio_description_bitrate(),
             audio_description_verbosity: default_audio_description_verbosity(),
             audio_description_extended_pauses: false,
+            audio_description_user_prompt: String::new(),
             audio_description_allow_nonverbal_vocals: true,
             audio_description_allow_dialogue_overlap: false,
             audio_description_recognize_characters: true,

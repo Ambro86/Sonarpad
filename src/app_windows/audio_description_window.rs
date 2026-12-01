@@ -207,6 +207,7 @@ struct WindowState {
     language_combo: HWND,
     verbosity_combo: HWND,
     user_prompt: HWND,
+    restoring_user_prompt: bool,
     extended_checkbox: HWND,
     allow_nonverbal_vocals_checkbox: HWND,
     allow_dialogue_overlap_checkbox: HWND,
@@ -1138,6 +1139,13 @@ fn create_label(hwnd: HWND, text: &str, x: i32, y: i32, width: i32, hfont: HFONT
         }
         control
     }
+}
+
+fn saved_user_prompt(parent: HWND) -> String {
+    with_state(parent, |app| {
+        app.settings.audio_description_user_prompt.clone()
+    })
+    .unwrap_or_default()
 }
 
 fn get_text(hwnd: HWND) -> String {
@@ -3200,7 +3208,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                 let user_prompt = CreateWindowExW(
                     WS_EX_CLIENTEDGE,
                     WC_EDIT,
-                    PCWSTR::null(),
+                    PCWSTR(to_wide(&saved_user_prompt(parent)).as_ptr()),
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
                     310,
                     161,
@@ -4246,6 +4254,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     source_player_path: crate::current_playback_media_path(parent),
                     resume_checkpoint_path: None,
                     resume_mode: false,
+                    restoring_user_prompt: false,
                     retry_job: None,
                     retry_input_to_trash: None,
                     short_silence_retry_used: false,
@@ -4308,6 +4317,15 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     ID_BITRATE if notification == CBN_SELCHANGE && !state.running => {
                         state.mix_preview.stop();
                         persist_audio_description_preferences(state);
+                    }
+                    ID_USER_PROMPT if notification == EN_CHANGE && !state.restoring_user_prompt => {
+                        let prompt = get_text(state.user_prompt);
+                        with_state(state.parent, |app| {
+                            app.settings.audio_description_user_prompt = prompt
+                        });
+                    }
+                    ID_USER_PROMPT if notification == EN_KILLFOCUS && !state.running => {
+                        with_state(state.parent, |app| save_settings(app.settings.clone()));
                     }
                     ID_INPUT if notification == EN_CHANGE && !state.running => {
                         state.mix_preview.stop();
@@ -4482,6 +4500,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     }
                     ID_START => start_job(hwnd, state),
                     ID_CLOSE if !state.running => {
+                        persist_audio_description_preferences(state);
                         crate::log_if_err!(
                             DestroyWindow(hwnd),
                             "Audio description: DestroyWindow failed"
@@ -5320,7 +5339,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     set_text(state.input, "");
                     set_text(state.output, "");
                     set_text(state.character_catalog_name_edit, "");
-                    set_text(state.user_prompt, "");
+                    set_text(state.user_prompt, &saved_user_prompt(state.parent));
                     set_text(state.tmdb_title, "");
                     set_text(state.tmdb_year, "");
                     set_text(state.gemini_model_label, &current_labels.gemini_model);
@@ -5356,7 +5375,9 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     select_bitrate(state.bitrate_combo, resume.output_bitrate_kbps);
                     state.resume_checkpoint_path = Some(resume.checkpoint_path);
                     state.resume_mode = true;
+                    state.restoring_user_prompt = true;
                     set_text(state.user_prompt, &resume.user_prompt);
+                    state.restoring_user_prompt = false;
                     set_path(state.input, &resume.input_path);
                     set_path(state.output, &resume.output_path);
                     SendMessageW(
@@ -5495,7 +5516,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     clear_player_return_for_window(hwnd);
                     state.return_to_editor_after_player = false;
                     state.mix_preview.stop();
-                    set_text(state.user_prompt, "");
+                    set_text(state.user_prompt, &saved_user_prompt(state.parent));
                     state.source_player_path = Some(input_path.clone());
                     state.resume_checkpoint_path = None;
                     state.resume_mode = false;

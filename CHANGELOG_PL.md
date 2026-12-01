@@ -1,5 +1,12 @@
 # Dziennik zmian
 
+Version 0.9.36 – 2026-11-30
+
+1. Jeśli zmiana ścieżki dźwiękowej YouTube w SonarTube nie powiedzie się za pierwszym razem, SonarPad automatycznie wypróbuje inne łącze do tej samej ścieżki. Ułatwia to na przykład przełączanie między oryginalnym angielskim dźwiękiem a angielską audiodeskrypcją.
+2. W menu Plik można podzielić otwarty dokument na ponumerowane pliki .txt. Wybierz od 2 do 10 części lub liczbę znaków na część. W obu trybach można też wpisać własną wartość.
+3. Po otwarciu lokalnego pliku audio lub wideo można go podzielić z menu odtwarzania. Wybierz od 2 do 10 części lub wpisz własną liczbę. Po zakończeniu naciśnij OK, aby wrócić do pierwotnego pliku.
+4. Podczas tworzenia audiodeskrypcji SonarPad zapamiętuje opcjonalne instrukcje dla Gemini, dopóki ich nie zmienisz lub nie usuniesz, nawet jeśli zamkniesz okno przed rozpoczęciem tworzenia.
+
 Version 0.9.35 – 2026-11-30
 
 1. Naprawiono błąd, który mógł przerwać pod koniec eksport długiego audiobooka z głosem SAPI do jednego pliku MP3.

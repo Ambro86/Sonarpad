@@ -30,6 +30,7 @@ pub const IDM_FILE_READ_NEXT_SENTENCE: usize = 1018;
 pub const IDM_FILE_SAVE_IMAGE: usize = 1019;
 pub const IDM_FILE_PRINT: usize = 1020;
 pub const IDM_FILE_SAVE_PDF_WITHOUT_PASSWORD: usize = 1021;
+pub const IDM_FILE_SPLIT_DOCUMENT: usize = 1022;
 pub const IDM_FILE_EXECUTE: usize = 1015;
 pub const IDM_FILE_AUDIOBOOK: usize = 1011;
 pub const IDM_FILE_PODCAST: usize = 1012;
@@ -789,8 +790,7 @@ pub fn update_playback_menu(hwnd: HWND, show: bool) {
                 i18n::tr(language, "playback.create_audio_description")
             );
             let split_media = i18n::tr(language, "playback.split_media");
-            let split_media_parts = i18n::tr(language, "playback.split_media.parts");
-            let split_media_time = i18n::tr(language, "playback.split_media.time");
+            let split_media_time = i18n::tr(language, "media_split.time.title");
             let transcribe_current_folder = format!(
                 "{}\tAlt+Shift+C",
                 i18n::tr(language, "playback.transcribe_current_folder")
@@ -804,7 +804,8 @@ pub fn update_playback_menu(hwnd: HWND, show: bool) {
                 )
             })
             .unwrap_or_default();
-            let can_split_local_media = crate::current_local_playback_media_path(hwnd).is_some();
+            let can_split_local_media =
+                crate::app_windows::media_split_window::local_source(hwnd).is_some();
             let audio_track_label = i18n::tr(language, "playback.audio_track");
 
             append_menu_string(
@@ -920,22 +921,18 @@ pub fn update_playback_menu(hwnd: HWND, show: bool) {
                 );
             }
             if can_split_local_media {
-                let split_menu = CreateMenu().unwrap_or(HMENU(0));
-                if split_menu.0 != 0 {
-                    append_menu_string(
-                        split_menu,
-                        MF_STRING,
-                        IDM_PLAYBACK_SPLIT_PARTS,
-                        &split_media_parts,
-                    );
-                    append_menu_string(
-                        split_menu,
-                        MF_STRING,
-                        IDM_PLAYBACK_SPLIT_TIME,
-                        &split_media_time,
-                    );
-                    append_menu_string(media_menu, MF_POPUP, split_menu.0 as usize, &split_media);
-                }
+                append_menu_string(
+                    playback_menu,
+                    MF_STRING,
+                    IDM_PLAYBACK_SPLIT_PARTS,
+                    &split_media,
+                );
+                append_menu_string(
+                    media_menu,
+                    MF_STRING,
+                    IDM_PLAYBACK_SPLIT_TIME,
+                    &split_media_time,
+                );
             }
             if !live_tv_playback && !raiplay_live_stream_playback {
                 append_menu_string(
@@ -1213,6 +1210,12 @@ pub fn create_menus(hwnd: HWND, language: Language) -> (HMENU, HMENU) {
         append_menu_string(file_menu, MF_STRING, IDM_FILE_OPEN, &labels.file_open);
         append_menu_string(file_menu, MF_STRING, IDM_FILE_SAVE, &labels.file_save);
         append_menu_string(file_menu, MF_STRING, IDM_FILE_SAVE_AS, &labels.file_save_as);
+        append_menu_string(
+            file_menu,
+            MF_STRING,
+            IDM_FILE_SPLIT_DOCUMENT,
+            &i18n::tr(language, "document_split.title"),
+        );
         append_menu_string(
             file_menu,
             MF_STRING,

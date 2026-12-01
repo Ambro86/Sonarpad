@@ -1,5 +1,12 @@
 # Nhật ký thay đổi
 
+Version 0.9.36 – 2026-11-30
+
+1. Trong SonarTube, nếu lần đầu chuyển bản âm thanh của video YouTube không thành công, SonarPad sẽ tự động thử lại bằng một liên kết khác đến cùng bản âm thanh. Điều này giúp bạn chuyển giữa âm thanh gốc tiếng Anh và bản mô tả âm thanh tiếng Anh, chẳng hạn.
+2. Trong menu Tệp, bạn có thể chia tài liệu đang mở thành các tệp .txt được đánh số. Chọn từ 2 đến 10 phần hoặc chọn số ký tự cho mỗi phần. Cả hai chế độ đều cho phép nhập giá trị tùy chỉnh.
+3. Khi đang mở một tệp âm thanh hoặc video trên máy, bạn có thể dùng menu phát để chia tệp thành 2 đến 10 phần hoặc nhập số phần khác. Sau khi hoàn tất, nhấn OK để quay lại tệp gốc.
+4. Khi tạo mô tả âm thanh, SonarPad ghi nhớ các hướng dẫn tùy chọn dành cho Gemini cho đến khi bạn sửa hoặc xóa chúng, ngay cả khi bạn đóng cửa sổ trước khi bắt đầu.
+
 Version 0.9.35 – 2026-11-30
 
 1. Đã sửa lỗi có thể làm gián đoạn quá trình xuất sách nói dài dùng giọng SAPI thành một tệp MP3 khi gần hoàn tất.

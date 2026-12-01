@@ -1,5 +1,12 @@
 # Journal des modifications
 
+Version 0.9.36 – 2026-11-30
+
+1. Dans SonarTube, si le changement de piste audio sur YouTube échoue au premier essai, SonarPad réessaie automatiquement avec un autre lien vers la même piste. Cela facilite notamment le passage de la version originale anglaise à l’audiodescription en anglais et inversement.
+2. Le menu Fichier permet de diviser le document ouvert en fichiers .txt numérotés. Choisissez de 2 à 10 parties ou un nombre de caractères par partie. Les deux modes acceptent aussi une valeur personnalisée.
+3. Lorsqu’un fichier audio ou vidéo local est ouvert, le menu Lecture permet de le diviser en 2 à 10 parties ou de saisir un autre nombre. Une fois la division terminée, appuyez sur OK pour revenir au fichier d’origine.
+4. Lors de la création d’une audiodescription, SonarPad conserve vos instructions facultatives pour Gemini jusqu’à ce que vous les modifiiez ou les effaciez, même si vous fermez la fenêtre avant de lancer la création.
+
 Version 0.9.35 – 2026-11-30
 
 1. Correction d’une erreur qui pouvait interrompre vers la fin l’exportation d’un long livre audio avec une voix SAPI dans un seul fichier MP3.

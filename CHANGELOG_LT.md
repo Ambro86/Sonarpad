@@ -1,5 +1,12 @@
 # Pakeitimų žurnalas
 
+Version 0.9.36 – 2026-11-30
+
+1. Jei „SonarTube“ nepavyksta iš pirmo karto perjungti „YouTube“ garso takelio, „SonarPad“ automatiškai išbando kitą to paties takelio nuorodą. Tai padeda, pavyzdžiui, perjungiant originalų anglišką garsą į garsinį vaizdavimą anglų kalba ir atvirkščiai.
+2. Meniu „Failas“ atvertą dokumentą galima padalyti į sunumeruotus .txt failus. Pasirinkite nuo 2 iki 10 dalių arba simbolių skaičių vienoje dalyje. Abiem atvejais galite įvesti savo reikšmę.
+3. Atvertą vietinį garso ar vaizdo failą atkūrimo meniu galite padalyti į 2–10 dalių arba įvesti kitą dalių skaičių. Baigę paspauskite „Gerai“, kad grįžtumėte į pradinį failą.
+4. Kuriant garsinį vaizdavimą, SonarPad įsimena pasirinktinius nurodymus, skirtus Gemini, kol juos pakeisite arba ištrinsite. Jie išlieka ir užvėrus langą prieš pradedant kurti.
+
 Version 0.9.35 – 2026-11-30
 
 1. Ištaisyta klaida, dėl kurios ilgos garsinės knygos su SAPI balsais eksportas į vieną MP3 failą galėjo nutrūkti prieš pat pabaigą.

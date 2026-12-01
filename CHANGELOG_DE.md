@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+Version 0.9.36 – 2026-11-30
+
+1. Wenn der Wechsel der YouTube-Tonspur in SonarTube beim ersten Versuch fehlschlägt, versucht es SonarPad automatisch über einen anderen Stream derselben Tonspur. Das hilft zum Beispiel beim Wechsel zwischen englischem Originalton und englischer Audiodeskription.
+2. Über das Menü Datei lässt sich das geöffnete Dokument in nummerierte .txt-Dateien aufteilen. Wählen Sie 2 bis 10 Teile oder eine Zeichenzahl pro Teil. Für beide Optionen können Sie auch einen eigenen Wert eingeben.
+3. Eine geöffnete lokale Audio- oder Videodatei lässt sich über das Menü Wiedergabe in 2 bis 10 Teile aufteilen. Sie können auch eine eigene Anzahl eingeben. Mit OK kehren Sie anschließend zur ursprünglichen Datei zurück.
+4. Beim Erstellen einer Audiodeskription merkt sich SonarPad die optionalen Anweisungen für Gemini, bis Sie sie ändern oder löschen. Das gilt auch, wenn Sie das Fenster vor dem Start schließen.
+
 Version 0.9.35 – 2026-11-30
 
 1. Ein Fehler wurde behoben, durch den der Export langer Hörbücher mit SAPI-Stimmen in eine einzige MP3-Datei kurz vor dem Ende abbrechen konnte.

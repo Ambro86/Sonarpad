@@ -106,8 +106,14 @@ pub(crate) enum CatalogRequest {
 }
 
 pub(crate) struct CatalogPage {
+    pub(crate) total: Option<usize>,
     pub(crate) items: Vec<CatalogItem>,
     pub(crate) next_offset: Option<usize>,
+}
+
+pub(crate) fn is_title_initial(query: &str) -> bool {
+    let mut letters = query.trim().chars();
+    letters.next().is_some_and(char::is_alphabetic) && letters.next().is_none()
 }
 
 impl CatalogRequest {
@@ -127,7 +133,12 @@ impl CatalogRequest {
                 body["folder"] = path.as_str().into();
             }
             Self::Search(query) => {
-                body["action"] = "search".into();
+                body["action"] = if is_title_initial(query) {
+                    "title_prefix"
+                } else {
+                    "search"
+                }
+                .into();
                 body["q"] = query.trim().into();
             }
         }
@@ -177,6 +188,7 @@ impl ApiResponse {
         let end = offset + count;
         let has_more = count > 0 && self.total.map_or(count == PAGE_SIZE, |total| end < total);
         Ok(CatalogPage {
+            total: self.total,
             items: self
                 .items
                 .into_iter()
@@ -190,6 +202,21 @@ impl ApiResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_uses_title_prefix_only_for_a_single_letter() {
+        for (query, action) in [
+            ("P", "title_prefix"),
+            (" \u{e8} ", "title_prefix"),
+            ("paludi", "search"),
+            ("3", "search"),
+        ] {
+            let body = CatalogRequest::Search(query.into()).body(50);
+            assert_eq!(body["action"], action);
+            assert_eq!(body["q"], query.trim());
+            assert_eq!(body["offset"], 50);
+        }
+    }
 
     #[test]
     fn offsets_count_raw_entries_before_filtering() {

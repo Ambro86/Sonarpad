@@ -1,5 +1,12 @@
 # Ändringslogg
 
+Version 0.9.36 – 2026-11-30
+
+1. Om det första försöket att byta ljudspår på YouTube i SonarTube misslyckas försöker SonarPad automatiskt igen med en annan länk till samma spår. Det underlättar till exempel byte mellan engelskt originalljud och engelsk syntolkning.
+2. I Arkiv-menyn kan du dela upp det öppna dokumentet i numrerade .txt-filer. Välj mellan 2 och 10 delar eller ett antal tecken per del. Du kan ange ett eget värde i båda lägena.
+3. När en lokal ljud- eller videofil är öppen kan du dela upp den via uppspelningsmenyn. Välj 2 till 10 delar eller ange ett eget antal. Tryck på OK när delningen är klar för att återgå till originalfilen.
+4. När du skapar en syntolkning sparar SonarPad dina valfria instruktioner till Gemini tills du ändrar eller raderar dem, även om du stänger fönstret innan du börjar.
+
 Version 0.9.35 – 2026-11-30
 
 1. Åtgärdade ett fel som kunde avbryta exporten mot slutet när en lång ljudbok med SAPI-röster sparades som en enda MP3-fil.

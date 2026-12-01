@@ -779,6 +779,20 @@ mod tests {
         );
     }
     #[test]
+    fn hls_audio_matches_content_id_even_with_identical_languages() {
+        let base = reqwest::Url::parse("https://manifest.googlevideo.com/master").unwrap();
+        let playlist = r#"#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,LANGUAGE="en",YT-EXT-AUDIO-CONTENT-ID="en.4",URI="original"
+#EXT-X-MEDIA:TYPE=AUDIO,LANGUAGE="en",NAME="English, descriptive",YT-EXT-AUDIO-CONTENT-ID="en.2",URI="descriptive"
+#EXT-X-MEDIA:TYPE=AUDIO,LANGUAGE="en",URI="unidentified"
+#EXT-X-MEDIA:TYPE=AUDIO,YT-EXT-AUDIO-CONTENT-ID="en.9",URI="https://example.org/untrusted""#;
+        let tracks = super::youtube_hls_audio_urls(&base, playlist);
+        assert_eq!(tracks.len(), 2);
+        assert!(tracks["en.2"].ends_with("/descriptive"));
+        assert!(tracks["en.4"].ends_with("/original"));
+    }
+
+    #[test]
     fn empty_search_rejected() {
         assert!(Request::search(" \n ", "all").is_err());
     }
@@ -907,6 +921,7 @@ pub struct YoutubeAudioTrack {
     pub title: String,
     pub language: String,
     pub url: String,
+    pub hls_url: Option<String>,
 }
 
 const PLAYER_ENDPOINT: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false&key=AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vfUWA8808";
@@ -954,13 +969,30 @@ pub fn youtube_audio_tracks(id: &str, lang: &str) -> Option<Vec<YoutubeAudioTrac
 fn vision_audio_tracks(id: &str, lang: &str, visitor: &str) -> Option<Vec<YoutubeAudioTrack>> {
     const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
     static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
-    let data: Value = CLIENT.get_or_init(reqwest::blocking::Client::new)
-        .post(PLAYER_ENDPOINT)
+    let client = CLIENT.get_or_init(reqwest::blocking::Client::new);
+    let data: Value = client.post(PLAYER_ENDPOINT)
         .timeout(Duration::from_secs(10)).header("User-Agent", UA)
         .json(&serde_json::json!({"context":{"client":{"hl":lang,"gl":"US","visitorData":visitor,"clientName":"VISIONOS","clientVersion":"1.02",
             "deviceMake":"Apple","deviceModel":"RealityDevice17,1","userAgent":UA,"osName":"visionOS","osVersion":"26.5.23O471"}},
             "videoId":id,"playbackContext":{"contentPlaybackContext":{"html5Preference":"HTML5_PREF_WANTS"}},"contentCheckOk":true,"racyCheckOk":true}))
         .send().ok()?.error_for_status().ok()?.json().ok()?;
+    let hls_tracks = data["streamingData"]["hlsManifestUrl"]
+        .as_str()
+        .and_then(|url| reqwest::Url::parse(url).ok())
+        .filter(is_youtube_media_url)
+        .and_then(|master| {
+            let playlist = client
+                .get(master.clone())
+                .timeout(Duration::from_secs(10))
+                .send()
+                .ok()?
+                .error_for_status()
+                .ok()?
+                .text()
+                .ok()?;
+            Some(youtube_hls_audio_urls(&master, &playlist))
+        })
+        .unwrap_or_default();
     let mut seen = HashSet::new();
     let mut tracks = Vec::new();
     for f in data["streamingData"]["adaptiveFormats"].as_array()? {
@@ -971,11 +1003,7 @@ fn vision_audio_tracks(id: &str, lang: &str, visitor: &str) -> Option<Vec<Youtub
         if !f["mimeType"]
             .as_str()
             .is_some_and(|mime| mime.starts_with("audio/"))
-            || !reqwest::Url::parse(url).is_ok_and(|u| {
-                u.scheme() == "https"
-                    && u.host_str()
-                        .is_some_and(|h| h.ends_with(".googlevideo.com"))
-            })
+            || !reqwest::Url::parse(url).is_ok_and(|url| is_youtube_media_url(&url))
             || !seen.insert(id)
         {
             continue;
@@ -985,9 +1013,49 @@ fn vision_audio_tracks(id: &str, lang: &str, visitor: &str) -> Option<Vec<Youtub
             title: t["displayName"].as_str().unwrap_or(&language).to_owned(),
             language,
             url: url.to_owned(),
+            hls_url: hls_tracks.get(id).cloned(),
         });
     }
     (tracks.len() > 1).then_some(tracks)
+}
+
+fn is_youtube_media_url(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url
+            .host_str()
+            .is_some_and(|h| h.ends_with(".googlevideo.com"))
+}
+
+fn youtube_hls_audio_urls(
+    master: &reqwest::Url,
+    playlist: &str,
+) -> std::collections::HashMap<String, String> {
+    use crate::ffmpeg_export::{hls_attribute, parse_hls_attributes};
+    let mut tracks = std::collections::HashMap::new();
+    for line in playlist
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("#EXT-X-MEDIA:"))
+    {
+        let attrs = parse_hls_attributes(line);
+        if hls_attribute(&attrs, "TYPE") != Some("AUDIO") {
+            continue;
+        }
+        let (Some(id), Some(uri)) = (
+            hls_attribute(&attrs, "YT-EXT-AUDIO-CONTENT-ID"),
+            hls_attribute(&attrs, "URI"),
+        ) else {
+            continue;
+        };
+        if !uri.is_empty()
+            && let Ok(url) = master.join(uri)
+            && is_youtube_media_url(&url)
+        {
+            tracks
+                .entry(id.to_owned())
+                .or_insert_with(|| url.to_string());
+        }
+    }
+    tracks
 }
 
 pub fn resolve_playback(watch_url: &str) -> Result<String, String> {

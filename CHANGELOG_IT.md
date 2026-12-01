@@ -1,5 +1,13 @@
 # Changelog
 
+Version 0.9.36 – 2026-11-30
+
+1. In SonarTube, se il cambio di traccia audio su YouTube non riesce al primo tentativo, SonarPad riprova automaticamente con un collegamento alternativo alla stessa traccia. Questo permette, ad esempio, di passare dall’audio originale inglese all’audiodescrizione in inglese e viceversa.
+2. Ripristinato il filtro per lettere iniziali nella ricerca delle audiodescrizioni SonarPad.
+3. Dal menu File, «Dividi documento» salva il testo aperto in file .txt numerati. Puoi scegliere da 2 a 10 parti, indicare quanti caratteri inserire in ogni parte oppure scegliere «Personalizzato» per scrivere il valore desiderato.
+4. Con un file audio o video locale aperto, scegli «Dividi file media» dal menu Riproduci. Puoi scegliere da 2 a 10 parti o inserire un numero personalizzato. Al termine, premi OK per tornare al file originale.
+5. In «Crea audiodescrizione», SonarPad ricorda le istruzioni facoltative per Gemini finché non le modifichi o le cancelli, anche se chiudi la finestra senza avviare la creazione.
+
 Version 0.9.35 – 2026-11-30
 
 1. Corretta un’interruzione che poteva verificarsi verso la fine dell’esportazione di un audiolibro lungo con voci SAPI in un unico file MP3.

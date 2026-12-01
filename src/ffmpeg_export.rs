@@ -508,7 +508,8 @@ fn segment_format_from_path(path: &Path) -> Option<&'static str> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     match ext.as_str() {
         "mp3" => Some("mp3"),
-        "m4a" | "m4b" | "mp4" => Some("ipod"),
+        "m4a" | "m4b" => Some("ipod"),
+        "mp4" => Some("mp4"),
         "aac" => Some("adts"),
         "ogg" => Some("ogg"),
         "opus" => Some("opus"),
@@ -644,12 +645,9 @@ pub(crate) fn media_duration_and_start_seconds(path: &Path) -> Option<(f64, f64)
     Some((duration as f64 / 1_000_000.0, start_seconds))
 }
 
-pub fn media_duration_secs(path: &Path) -> Option<u64> {
-    media_duration_seconds(path).map(|duration| duration.ceil() as u64)
-}
-
 #[derive(Clone, Copy, Default)]
-struct SegmentMediaOptions {
+struct SegmentMediaOptions<'a> {
+    split_times: Option<&'a str>,
     audio_only: bool,
     video_only: bool,
     tolerate_invalid_analysis_packets: bool,
@@ -660,16 +658,20 @@ pub fn segment_media_file(
     input_path: &Path,
     output_pattern: &Path,
     segment_seconds: u32,
-    start_number: u32,
+    split_times: Option<&str>,
+    cancel: &Arc<AtomicBool>,
     progress: Option<&mut dyn FnMut(u32)>,
 ) -> Result<(), String> {
     segment_media_file_inner(
         input_path,
         output_pattern,
         segment_seconds,
-        start_number,
-        SegmentMediaOptions::default(),
-        None,
+        1,
+        SegmentMediaOptions {
+            split_times,
+            ..Default::default()
+        },
+        Some(cancel),
         progress,
     )
 }
@@ -746,11 +748,12 @@ fn segment_media_file_inner(
     output_pattern: &Path,
     segment_seconds: u32,
     start_number: u32,
-    options: SegmentMediaOptions,
+    options: SegmentMediaOptions<'_>,
     cancel: Option<&Arc<AtomicBool>>,
     mut progress: Option<&mut dyn FnMut(u32)>,
 ) -> Result<(), String> {
     let SegmentMediaOptions {
+        split_times,
         audio_only,
         video_only,
         tolerate_invalid_analysis_packets,
@@ -877,7 +880,11 @@ fn segment_media_file_inner(
     }
 
     let mut dict: *mut AVDictionary = ptr::null_mut();
-    dict_set_str(api, &mut dict, "segment_time", &segment_seconds.to_string())?;
+    if let Some(times) = split_times {
+        dict_set_str(api, &mut dict, "segment_times", times)?;
+    } else {
+        dict_set_str(api, &mut dict, "segment_time", &segment_seconds.to_string())?;
+    }
     let start_number = start_number.max(1);
     dict_set_str(
         api,
@@ -3983,7 +3990,7 @@ fn select_hls_audio_rendition<'a>(
         })
 }
 
-fn parse_hls_attributes(input: &str) -> Vec<(String, String)> {
+pub(crate) fn parse_hls_attributes(input: &str) -> Vec<(String, String)> {
     let mut attributes = Vec::new();
     let mut start = 0usize;
     let mut in_quotes = false;
@@ -4011,7 +4018,7 @@ fn push_hls_attribute(attributes: &mut Vec<(String, String)>, part: &str) {
     ));
 }
 
-fn hls_attribute<'a>(attributes: &'a [(String, String)], key: &str) -> Option<&'a str> {
+pub(crate) fn hls_attribute<'a>(attributes: &'a [(String, String)], key: &str) -> Option<&'a str> {
     attributes
         .iter()
         .find(|(attribute_key, _)| attribute_key.eq_ignore_ascii_case(key))

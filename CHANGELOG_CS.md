@@ -1,5 +1,12 @@
 # Přehled změn
 
+Version 0.9.36 – 2026-11-30
+
+1. Pokud se v SonarTube nepodaří přepnout zvukovou stopu videa na YouTube na první pokus, SonarPad automaticky zkusí jiný odkaz na stejnou stopu. To pomáhá například při přepínání mezi původním anglickým zvukem a anglickým zvukovým popisem.
+2. V nabídce Soubor můžete otevřený dokument rozdělit na očíslované soubory .txt. Zvolte 2 až 10 částí nebo počet znaků na část. V obou režimech můžete zadat vlastní hodnotu.
+3. Otevřený místní zvukový soubor nebo video můžete v nabídce Přehrávání rozdělit na 2 až 10 částí nebo zadat vlastní počet. Po dokončení se tlačítkem OK vrátíte k původnímu souboru.
+4. Při vytváření audiopopisu si SonarPad pamatuje volitelné pokyny pro Gemini, dokud je nezměníte nebo nesmažete, a to i tehdy, když okno zavřete před zahájením tvorby.
+
 Version 0.9.35 – 2026-11-30
 
 1. Opravena chyba, která mohla těsně před koncem přerušit export dlouhé audioknihy s hlasy SAPI do jediného souboru MP3.

@@ -16,14 +16,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, BS_DEFPUSHBUTTON, CREATESTRUCTW, CW_USEDEFAULT, CreatePopupMenu, CreateWindowExW,
     DefWindowProcW, DestroyMenu, DispatchMessageW, EN_CHANGE, ES_AUTOHSCROLL, GWLP_USERDATA,
     GetCursorPos, GetWindowTextLengthW, GetWindowTextW, HMENU, HWND_TOPMOST, IDC_ARROW,
-    IsDialogMessageW, LB_ADDSTRING, LB_GETCURSEL, LB_GETTEXT, LB_GETTEXTLEN, LB_RESETCONTENT,
-    LB_SETCARETINDEX, LB_SETCURSEL, LBS_NOTIFY, LoadCursorW, MF_POPUP, MF_STRING, MSG,
-    PostMessageW, SW_HIDE, SW_SHOW, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SendMessageW,
-    SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD,
-    TrackPopupMenu, TranslateMessage, WINDOW_STYLE, WM_ACTIVATE, WM_APP, WM_CLOSE, WM_COMMAND,
-    WM_CONTEXTMENU, WM_CREATE, WM_KEYDOWN, WM_NCDESTROY, WM_SETFONT, WM_SETREDRAW, WNDCLASSW,
-    WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_EX_DLGMODALFRAME, WS_SYSMENU,
-    WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    IsDialogMessageW, KillTimer, LB_ADDSTRING, LB_GETCURSEL, LB_GETTEXT, LB_GETTEXTLEN,
+    LB_RESETCONTENT, LB_SETCARETINDEX, LB_SETCURSEL, LBS_NOTIFY, LoadCursorW, MF_POPUP, MF_STRING,
+    MSG, PostMessageW, SW_HIDE, SW_SHOW, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SendMessageW,
+    SetForegroundWindow, SetTimer, SetWindowPos, SetWindowTextW, ShowWindow, TPM_NONOTIFY,
+    TPM_RETURNCMD, TrackPopupMenu, TranslateMessage, WINDOW_STYLE, WM_ACTIVATE, WM_APP, WM_CLOSE,
+    WM_COMMAND, WM_CONTEXTMENU, WM_CREATE, WM_KEYDOWN, WM_NCDESTROY, WM_SETFONT, WM_SETREDRAW,
+    WM_TIMER, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT,
+    WS_EX_DLGMODALFRAME, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, w};
 
@@ -39,6 +39,8 @@ const ID_CANCEL: usize = 9203;
 const ID_SECONDARY: usize = 9204;
 const ID_FILTER_EDIT: usize = 9205;
 const ID_FLAT_LIST: usize = 9206;
+const SEARCH_DELAY: usize = 9207;
+const SEARCH_RESPONSE: usize = 9208;
 const WM_RESTORE_LIST_FOCUS: u32 = WM_APP + 1;
 
 // Keep track of open interpreter selectors so a media-save action launched from
@@ -203,6 +205,7 @@ struct InterpreterSelectInit {
 #[derive(Default)]
 struct InterpreterSelectOptions {
     submit_search: bool,
+    catalog_search: Option<super::sonarpad_audiodescrizioni_window::CatalogSearch>,
     keep_stream_focus_on_close: bool,
     suppress_parent_restore_on_accept: bool,
     suppress_parent_restore_on_secondary: bool,
@@ -361,22 +364,23 @@ pub fn select_interpreter_with_secondary_action_and_context_actions_and_initial_
     )
 }
 
-pub fn select_catalog_with_search(
-    parent: HWND,
+pub(super) fn select_catalog_with_search(
     items: Vec<String>,
     language: Language,
     title: String,
     secondary_action: InterpreterSecondaryActionOptions,
     initial_value: Option<String>,
     context_actions: Vec<InterpreterContextAction>,
+    search: super::sonarpad_audiodescrizioni_window::CatalogSearch,
 ) -> Option<InterpreterSelectionResult> {
     select_interpreter_internal(
-        parent,
+        search.parent,
         InterpreterDialogInitMode::List(items),
         language,
         title,
         InterpreterSelectOptions {
             submit_search: true,
+            catalog_search: Some(search),
             filter_label: secondary_action.filter_label,
             secondary_action_label: Some(secondary_action.label),
             initial_list_value: initial_value,
@@ -503,7 +507,7 @@ fn select_interpreter_internal(
     mode: InterpreterDialogInitMode,
     language: Language,
     title: String,
-    options: InterpreterSelectOptions,
+    mut options: InterpreterSelectOptions,
 ) -> Option<InterpreterSelectionResult> {
     match &mode {
         InterpreterDialogInitMode::List(items) if items.is_empty() && !options.submit_search => {
@@ -597,6 +601,34 @@ fn select_interpreter_internal(
             break;
         }
         unsafe {
+            if msg.hwnd == hwnd
+                && msg.message == WM_TIMER
+                && matches!(msg.wParam.0, SEARCH_DELAY | SEARCH_RESPONSE)
+                && let Some(search) = options.catalog_search.as_mut()
+            {
+                let query = with_interpreter_state(hwnd, |s| s.filter_edit.map(read_window_text))
+                    .flatten()
+                    .unwrap_or_default();
+                if msg.wParam.0 == SEARCH_DELAY {
+                    let _cancelled = KillTimer(hwnd, SEARCH_DELAY);
+                    if search.start(query.trim()) {
+                        SetTimer(hwnd, SEARCH_RESPONSE, 25, None);
+                    }
+                }
+                if let Some((labels, actions, announcement)) = search.poll(query.trim()) {
+                    let _cancelled = KillTimer(hwnd, SEARCH_RESPONSE);
+                    with_interpreter_state(hwnd, |state| {
+                        if let ControlKind::List(list) = state.control {
+                            state.context_actions = actions;
+                            repopulate_list(list, &labels, None, "");
+                        }
+                    });
+                    if let Some(text) = announcement {
+                        crate::screen_reader_speak(&text);
+                    }
+                }
+                continue;
+            }
             let focused = crate::get_focus_safe();
             if options.back_navigation_keys
                 && msg.message == WM_KEYDOWN
@@ -1005,7 +1037,7 @@ fn interpreter_select_wndproc_inner(
                     WS_CHILD | WS_VISIBLE,
                     10,
                     230,
-                    120,
+                    if init.submit_search { 580 } else { 120 },
                     18,
                     hwnd,
                     HMENU(0),
@@ -1422,6 +1454,19 @@ fn selected_tree_value(tree: HWND, tree_values: &[String]) -> Option<String> {
 fn refresh_filtered_control(hwnd: HWND) {
     with_interpreter_state(hwnd, |state| {
         if state.submit_search {
+            let query = state.filter_edit.map(read_window_text).unwrap_or_default();
+            let delay_ms = if crate::tools::sonarpad_audiodescrizioni::is_title_initial(&query) {
+                120
+            } else {
+                500
+            };
+            unsafe {
+                let _cancelled = KillTimer(hwnd, SEARCH_RESPONSE);
+                SetTimer(hwnd, SEARCH_DELAY, delay_ms, None);
+            }
+            if let ControlKind::List(list) = state.control {
+                repopulate_list(list, &[], None, "");
+            }
             return;
         }
         let filter_text = state

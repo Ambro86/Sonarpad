@@ -2109,7 +2109,10 @@ fn gemini_media_processing_failed(error: &str) -> bool {
     let looks_like_terminal_file_failure = (lower
         .contains("video processing failed on gemini's servers")
         && lower.contains("final state: failed"))
-        || lower.contains("file_verification_failed");
+        || lower.contains("file_verification_failed")
+        || (lower.contains("http 400 sonarpad ai request failed:")
+            && lower.contains("file or media data")
+            && lower.contains("empty, corrupted or malformed"));
     let looks_like_credentials = lower.contains("api key")
         || lower.contains("api_key")
         || lower.contains("permission denied")
@@ -7280,7 +7283,7 @@ pub fn create_audio_description(
             && !cancel.load(Ordering::Relaxed)
         {
             crate::log_debug(&format!(
-                "Audio description: Gemini accepted the normal video chunk but failed while processing it; MP4 fallback is now eligible after the worker's bounded same-chunk re-upload. error={primary_error}"
+                "Audio description: video segment could not be processed; trying MP4 compatibility segments. error={primary_error}"
             ));
             if let Ok(mut callbacks) = callback_state.lock() {
                 notify_status(
@@ -7294,6 +7297,7 @@ pub fn create_audio_description(
 
         if let Err(primary_error) = &analysis_result
             && chunk_mode == AudioDescriptionChunkMode::Normal
+            && !try_mp4_fallback
             && gemini_media_invalid_argument(primary_error)
             && !cancel.load(Ordering::Relaxed)
         {
@@ -7406,7 +7410,7 @@ pub fn create_audio_description(
             }) {
                 Ok(fallback_chunks) => {
                     crate::log_debug(
-                        "Audio description: activating MP4 Gemini compatibility fallback after two rejected/failed media preparations.",
+                        "Audio description: retrying analysis with prepared MP4 compatibility segments.",
                     );
                     let mut fallback_request = bridge_request.clone();
                     fallback_request.chunks = fallback_chunks;
@@ -9028,6 +9032,21 @@ mod tests {
             "HTTP 401 Sonarpad AI authentication failed: invalid_session"
         ));
         assert!(!gemini_media_processing_failed("network timeout"));
+    }
+
+    #[test]
+    fn gemini_media_processing_failure_recognizes_sonarpad_ai_rejected_media() {
+        let detail =
+            "Unable to process input: the file or media data is empty, corrupted or malformed.";
+        assert!(gemini_media_processing_failed(&format!(
+            "HTTP 400 Sonarpad AI request failed: {detail}"
+        )));
+        assert!(!gemini_media_processing_failed(
+            "HTTP 400 Sonarpad AI request failed: malformed JSON"
+        ));
+        assert!(!gemini_media_processing_failed(&format!(
+            "HTTP 402 Sonarpad AI credit exhausted: {detail}"
+        )));
     }
 
     #[test]

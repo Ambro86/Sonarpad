@@ -1,4 +1,7 @@
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use windows::Win32::Foundation::HWND;
@@ -202,6 +205,80 @@ fn catalog_context_actions(
     vec![save_action, copy_action]
 }
 
+type SearchRows = (Vec<String>, Vec<InterpreterContextAction>, Option<String>);
+
+pub(super) struct CatalogSearch {
+    pub(super) parent: HWND,
+    language: Language,
+    original_labels: Vec<String>,
+    original_actions: Vec<InterpreterContextAction>,
+    displayed: Rc<RefCell<Option<CatalogView>>>,
+    pending: Option<Receiver<Result<CatalogView, String>>>,
+    query: String,
+}
+
+impl CatalogSearch {
+    pub(super) fn start(&mut self, query: &str) -> bool {
+        self.query = query.to_string();
+        self.pending = None;
+        self.displayed.borrow_mut().take();
+        if query.is_empty() {
+            return false;
+        }
+        let query = query.to_owned();
+        let (sender, receiver) = mpsc::channel();
+        self.pending = Some(receiver);
+        std::thread::spawn(move || {
+            let title = format!("Risultati per {query}");
+            let _delivered = sender.send(CatalogView::open(CatalogRequest::Search(query), title));
+        });
+        true
+    }
+
+    pub(super) fn poll(&mut self, current: &str) -> Option<SearchRows> {
+        if current != self.query {
+            return None;
+        }
+        if current.is_empty() {
+            return Some((
+                self.original_labels.clone(),
+                self.original_actions.clone(),
+                None,
+            ));
+        }
+        let response = match self.pending.as_ref()?.try_recv() {
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err("Ricerca interrotta.".into()),
+            Ok(result) => result,
+        };
+        self.pending = None;
+        match response {
+            Ok(view) => {
+                let page = view.page();
+                let (entries, mut labels) = build_display_items(&page.items, false);
+                if page.next_offset.is_some() {
+                    labels.push(NEXT.into());
+                }
+                let actions = catalog_context_actions(
+                    self.parent,
+                    self.language,
+                    entries.into_iter().collect(),
+                );
+                let message = page.total.map(|count| {
+                    crate::i18n::tr_f(
+                        self.language,
+                        "interpreter_select.results_count",
+                        &[("count", &count.to_string())],
+                    )
+                });
+                *self.displayed.borrow_mut() = Some(view);
+                Some((labels, actions, message))
+            }
+            Err(error) => Some((Vec::new(), Vec::new(), Some(error))),
+        }
+    }
+}
+
 fn browse_catalog(parent: HWND, language: Language, mut views: Vec<CatalogView>) {
     while let Some(view) = views.last_mut() {
         let recent = matches!(view.request, CatalogRequest::Recent);
@@ -215,18 +292,30 @@ fn browse_catalog(parent: HWND, language: Language, mut views: Vec<CatalogView>)
             labels.push(NEXT.into());
         }
         let actions = catalog_context_actions(parent, language, entries.iter().cloned().collect());
+        let displayed = Rc::new(RefCell::new(None));
         let selection = if recent {
-            interpreter_select_window::select_catalog_with_search(
+            let search = CatalogSearch {
                 parent,
+                language,
+                original_labels: labels.clone(),
+                original_actions: actions.clone(),
+                displayed: Rc::clone(&displayed),
+                pending: None,
+                query: String::new(),
+            };
+            interpreter_select_window::select_catalog_with_search(
                 labels,
                 language,
                 view.title.clone(),
                 InterpreterSecondaryActionOptions {
                     label: ALL.into(),
-                    filter_label: Some("Cerca in tutte le audiodescrizioni (Invio)".into()),
+                    filter_label: Some(
+                        "Cerca in tutte le audiodescrizioni per iniziale o per parola".into(),
+                    ),
                 },
                 view.selected.clone(),
                 actions,
+                search,
             )
         } else {
             interpreter_select_window::select_interpreter_with_context_actions_and_back_navigation_without_parent_restore_on_accept(
@@ -235,6 +324,23 @@ fn browse_catalog(parent: HWND, language: Language, mut views: Vec<CatalogView>)
         };
         crate::enable_window_safe(parent, true);
         crate::set_foreground_window_safe(parent);
+        let displayed_view = displayed.borrow_mut().take();
+        if let Some(filtered) = displayed_view {
+            match &selection {
+                Some(InterpreterSelectionResult::Item(_)) => views.push(filtered),
+                Some(InterpreterSelectionResult::Search(query))
+                    if matches!(&filtered.request, CatalogRequest::Search(text) if text == query)
+                        && !filtered.page().items.is_empty() =>
+                {
+                    views.push(filtered);
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        let Some(view) = views.last_mut() else { break };
+        let page = view.page();
+        let next_offset = page.next_offset;
         let (request, title) = match selection {
             Some(InterpreterSelectionResult::Search(query)) => (
                 CatalogRequest::Search(query.clone()),
@@ -263,6 +369,10 @@ fn browse_catalog(parent: HWND, language: Language, mut views: Vec<CatalogView>)
                     view.selected = Some(NEXT.into());
                     continue;
                 }
+                let (entries, _) = build_display_items(
+                    &view.page().items,
+                    matches!(view.request, CatalogRequest::Recent),
+                );
                 let Some((_, item)) = entries.into_iter().find(|(key, _)| *key == label) else {
                     continue;
                 };
@@ -280,7 +390,18 @@ fn browse_catalog(parent: HWND, language: Language, mut views: Vec<CatalogView>)
             Ok(next) if next.page().items.is_empty() && next.page().next_offset.is_none() => {
                 crate::show_info(parent, language, "Nessun risultato.")
             }
-            Ok(next) => views.push(next),
+            Ok(next) => {
+                if matches!(next.request, CatalogRequest::Search(_))
+                    && let Some(count) = next.page().total
+                {
+                    crate::screen_reader_speak(&crate::i18n::tr_f(
+                        language,
+                        "interpreter_select.results_count",
+                        &[("count", &count.to_string())],
+                    ));
+                }
+                views.push(next);
+            }
             Err(error) => show_error(parent, language, &error),
         }
     }

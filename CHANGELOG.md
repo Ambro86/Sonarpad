@@ -1,5 +1,12 @@
 # Changelog
 
+Version 0.9.36 – 2026-11-30
+
+1. In SonarTube, if switching audio tracks on YouTube fails on the first attempt, SonarPad automatically retries with an alternative stream for the same track. This helps when switching between the original English audio and the English audio description, for example.
+2. The File menu can now split the open document into numbered .txt files. Choose 2 to 10 parts or a character count per part, or enter a custom value for either option.
+3. With a local audio or video file open, use the Playback menu to split it into 2 to 10 parts or enter a custom number. When finished, press OK to return to the original file.
+4. When you create an audio description, SonarPad remembers your optional instructions for Gemini until you change or clear them, even if you close the window before starting.
+
 Version 0.9.35 – 2026-11-30
 
 1. Fixed an export error near the end of long SAPI audiobooks saved as a single MP3.

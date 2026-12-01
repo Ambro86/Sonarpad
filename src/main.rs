@@ -59,6 +59,7 @@ mod bass_ffmpeg_stream;
 mod bass_output;
 mod bass_sys;
 mod document_export;
+mod document_split;
 mod editor_manager;
 mod ffmpeg_dyn;
 mod ffmpeg_export;
@@ -3864,32 +3865,7 @@ fn select_youtube_audio_track(hwnd: HWND, index: usize) -> Option<Result<(), Str
     })??;
     Some((|| {
         let tracks = query_managed_mpv_property_transient(hwnd, "track-list")?;
-        let existing = tracks.as_array().and_then(|ts| {
-            ts.iter().find(|t| {
-                t["type"] == "audio" && t["external-filename"].as_str() == Some(track.url.as_str())
-            })
-        });
-        let command = if let Some(id) = existing.and_then(|t| t["id"].as_i64()) {
-            serde_json::json!(["set_property", "aid", id])
-        } else {
-            serde_json::json!([
-                "audio-add",
-                track.url,
-                "select",
-                track.title,
-                track.language
-            ])
-        };
-        let mut pipe = open_mpv_ipc_pipe(&session.ipc_path)?;
-        let response = send_mpv_ipc_request_with_id(
-            &session.ipc_path,
-            &mut pipe,
-            &serde_json::json!({"command":command}).to_string(),
-            1,
-        )?;
-        if response["error"] != "success" {
-            return Err(response["error"].as_str().unwrap_or("mpv").to_owned());
-        }
+        switch_youtube_audio_track(&session.ipc_path, &track, &tracks)?;
         with_state(hwnd, |state| {
             if let Some(menu) = state.youtube_audio_tracks.as_mut() {
                 menu.selected = Some(index);
@@ -3898,6 +3874,54 @@ fn select_youtube_audio_track(hwnd: HWND, index: usize) -> Option<Result<(), Str
         menu::update_playback_menu(hwnd, true);
         Ok(())
     })())
+}
+
+fn switch_youtube_audio_track(
+    ipc_path: &Path,
+    track: &sonarmusic::YoutubeAudioTrack,
+    tracks: &serde_json::Value,
+) -> Result<(), String> {
+    let mut pipe = open_mpv_ipc_pipe(ipc_path)?;
+    let send = |pipe: &mut std::fs::File, command: serde_json::Value| {
+        send_mpv_ipc_request_with_id(
+            ipc_path,
+            pipe,
+            &serde_json::json!({"command":command}).to_string(),
+            1,
+        )
+    };
+    let existing = tracks.as_array().into_iter().flatten().find(|t| {
+        t["type"] == "audio"
+            && t["external-filename"]
+                .as_str()
+                .is_some_and(|url| url == track.url || Some(url) == track.hls_url.as_deref())
+    });
+    let command = if let Some(id) = existing.and_then(|t| t["id"].as_i64()) {
+        serde_json::json!(["set_property", "aid", id])
+    } else {
+        serde_json::json!([
+            "audio-add",
+            track.url,
+            "select",
+            track.title,
+            track.language
+        ])
+    };
+    let mut response = send(&mut pipe, command)?;
+    if response["error"] != "success"
+        && let Some(hls) = &track.hls_url
+    {
+        log_debug("YouTube audio: retrying selected track via HLS");
+        response = send(
+            &mut pipe,
+            serde_json::json!(["audio-add", hls, "select", track.title, track.language]),
+        )?;
+    }
+    if response["error"] == "success" {
+        Ok(())
+    } else {
+        Err(response["error"].as_str().unwrap_or("mpv").to_owned())
+    }
 }
 
 fn monitor_youtube_mpv_startup(hwnd: HWND, process_id: u32, log_path: PathBuf) {
@@ -15149,6 +15173,18 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                     let file_menu = GetSubMenu(main_menu, 0);
                     if file_menu == hmenu {
                         update_route_image_menu_item(hwnd, hmenu);
+                        let can_split = with_state(hwnd, |state| {
+                            state
+                                .docs
+                                .get(state.current)
+                                .is_some_and(document_split::available)
+                        })
+                        .unwrap_or(false);
+                        let _enabled = EnableMenuItem(
+                            hmenu,
+                            IDM_FILE_SPLIT_DOCUMENT as u32,
+                            MF_BYCOMMAND | if can_split { MF_ENABLED } else { MF_GRAYED },
+                        );
                         let unlocked_pdf = with_state(hwnd, |state| {
                             state.docs.get(state.current).is_some_and(|doc| {
                                 doc.pdf_is_imported_source && doc.pdf_password.is_some()
@@ -15479,6 +15515,11 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                         log_debug("Menu: Save document as");
                         editor_manager::save_current_document_as(hwnd);
                         editor_manager::refresh_current_editor_visual(hwnd);
+                        LRESULT(0)
+                    }
+                    IDM_FILE_SPLIT_DOCUMENT => {
+                        document_split::open(hwnd);
+                        focus_editor(hwnd);
                         LRESULT(0)
                     }
                     IDM_FILE_SAVE_PDF_WITHOUT_PASSWORD => {
@@ -24343,6 +24384,54 @@ fn spawn_new_window_with_path(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "requires a running managed mpv playing the Apple keynote"]
+    fn keynote_audio_selection_recovers_via_hls() {
+        let pipe =
+            std::path::PathBuf::from(std::env::var_os("SONARPAD_KEYNOTE_TEST_PIPE").unwrap());
+        let property = |name: &str| {
+            let mut connection = super::open_mpv_ipc_pipe(&pipe).unwrap();
+            super::send_mpv_ipc_request_with_id(
+                &pipe,
+                &mut connection,
+                &serde_json::json!({"command":["get_property",name]}).to_string(),
+                1,
+            )
+            .unwrap()["data"]
+                .clone()
+        };
+        let tracks = crate::sonarmusic::youtube_audio_tracks("39BalPDuTo0", "en").unwrap();
+        for label in [
+            "English descriptive",
+            "English original",
+            "English descriptive",
+        ] {
+            let mut track = tracks
+                .iter()
+                .find(|track| track.title == label)
+                .unwrap()
+                .clone();
+            // Make the direct request fail deterministically without changing the HLS rendition.
+            track.url = "http://127.0.0.1:1/unavailable".into();
+            let hls = track.hls_url.as_deref().expect("missing HLS rendition");
+            super::switch_youtube_audio_track(&pipe, &track, &property("track-list")).unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let list = property("track-list");
+            let selected = list
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["type"] == "audio" && t["selected"] == true)
+                .unwrap();
+            assert!(selected["external-filename"].as_str() == Some(hls));
+            assert_eq!(selected["title"], label);
+            assert!(property("audio-params")["samplerate"].as_u64().unwrap() > 0);
+            let before = property("time-pos").as_f64().unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            assert!(property("time-pos").as_f64().unwrap() > before + 0.5);
+        }
+    }
+
     #[test]
     fn youtube_mpv_recognizes_sign_in_instead_of_generic_extractor_failure() {
         let log = concat!(

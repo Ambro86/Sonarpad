@@ -1,5 +1,12 @@
 # Catatan perubahan
 
+Version 0.9.36 – 2026-11-30
+
+1. Jika pergantian trek audio YouTube di SonarTube gagal pada percobaan pertama, SonarPad otomatis mencoba tautan lain untuk trek yang sama. Ini membantu saat beralih antara audio asli berbahasa Inggris dan deskripsi audio berbahasa Inggris, misalnya.
+2. Dari menu File, Anda dapat membagi dokumen yang terbuka menjadi file .txt bernomor. Pilih 2 hingga 10 bagian atau jumlah karakter per bagian. Kedua mode juga menerima nilai khusus.
+3. Saat file audio atau video lokal terbuka, gunakan menu pemutaran untuk membaginya menjadi 2 hingga 10 bagian atau masukkan jumlah lain. Setelah selesai, tekan OK untuk kembali ke file asli.
+4. Saat membuat deskripsi audio, SonarPad mengingat petunjuk opsional untuk Gemini sampai Anda mengubah atau menghapusnya, meskipun Anda menutup jendela sebelum memulai.
+
 Version 0.9.35 – 2026-11-30
 
 1. Memperbaiki kesalahan yang dapat menghentikan ekspor buku audio panjang dengan suara SAPI ke satu berkas MP3 menjelang akhir proses.
