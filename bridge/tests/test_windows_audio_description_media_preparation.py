@@ -28,7 +28,7 @@ class WindowsAudioDescriptionMediaPreparationTests(unittest.TestCase):
     def test_gemini_invalid_argument_uses_fallbacks_only_after_normal_attempt(self):
         normal_call = "let mut analysis_result = run_bridge_once(&bridge_request, chunk_mode);"
         smaller_fallback = "activating smaller-MKV fallback only after failure"
-        mp4_fallback = "activating MP4 Gemini compatibility fallback"
+        mp4_fallback = "if try_mp4_fallback && !cancel.load(Ordering::Relaxed)"
         self.assertIn(normal_call, self.audio_source)
         self.assertIn("const GEMINI_COMPAT_TARGET_CHUNK_BYTES: u64 = 15 * 1024 * 1024;", self.audio_source)
         self.assertIn("gemini_media_invalid_argument(primary_error)", self.audio_source)
