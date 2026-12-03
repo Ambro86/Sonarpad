@@ -1,12 +1,17 @@
 # Dziennik zmian
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. Jeśli zmiana ścieżki dźwiękowej YouTube w SonarTube nie powiedzie się za pierwszym razem, SonarPad automatycznie wypróbuje inne łącze do tej samej ścieżki. Ułatwia to na przykład przełączanie między oryginalnym angielskim dźwiękiem a angielską audiodeskrypcją.
 2. W menu Plik można podzielić otwarty dokument na ponumerowane pliki .txt. Wybierz od 2 do 10 części lub liczbę znaków na część. W obu trybach można też wpisać własną wartość.
 3. Po otwarciu lokalnego pliku audio lub wideo można go podzielić z menu odtwarzania. Wybierz od 2 do 10 części lub wpisz własną liczbę. Po zakończeniu naciśnij OK, aby wrócić do pierwotnego pliku.
 4. Podczas tworzenia audiodeskrypcji SonarPad zapamiętuje opcjonalne instrukcje dla Gemini, dopóki ich nie zmienisz lub nie usuniesz, nawet jeśli zamkniesz okno przed rozpoczęciem tworzenia.
 5. Wyszukiwanie podróży znane z SonarPad Mobile jest teraz dostępne także w systemie Windows. Możesz wyszukać połączenia kolejowe, lotnicze, autobusowe i promowe, wybrać dogodny kurs i kupić bilet w serwisie Omio. SonarPad nie pobiera prowizji od zakupów ani nie wykorzystuje wyszukiwań do śledzenia Twojej aktywności.
+6. W menu Narzędzia można wyszukiwać koncerty, seanse filmowe, wydarzenia sportowe i inne imprezy. Filtruj według kraju, miasta, kategorii lub daty i otwórz wydarzenie, aby sprawdzić dostępne bilety.
+7. W DailyEmotion możesz wyszukiwać filmy i kanały, odtwarzać filmy i dodawać je do ulubionych, tak jak w SonarTube. Nazwa to zamierzona przez autora gra słów.
+8. Podczas łączenia zgodnych filmów MP4 SonarPad zachowuje oryginalną jakość obrazu i koduje dźwięk ponownie tylko wtedy, gdy wymaga tego wybrana przepływność. Zgodne pliki MP3 i WAV również można łączyć bez ponownego kodowania. Jeśli bezpośrednie łączenie się nie uda, SonarPad ponawia próbę z kodowaniem.
+9. Podczas konwersji plików możesz zachować oryginalną jakość wideo lub wybrać 1080p, 720p, 480p albo 360p, aby zmniejszyć rozmiar pliku, również przy zachowaniu formatu MP4.
+10. W sekcji Kino można teraz odtwarzać zwiastuny z YouTube z osobnymi ścieżkami dźwięku i obrazu. Jeśli zwiastun jest niedostępny w Twoim kraju lub nie ma formatu, który można odtworzyć, SonarPad podaje przyczynę.
 
 Version 0.9.35 – 2026-11-30
 

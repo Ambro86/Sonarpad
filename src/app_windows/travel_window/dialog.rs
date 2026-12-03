@@ -6,16 +6,18 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
-pub(super) type Options = Vec<(String, String)>;
-pub(super) type Values = BTreeMap<String, String>;
-pub(super) enum Kind {
+pub(in crate::app_windows) type Options = Vec<(String, String)>;
+pub(in crate::app_windows) type Values = BTreeMap<String, String>;
+pub(in crate::app_windows) enum Kind {
     Edit,
+    ReadOnlyText,
+    Secret,
     Combo(Options),
     Check,
     Button,
     Note,
 }
-pub(super) struct Field {
+pub(in crate::app_windows) struct Field {
     key: String,
     label: String,
     kind: Kind,
@@ -34,6 +36,12 @@ impl Field {
     }
     pub fn edit(k: &str, l: &str, v: &str) -> Self {
         Self::make(k, l, Kind::Edit, v)
+    }
+    pub fn read_only_text(key: &str, paragraphs: &[&str]) -> Self {
+        Self::make(key, "", Kind::ReadOnlyText, &paragraphs.join("\r\n\r\n"))
+    }
+    pub fn secret(k: &str, l: &str) -> Self {
+        Self::make(k, l, Kind::Secret, "")
     }
     pub fn combo(k: &str, l: &str, o: Options, v: &str) -> Self {
         Self::make(k, l, Kind::Combo(o), v)
@@ -63,19 +71,19 @@ impl Field {
         self
     }
 }
-pub(super) struct Page {
+pub(in crate::app_windows) struct Page {
     pub title: String,
     pub fields: Vec<Field>,
     pub focus: String,
     pub submit: String,
 }
-pub(super) enum Event {
+pub(in crate::app_windows) enum Event {
     Page(Page),
     Waiting,
     Done(Result<(), String>),
 }
 #[derive(Clone, PartialEq)]
-pub(super) struct Answer {
+pub(in crate::app_windows) struct Answer {
     pub action: String,
     pub values: Values,
 }
@@ -113,7 +121,7 @@ impl State {
         let mut first = HWND(0);
         for (i, f) in p.fields.iter().enumerate() {
             let id = BASE + i as i32;
-            let input = matches!(f.kind, Kind::Edit | Kind::Combo(_));
+            let input = matches!(f.kind, Kind::Edit | Kind::Secret | Kind::Combo(_));
             let x = if input { 140 } else { 8 };
             if input {
                 let label = control(
@@ -127,6 +135,21 @@ impl State {
                 self.children.push((label, y + 2));
             }
             let (class, style, text, height) = match &f.kind {
+                Kind::ReadOnlyText => (
+                    w!("EDIT"),
+                    WS_TABSTOP
+                        | WS_BORDER
+                        | WS_VSCROLL
+                        | WINDOW_STYLE((ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL) as u32),
+                    f.value.as_str(),
+                    153,
+                ),
+                Kind::Secret => (
+                    w!("EDIT"),
+                    WS_TABSTOP | WS_BORDER | WINDOW_STYLE((ES_PASSWORD | ES_AUTOHSCROLL) as u32),
+                    "",
+                    16,
+                ),
                 Kind::Edit => (
                     w!("EDIT"),
                     WS_TABSTOP | WS_BORDER | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
@@ -201,7 +224,7 @@ impl State {
                     SendMessageW(wnd, DM_SETDEFID, WPARAM(id as usize), LPARAM(0));
                 }
             }
-            y += if matches!(f.kind, Kind::Note) {
+            y += if matches!(f.kind, Kind::Note | Kind::ReadOnlyText) {
                 height + 4
             } else {
                 23
@@ -277,7 +300,7 @@ impl State {
             .filter_map(|(f, &h)| {
                 let v = unsafe {
                     match &f.kind {
-                        Kind::Edit => crate::editor_manager::get_edit_text(h),
+                        Kind::Edit | Kind::Secret => crate::editor_manager::get_edit_text(h),
                         Kind::Combo(opts) => opts
                             .get(SendMessageW(h, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0 as usize)
                             .map(|p| p.0.clone())
@@ -406,7 +429,7 @@ unsafe extern "system" fn proc(wnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> i
         }
     }
 }
-pub(super) fn run(
+pub(in crate::app_windows) fn run(
     parent: HWND,
     working: String,
     events: mpsc::Receiver<Event>,

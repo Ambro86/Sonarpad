@@ -1,12 +1,17 @@
 # Değişiklik günlüğü
 
-Sürüm 0.9.36 – 2026-11-30
+Sürüm 0.9.36 – 2026-12-03
 
 1. SonarTube’da bir YouTube videosunun ses parçası ilk denemede değiştirilemezse SonarPad aynı parçaya ait başka bir bağlantıyla otomatik olarak yeniden dener. Bu, örneğin özgün İngilizce ses ile İngilizce sesli betimleme arasında geçişi kolaylaştırır.
 2. Dosya menüsünden açık belgeyi numaralı .txt dosyalarına bölebilirsiniz. 2 ile 10 arasında parça sayısı veya parça başına karakter sayısı seçin. Her iki seçenek için de özel bir değer girebilirsiniz.
 3. Yerel bir ses veya video dosyası açıkken oynatma menüsünden dosyayı 2 ile 10 arasında parçaya bölebilir veya farklı bir sayı girebilirsiniz. İşlem bitince asıl dosyaya dönmek için Tamam’a basın.
 4. Sesli betimleme oluştururken SonarPad, Gemini için girdiğiniz isteğe bağlı talimatları siz değiştirene veya silene kadar hatırlar. İşlemi başlatmadan pencereyi kapatsanız bile talimatlar saklanır.
 5. SonarPad Mobile’daki seyahat arama özelliği artık Windows’ta da kullanılabilir. Tren, uçak, otobüs ve feribot seferlerini arayabilir, size uygun seferi seçip biletinizi Omio üzerinden satın alabilirsiniz. SonarPad satın alımlardan komisyon almaz ve aramalarınızı sizi takip etmek için kullanmaz.
+6. Araçlar menüsünden konserleri, sinema gösterimlerini, spor karşılaşmalarını ve diğer etkinlikleri arayabilirsiniz. Ülke, şehir, kategori veya tarihe göre filtreleyip bilet seçeneklerini görmek için bir etkinliği açın.
+7. DailyEmotion ile SonarTube’da olduğu gibi video ve kanal arayabilir, videoları oynatabilir ve favorilerinize ekleyebilirsiniz. İsim, geliştiricinin bilinçli olarak seçtiği bir kelime oyunudur.
+8. Uyumlu MP4 videoları birleştirirken SonarPad özgün görüntü kalitesini korur ve yalnızca seçilen bit hızı gerektiriyorsa sesi yeniden kodlar. Uyumlu MP3 ve WAV dosyaları da yeniden kodlanmadan birleştirilebilir. Doğrudan birleştirme başarısız olursa SonarPad yeniden kodlayarak tekrar dener.
+9. Dosya dönüştürürken özgün video kalitesini koruyabilir veya MP4 biçimini korurken bile dosya boyutunu küçültmek için 1080p, 720p, 480p ya da 360p seçebilirsiniz.
+10. Sinema artık ayrı ses ve video parçaları olan YouTube fragmanlarını oynatabiliyor. Fragman ülkenizde kullanılamıyorsa veya oynatılabilir bir biçim yoksa SonarPad nedenini bildirir.
 
 Sürüm 0.9.35 – 2026-11-30
 

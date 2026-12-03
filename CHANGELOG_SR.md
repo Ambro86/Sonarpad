@@ -1,12 +1,17 @@
 # Dnevnik izmena
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. Ako promena zvučnog zapisa na YouTube-u u programu SonarTube ne uspe iz prvog pokušaja, SonarPad automatski pokušava ponovo preko druge veze do istog zapisa. To pomaže, na primer, pri prelasku sa originalnog zvuka na engleskom na engleski audio-opis i obrnuto.
 2. U meniju Datoteka možete podeliti otvoreni dokument na numerisane .txt datoteke. Izaberite od 2 do 10 delova ili broj znakova po delu. U oba režima možete uneti sopstvenu vrednost.
 3. Otvorenu lokalnu audio ili video datoteku možete podeliti iz menija za reprodukciju. Izaberite od 2 do 10 delova ili unesite drugi broj. Kada se podela završi, pritisnite OK da biste se vratili na izvornu datoteku.
 4. Pri izradi audio-opisa, SonarPad pamti opciona uputstva za Gemini dok ih ne izmenite ili obrišete, čak i ako zatvorite prozor pre početka izrade.
 5. Pretraga putovanja iz aplikacije SonarPad Mobile sada je dostupna i na Windowsu. Možete da pretražite vozove, letove, autobuse i trajekte, izaberete putovanje i kupite kartu na sajtu Omio. SonarPad ne prima proviziju od kupovine i ne koristi vaše pretrage za praćenje vaših aktivnosti.
+6. У менију Алатке можете тражити концерте, биоскопске пројекције, спортске и друге догађаје. Филтрирајте по земљи, граду, категорији или датуму и отворите догађај да бисте видели доступне улазнице.
+7. U funkciji DailyEmotion možete da tražite video-snimke i kanale, puštate snimke i dodajete ih u omiljene, kao u SonarTube. Naziv je igra reči koju je autor namerno izabrao.
+8. Pri spajanju kompatibilnih MP4 snimaka SonarPad zadržava izvorni kvalitet videa i ponovo kodira zvuk samo ako to zahteva izabrani protok. Kompatibilne MP3 i WAV datoteke takođe se mogu spojiti bez ponovnog kodiranja. Ako direktno spajanje ne uspe, SonarPad pokušava ponovo uz kodiranje.
+9. Pri konverziji datoteka možete zadržati izvorni kvalitet videa ili izabrati 1080p, 720p, 480p ili 360p da biste smanjili veličinu datoteke, čak i ako zadržite MP4 format.
+10. Bioskop sada reprodukuje YouTube trejlere sa odvojenim zvučnim i video zapisom. Ako trejler nije dostupan u vašoj zemlji ili nema formata koji može da se reprodukuje, SonarPad navodi razlog.
 
 Version 0.9.35 – 2026-11-30
 

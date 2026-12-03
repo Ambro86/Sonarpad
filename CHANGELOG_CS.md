@@ -1,12 +1,17 @@
 # Přehled změn
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. Pokud se v SonarTube nepodaří přepnout zvukovou stopu videa na YouTube na první pokus, SonarPad automaticky zkusí jiný odkaz na stejnou stopu. To pomáhá například při přepínání mezi původním anglickým zvukem a anglickým zvukovým popisem.
 2. V nabídce Soubor můžete otevřený dokument rozdělit na očíslované soubory .txt. Zvolte 2 až 10 částí nebo počet znaků na část. V obou režimech můžete zadat vlastní hodnotu.
 3. Otevřený místní zvukový soubor nebo video můžete v nabídce Přehrávání rozdělit na 2 až 10 částí nebo zadat vlastní počet. Po dokončení se tlačítkem OK vrátíte k původnímu souboru.
 4. Při vytváření audiopopisu si SonarPad pamatuje volitelné pokyny pro Gemini, dokud je nezměníte nebo nesmažete, a to i tehdy, když okno zavřete před zahájením tvorby.
 5. Vyhledávání cest ze SonarPad Mobile je nyní dostupné i ve Windows. Můžete vyhledat vlakové, letecké, autobusové i trajektové spojení, vybrat si cestu a koupit si jízdenku nebo letenku na Omio. SonarPad nedostává z nákupů žádnou provizi a nepoužívá vaše vyhledávání k tomu, aby vás sledoval.
+6. V nabídce Nástroje můžete hledat koncerty, filmová představení, sportovní akce a další události. Výsledky lze filtrovat podle země, města, kategorie nebo data. Otevřením události zobrazíte nabídku vstupenek.
+7. V DailyEmotion můžete stejně jako v SonarTube vyhledávat videa a kanály, přehrávat videa a přidávat je do oblíbených. Název je záměrná slovní hříčka autora.
+8. Při spojování kompatibilních videí MP4 zachová SonarPad původní kvalitu obrazu a zvuk překóduje jen tehdy, vyžaduje-li to zvolený datový tok. Bez překódování lze spojovat také kompatibilní soubory MP3 a WAV. Pokud přímé spojení selže, SonarPad je zkusí znovu s překódováním.
+9. Při převodu souborů můžete zachovat původní kvalitu videa nebo zvolit 1080p, 720p, 480p či 360p a zmenšit soubor i při zachování formátu MP4.
+10. Kino nyní přehrává upoutávky z YouTube i s odděleným zvukem a obrazem. Pokud upoutávka není ve vaší zemi dostupná nebo nemá přehratelný formát, SonarPad uvede důvod.
 
 Version 0.9.35 – 2026-11-30
 

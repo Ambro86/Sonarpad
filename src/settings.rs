@@ -515,6 +515,9 @@ pub struct ShortcutSettings {
     pub open_terminal: ShortcutBinding,
     pub import_wikipedia: ShortcutBinding,
     pub import_youtube: ShortcutBinding,
+    pub open_dailyemotion: ShortcutBinding,
+    pub open_concerts: ShortcutBinding,
+    pub open_travel: ShortcutBinding,
     pub find: ShortcutBinding,
     pub quote_lines: ShortcutBinding,
     pub unquote_lines: ShortcutBinding,
@@ -551,6 +554,9 @@ impl Default for ShortcutSettings {
             open_terminal: ShortcutBinding::new(true, true, false, 'T' as u16),
             import_wikipedia: ShortcutBinding::new(false, true, true, 'W' as u16),
             import_youtube: ShortcutBinding::new(true, false, false, 'Y' as u16),
+            open_dailyemotion: ShortcutBinding::new(true, false, false, 'E' as u16),
+            open_concerts: ShortcutBinding::new(true, false, false, 'K' as u16),
+            open_travel: ShortcutBinding::new(true, false, false, 'G' as u16),
             find: ShortcutBinding::new(true, false, false, 'F' as u16),
             quote_lines: ShortcutBinding::new(true, false, false, 'Q' as u16),
             unquote_lines: ShortcutBinding::new(true, true, false, 'Q' as u16),
@@ -976,6 +982,10 @@ pub struct AppSettings {
     pub sonartube_search_type: u8,
     #[serde(default)]
     pub stream_favorites: Vec<StreamFavorite>,
+    #[serde(default)]
+    pub dailyemotion_favorites: Vec<StreamFavorite>,
+    #[serde(default)]
+    pub dailyemotion_recent: Vec<StreamFavorite>,
     #[serde(default)]
     pub whisper_model_profile: String,
     #[serde(default)]
@@ -1514,6 +1524,8 @@ impl Default for AppSettings {
             stream_audio_default_format: default_stream_audio_output_format(),
             sonartube_search_type: 0,
             stream_favorites: Vec::new(),
+            dailyemotion_favorites: Vec::new(),
+            dailyemotion_recent: Vec::new(),
             whisper_model_profile: String::new(),
             whisper_cuda_enabled: false,
             whisper_audio_language: String::new(),
@@ -2884,6 +2896,7 @@ fn normalize_settings(mut settings: AppSettings) -> AppSettings {
 }
 
 fn normalize_shortcut_settings(shortcuts: &mut ShortcutSettings) {
+    crate::app_windows::options_window::preserve_existing_search_shortcuts(shortcuts);
     let legacy_execute_file = ShortcutBinding::new(false, true, false, VK_F5.0);
     let default_previous_sentence = ShortcutSettings::default().read_previous_sentence;
     let default_execute_file = ShortcutSettings::default().execute_file;

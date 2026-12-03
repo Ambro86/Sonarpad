@@ -1,12 +1,17 @@
 # Nhật ký thay đổi
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. Trong SonarTube, nếu lần đầu chuyển bản âm thanh của video YouTube không thành công, SonarPad sẽ tự động thử lại bằng một liên kết khác đến cùng bản âm thanh. Điều này giúp bạn chuyển giữa âm thanh gốc tiếng Anh và bản mô tả âm thanh tiếng Anh, chẳng hạn.
 2. Trong menu Tệp, bạn có thể chia tài liệu đang mở thành các tệp .txt được đánh số. Chọn từ 2 đến 10 phần hoặc chọn số ký tự cho mỗi phần. Cả hai chế độ đều cho phép nhập giá trị tùy chỉnh.
 3. Khi đang mở một tệp âm thanh hoặc video trên máy, bạn có thể dùng menu phát để chia tệp thành 2 đến 10 phần hoặc nhập số phần khác. Sau khi hoàn tất, nhấn OK để quay lại tệp gốc.
 4. Khi tạo mô tả âm thanh, SonarPad ghi nhớ các hướng dẫn tùy chọn dành cho Gemini cho đến khi bạn sửa hoặc xóa chúng, ngay cả khi bạn đóng cửa sổ trước khi bắt đầu.
 5. Tính năng tìm chuyến đi của SonarPad Mobile nay đã có trên Windows. Bạn có thể tìm chuyến tàu hỏa, máy bay, xe khách và phà, chọn chuyến phù hợp rồi mua vé trên Omio. SonarPad không nhận hoa hồng từ giao dịch và không dùng thông tin tìm kiếm để theo dõi bạn.
+6. Trong trình đơn Công cụ, bạn có thể tìm buổi hòa nhạc, suất chiếu phim, sự kiện thể thao và các sự kiện khác. Lọc theo quốc gia, thành phố, danh mục hoặc ngày rồi mở sự kiện để xem các lựa chọn vé.
+7. Với DailyEmotion, bạn có thể tìm video và kênh, phát video và lưu vào danh sách yêu thích như trong SonarTube. Tên gọi này là một cách chơi chữ có chủ ý của tác giả.
+8. Khi ghép các video MP4 tương thích, SonarPad giữ nguyên chất lượng hình ảnh và chỉ mã hóa lại âm thanh nếu tốc độ bit đã chọn yêu cầu. Bạn cũng có thể ghép các tệp MP3 và WAV tương thích mà không cần mã hóa lại. Nếu không ghép trực tiếp được, SonarPad sẽ thử lại bằng cách mã hóa lại.
+9. Khi chuyển đổi tệp, bạn có thể giữ chất lượng video gốc hoặc chọn 1080p, 720p, 480p hay 360p để giảm dung lượng, kể cả khi giữ định dạng MP4.
+10. Mục Rạp chiếu phim hiện phát được đoạn giới thiệu trên YouTube có phần âm thanh và hình ảnh riêng biệt. Nếu đoạn giới thiệu không có ở quốc gia của bạn hoặc không có định dạng phát được, SonarPad sẽ cho biết lý do.
 
 Version 0.9.35 – 2026-11-30
 

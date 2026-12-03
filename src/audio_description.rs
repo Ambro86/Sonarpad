@@ -5700,6 +5700,7 @@ fn write_normalized_analysis_video(
         cancel.clone(),
         &mut |_| {},
         preferred_audio_stream_index,
+        None,
     )
     .and_then(|()| validate_audio_description_recode_output(output_path))
 }

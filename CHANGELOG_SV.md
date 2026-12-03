@@ -1,12 +1,17 @@
 # Ändringslogg
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. Om det första försöket att byta ljudspår på YouTube i SonarTube misslyckas försöker SonarPad automatiskt igen med en annan länk till samma spår. Det underlättar till exempel byte mellan engelskt originalljud och engelsk syntolkning.
 2. I Arkiv-menyn kan du dela upp det öppna dokumentet i numrerade .txt-filer. Välj mellan 2 och 10 delar eller ett antal tecken per del. Du kan ange ett eget värde i båda lägena.
 3. När en lokal ljud- eller videofil är öppen kan du dela upp den via uppspelningsmenyn. Välj 2 till 10 delar eller ange ett eget antal. Tryck på OK när delningen är klar för att återgå till originalfilen.
 4. När du skapar en syntolkning sparar SonarPad dina valfria instruktioner till Gemini tills du ändrar eller raderar dem, även om du stänger fönstret innan du börjar.
 5. Resesökningen från SonarPad Mobile finns nu även i Windows. Du kan söka efter tåg, flyg, bussar och färjor, välja en resa och köpa biljetten hos Omio. SonarPad får ingen provision på köpen och använder inte dina sökningar för att spåra dig.
+6. Från menyn Verktyg kan du söka efter konserter, biovisningar, sport och andra evenemang. Filtrera efter land, stad, kategori eller datum och öppna ett evenemang för att se biljettalternativen.
+7. Med DailyEmotion kan du söka efter videor och kanaler, spela upp videor och spara dem som favoriter, precis som i SonarTube. Upphovspersonen har medvetet valt en ordlek som namn.
+8. När du sammanfogar kompatibla MP4-videor behåller SonarPad den ursprungliga bildkvaliteten och kodar bara om ljudet om den valda bithastigheten kräver det. Även kompatibla MP3- och WAV-filer kan sammanfogas utan omkodning. Om den direkta sammanfogningen misslyckas försöker SonarPad igen med omkodning.
+9. När du konverterar filer kan du behålla ursprunglig videokvalitet eller välja 1080p, 720p, 480p eller 360p för att minska filstorleken, även om du behåller MP4-formatet.
+10. Bio kan nu spela upp YouTube-trailrar med separata ljud- och videospår. Om en trailer inte är tillgänglig i ditt land eller saknar ett spelbart format anger SonarPad orsaken.
 
 Version 0.9.35 – 2026-11-30
 

@@ -3,7 +3,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
 use windows::Win32::Foundation::HWND;
-mod dialog;
+pub(super) mod dialog;
 mod journey;
 mod passengers;
 mod payment;

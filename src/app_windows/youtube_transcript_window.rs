@@ -428,6 +428,17 @@ pub(crate) fn play_youtube_video_in_mpv(
     url: &str,
     title: &str,
 ) -> Result<(), String> {
+    play_youtube_video(parent, url, title, false)
+}
+
+pub(crate) fn play_cinema_trailer(parent: HWND, url: &str, title: &str) -> Result<(), String> {
+    play_youtube_video(parent, url, title, true)
+}
+
+const CINEMA_TRAILER_FORMAT: &str =
+    "18/best[height<=480]/bestvideo[height<=720]+bestaudio/bestvideo+bestaudio/best";
+
+fn play_youtube_video(parent: HWND, url: &str, title: &str, trailer: bool) -> Result<(), String> {
     let language = with_state(parent, |state| state.settings.language).unwrap_or_default();
     let normalized = normalize_youtube_input_for_download(url)
         .ok_or_else(|| i18n::tr(language, "youtube.invalid_url"))?;
@@ -440,8 +451,8 @@ pub(crate) fn play_youtube_video_in_mpv(
         return Ok(());
     };
 
-    if let Err(error) = probe_youtube_stream_playable(&ytdlp_path, &normalized) {
-        crate::log_debug(&format!("Cinema YouTube trailer preflight failed: {error}"));
+    if !trailer && let Err(error) = probe_youtube_stream_playable(&ytdlp_path, &normalized) {
+        crate::log_debug(&format!("YouTube video preflight failed: {error}"));
     }
 
     crate::launch_video_stream_in_mpv(
@@ -449,9 +460,21 @@ pub(crate) fn play_youtube_video_in_mpv(
         &normalized,
         title,
         Some(&ytdlp_path),
-        Some(YOUTUBE_MPV_STREAM_FORMAT),
+        Some(if trailer {
+            CINEMA_TRAILER_FORMAT
+        } else {
+            YOUTUBE_MPV_STREAM_FORMAT
+        }),
         None,
+        trailer,
     )
+    .map_err(|error| match (trailer, error.as_str()) {
+        (true, "geo restricted") => i18n::tr(language, "cinema.trailer_region"),
+        (true, "requested format is not available" | "no video formats found") => {
+            i18n::tr(language, "cinema.trailer_format")
+        }
+        _ => error,
+    })
 }
 
 /// SonarMusic uses the same download, transcription and AD pipelines as YouTube.
@@ -508,6 +531,7 @@ pub(crate) fn sonarmusic_action(
                 Some(&ytdlp),
                 Some(YOUTUBE_MPV_STREAM_FORMAT),
                 None,
+                false,
             )?;
         }
         let context = youtube_selection_save_context(
@@ -7811,6 +7835,7 @@ struct StreamSaveContext {
 }
 
 struct StreamDialogInit {
+    dailyemotion: bool,
     parent: HWND,
     language: Language,
     default_format: StreamOutputFormat,
@@ -7820,6 +7845,7 @@ struct StreamDialogInit {
 const STREAM_ID_SEARCH_TYPE: usize = 8910;
 
 struct StreamDialogState {
+    dailyemotion: bool,
     search_type_combo: HWND,
     parent: HWND,
     language: Language,
@@ -7842,7 +7868,7 @@ fn capture_stream_dialog_result(state: &StreamDialogState) -> StreamDialogResult
             .clamp(0, 5) as u8
     };
     with_state(state.parent, |app| {
-        if app.settings.sonartube_search_type != search_type {
+        if !state.dailyemotion && app.settings.sonartube_search_type != search_type {
             app.settings.sonartube_search_type = search_type;
             save_settings(app.settings.clone());
         }
@@ -8164,6 +8190,9 @@ fn current_stream_dialog_input(state: &StreamDialogState) -> String {
 }
 
 fn update_stream_open_comments_button(state: &StreamDialogState) {
+    if state.dailyemotion {
+        return;
+    }
     let input = current_stream_dialog_input(state);
     let is_enabled = extract_video_id(&input).is_some() && !is_youtube_collection_url(&input);
     crate::enable_window_safe(state.open_comments_button, is_enabled);
@@ -9343,7 +9372,17 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                 let url_label = CreateWindowExW(
                     Default::default(),
                     WC_STATIC,
-                    PCWSTR(to_wide(&i18n::tr(init.language, "stream_audio.url_label")).as_ptr()),
+                    PCWSTR(
+                        to_wide(&i18n::tr(
+                            init.language,
+                            if init.dailyemotion {
+                                "dailyemotion.input"
+                            } else {
+                                "stream_audio.url_label"
+                            },
+                        ))
+                        .as_ptr(),
+                    ),
                     WS_CHILD | WS_VISIBLE,
                     16,
                     18,
@@ -9431,14 +9470,18 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                     HINSTANCE(0),
                     None,
                 );
-                for key in [
-                    "all",
-                    "videos",
-                    "playlists",
-                    "channels",
-                    "courses",
-                    "podcasts",
-                ] {
+                for key in if init.dailyemotion {
+                    &["videos", "channels"][..]
+                } else {
+                    &[
+                        "all",
+                        "videos",
+                        "playlists",
+                        "channels",
+                        "courses",
+                        "podcasts",
+                    ][..]
+                } {
                     SendMessageW(
                         search_type_combo,
                         CB_ADDSTRING,
@@ -9459,14 +9502,26 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                 SendMessageW(
                     search_type_combo,
                     CB_SETCURSEL,
-                    WPARAM(selected_type as usize),
+                    WPARAM(if init.dailyemotion {
+                        0
+                    } else {
+                        selected_type as usize
+                    }),
                     LPARAM(0),
                 );
                 let open_comments_button = CreateWindowExW(
                     Default::default(),
                     WC_BUTTON,
                     PCWSTR(
-                        to_wide(&i18n::tr(init.language, "stream_audio.open_comments")).as_ptr(),
+                        to_wide(&i18n::tr(
+                            init.language,
+                            if init.dailyemotion {
+                                "dailyemotion.recent"
+                            } else {
+                                "stream_audio.open_comments"
+                            },
+                        ))
+                        .as_ptr(),
                     ),
                     WS_CHILD | WS_VISIBLE | WS_TABSTOP,
                     110,
@@ -9523,9 +9578,17 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                     }
                 }
 
-                let favorites = load_stream_favorites(init.parent);
+                let favorites = if init.dailyemotion {
+                    with_state(init.parent, |app| {
+                        app.settings.dailyemotion_favorites.clone()
+                    })
+                    .unwrap_or_default()
+                } else {
+                    load_stream_favorites(init.parent)
+                };
 
                 let state = Box::new(StreamDialogState {
+                    dailyemotion: init.dailyemotion,
                     search_type_combo,
                     parent: init.parent,
                     language: init.language,
@@ -9587,6 +9650,18 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                         menu, MF_STRING, 2,
                         PCWSTR(to_wide(&i18n::tr(state.language, "favorites.sort_alphabetically")).as_ptr()),
                     ));
+                    if state.dailyemotion {
+                        for (command,key,enabled) in [
+                            (3,"rss.reorder.move_up",selected > 0),
+                            (4,"rss.reorder.move_down",(selected as usize)+1 < state.favorites.len()),
+                        ] {
+                            if enabled {
+                                let label=i18n::tr(state.language,key);
+                                let label=label.split('\t').next().unwrap_or(&label);
+                                crate::log_if_err!(AppendMenuW(menu, MF_STRING, command, PCWSTR(to_wide(label).as_ptr())));
+                            }
+                        }
+                    }
                     let point = if lparam.0 == -1 {
                         let mut pt = POINT::default();
                         if let Err(err) = GetCursorPos(&mut pt) {
@@ -9614,6 +9689,20 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                         None,
                     );
                     crate::log_if_err!(DestroyMenu(menu));
+                    if state.dailyemotion && matches!(command.0,3|4) {
+                        let from=selected as usize;
+                        let to=if command.0==3 {from.checked_sub(1)} else {from.checked_add(1)};
+                        if let Some(to)=to.filter(|to|*to<state.favorites.len()){
+                            state.favorites.swap(from,to);
+                            with_state(state.parent, |app|{
+                                app.settings.dailyemotion_favorites=state.favorites.clone();
+                                save_settings(app.settings.clone());
+                            });
+                            refill_stream_favorites_combo(state,Some(to));
+                            SetFocus(state.favorites_combo);
+                        }
+                        return true;
+                    }
                     if command.0 == 2 {
                         let selected_url = state.favorites[selected as usize].url.clone();
                         state.favorites.sort_by_key(|favorite| {
@@ -9621,7 +9710,7 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                             label.trim().to_lowercase()
                         });
                         with_state(state.parent, |app| {
-                            app.settings.stream_favorites = state.favorites.clone();
+                            if state.dailyemotion {app.settings.dailyemotion_favorites = state.favorites.clone();} else {app.settings.stream_favorites = state.favorites.clone();}
                             save_settings(app.settings.clone());
                         });
                         let selection = state.favorites.iter().position(|item| item.url == selected_url);
@@ -9635,7 +9724,7 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                     }
                     let removed_url = state.favorites[selected as usize].url.clone();
                     state.favorites.remove(selected as usize);
-                    remove_stream_favorite(state.parent, &removed_url);
+                    if state.dailyemotion { with_state(state.parent, |app| {app.settings.dailyemotion_favorites = state.favorites.clone(); save_settings(app.settings.clone());}); } else {remove_stream_favorite(state.parent, &removed_url);}
                     let next_selection = if state.favorites.is_empty() {
                         None
                     } else if selected as usize >= state.favorites.len() {
@@ -9657,6 +9746,9 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                 let notify_code = (wparam.0 >> 16) & 0xffff;
                 if cmd_id == STREAM_ID_SEARCH_TYPE && notify_code == CBN_SELCHANGE as usize {
                     with_stream_dialog_state(hwnd, |state| {
+                        if state.dailyemotion {
+                            return;
+                        }
                         let selected = SendMessageW(
                             state.search_type_combo,
                             CB_GETCURSEL,
@@ -9693,6 +9785,20 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                     return LRESULT(0);
                 }
                 if cmd_id == STREAM_ID_OPEN_COMMENTS {
+                    if with_stream_dialog_state(hwnd, |state| {
+                        if !state.dailyemotion {
+                            return false;
+                        }
+                        let mut result = capture_stream_dialog_result(state);
+                        result.url = dailyemotion_ui::RECENT.into();
+                        *state.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+                        true
+                    })
+                    .unwrap_or(false)
+                    {
+                        crate::log_if_err!(PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0)));
+                        return LRESULT(0);
+                    }
                     let Some((language, input)) = with_stream_dialog_state(hwnd, |state| {
                         (state.language, current_stream_dialog_input(state))
                     }) else {
@@ -9754,7 +9860,14 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                 }
                 if cmd_id == STREAM_ID_OK || cmd_id == 1 {
                     if with_stream_dialog_state(hwnd, |state| {
-                        let msg = i18n::tr(state.language, "stream_audio.progress_downloading");
+                        let msg = i18n::tr(
+                            state.language,
+                            if state.dailyemotion {
+                                "podcasts.loading"
+                            } else {
+                                "stream_audio.progress_downloading"
+                            },
+                        );
                         if !screen_reader_speak(&msg) {
                             crate::log_debug("Screen reader speak failed");
                         }
@@ -9849,7 +9962,16 @@ fn show_stream_dialog(
     language: Language,
     default_format: StreamOutputFormat,
 ) -> Option<StreamDialogResult> {
-    if let Some(context) = take_pending_stream_reopen_context() {
+    show_provider_dialog(parent, language, default_format, false)
+}
+
+fn show_provider_dialog(
+    parent: HWND,
+    language: Language,
+    default_format: StreamOutputFormat,
+    dailyemotion: bool,
+) -> Option<StreamDialogResult> {
+    if !dailyemotion && let Some(context) = take_pending_stream_reopen_context() {
         let input = context.input.unwrap_or_default();
         crate::log_debug(&format!(
             "stream transition [reopen_stream_selection]: input={} page={:?}",
@@ -9888,12 +10010,17 @@ fn show_stream_dialog(
 
     let result = Arc::new(Mutex::new(None));
     let init = Box::new(StreamDialogInit {
+        dailyemotion,
         parent,
         language,
         default_format,
         result: Arc::clone(&result),
     });
-    let title = to_wide(&i18n::tr(language, "stream_audio.prompt_title"));
+    let title = to_wide(&if dailyemotion {
+        "DailyEmotion".into()
+    } else {
+        i18n::tr(language, "stream_audio.prompt_title")
+    });
     let hwnd = unsafe {
         CreateWindowExW(
             WS_EX_CONTROLPARENT | WS_EX_DLGMODALFRAME,
@@ -10040,6 +10167,9 @@ pub(crate) fn reopen_stream_bookmark(
 }
 
 pub(crate) fn reopen_stream_selection(parent: HWND, context: crate::YouTubeReturnContext) {
+    if dailyemotion_ui::reopen(parent, &context) {
+        return;
+    }
     set_pending_stream_reopen_context(Some(context));
     play_streaming_audio_from_url(parent);
 }
@@ -10374,6 +10504,23 @@ pub(crate) fn wait_for_stream_startup_responsive<F>(parent: HWND, task: F) -> Re
 where
     F: FnOnce() -> Result<(), String> + Send,
 {
+    stream_task_responsive(
+        parent,
+        "stream_audio.prompt_title",
+        "stream_audio.player_loading",
+        task,
+    )
+}
+
+fn stream_task_responsive<F, T: Send>(
+    parent: HWND,
+    title_key: &str,
+    status_key: &str,
+    task: F,
+) -> Result<T, String>
+where
+    F: FnOnce() -> Result<T, String> + Send,
+{
     let language = with_state(parent, |state| state.settings.language).unwrap_or_default();
     std::thread::scope(|scope| {
         let worker = std::thread::Builder::new()
@@ -10384,13 +10531,7 @@ where
         let mut dialog = HWND(0);
         while !worker.is_finished() {
             if dialog.0 == 0 && parent.0 != 0 && started.elapsed().as_millis() >= 400 {
-                dialog = open_progress_dialog(
-                    parent,
-                    language,
-                    "stream_audio.prompt_title",
-                    "stream_audio.player_loading",
-                    false,
-                );
+                dialog = open_progress_dialog(parent, language, title_key, status_key, false);
             }
             ignore_bool(pump_messages_detect_stream_cancel(parent, dialog));
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -16838,6 +16979,7 @@ mod stream_search_keyboard_tests {
                 ..Default::default()
             });
             let init = Box::new(StreamDialogInit {
+                dailyemotion: false,
                 parent: HWND(0),
                 language: Language::Italian,
                 default_format: StreamOutputFormat::Auto,
@@ -16907,3 +17049,5 @@ mod stream_search_keyboard_tests {
         }
     }
 }
+
+pub(crate) mod dailyemotion_ui;

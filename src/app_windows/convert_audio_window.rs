@@ -121,6 +121,8 @@ struct ConvertWindowState {
     image_browse: HWND,
     output_edit: HWND,
     format_combo: HWND,
+    video_quality_label: HWND,
+    video_quality: HWND,
     quality_label: HWND,
     quality_edit_combo: HWND,
     quality_combo: HWND,
@@ -596,6 +598,45 @@ fn convert_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     None,
                 );
 
+                let video_quality_label = CreateWindowExW(
+                    Default::default(),
+                    WC_STATIC,
+                    PCWSTR(to_wide(&i18n::tr(language, "convert_audio.video_quality")).as_ptr()),
+                    WS_CHILD,
+                    20,
+                    258,
+                    210,
+                    24,
+                    hwnd,
+                    HMENU(0),
+                    HINSTANCE(0),
+                    None,
+                );
+                let video_quality = CreateWindowExW(
+                    Default::default(),
+                    WC_COMBOBOXW,
+                    PCWSTR::null(),
+                    WS_CHILD | WS_TABSTOP | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
+                    240,
+                    254,
+                    300,
+                    190,
+                    hwnd,
+                    HMENU(9612),
+                    HINSTANCE(0),
+                    None,
+                );
+                set_combo_items(
+                    video_quality,
+                    &[
+                        &i18n::tr(language, "convert_audio.video_original"),
+                        "1080p (Full HD)",
+                        "720p (HD)",
+                        "480p",
+                        "360p",
+                    ],
+                );
+                SendMessageW(video_quality, CB_SETCURSEL, WPARAM(0), LPARAM(0));
                 let status_label = CreateWindowExW(
                     Default::default(),
                     WC_STATIC,
@@ -651,6 +692,8 @@ fn convert_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     output_browse,
                     format_label,
                     format_combo,
+                    video_quality_label,
+                    video_quality,
                     quality_label,
                     quality_edit_combo,
                     quality_combo,
@@ -701,6 +744,8 @@ fn convert_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     image_browse,
                     output_edit,
                     format_combo,
+                    video_quality_label,
+                    video_quality,
                     quality_label,
                     quality_edit_combo,
                     quality_combo,
@@ -1015,6 +1060,7 @@ fn convert_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                             }
                         }
 
+                        let quality = video_quality(state);
                         let input = PathBuf::from(input_text);
                         let output = PathBuf::from(output_text);
                         let hwnd_target = state.hwnd;
@@ -1025,27 +1071,30 @@ fn convert_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                             } else {
                                 Some(PathBuf::from(image_text))
                             };
-                            let result = crate::media_conversion::convert(
-                                &input,
-                                &output,
-                                &settings,
-                                is_video(format),
-                                image.as_deref(),
-                                cancel_flag,
-                                &mut |pct| {
-                                    if let Err(error) = PostMessageW(
-                                        hwnd_target,
-                                        WM_CONVERT_PROGRESS,
-                                        WPARAM(pct as usize),
-                                        LPARAM(0),
-                                    ) {
-                                        log_debug(&format!(
-                                            "Failed to post media conversion progress: {error}"
-                                        ));
-                                    }
-                                },
-                            )
-                            .map(|_| output);
+                            let result =
+                                crate::media_conversion::convert_with_preferred_audio_stream(
+                                    &input,
+                                    &output,
+                                    &settings,
+                                    is_video(format),
+                                    image.as_deref(),
+                                    cancel_flag,
+                                    &mut |pct| {
+                                        if let Err(error) = PostMessageW(
+                                            hwnd_target,
+                                            WM_CONVERT_PROGRESS,
+                                            WPARAM(pct as usize),
+                                            LPARAM(0),
+                                        ) {
+                                            log_debug(&format!(
+                                                "Failed to post media conversion progress: {error}"
+                                            ));
+                                        }
+                                    },
+                                    None,
+                                    Some(quality),
+                                )
+                                .map(|_| output);
                             let boxed = Box::new(result);
                             if IsWindow(hwnd_target).as_bool() {
                                 let raw = Box::into_raw(boxed);
@@ -1483,6 +1532,17 @@ fn start_join(state: &mut ConvertWindowState, labels: &ConvertLabels) {
     });
 }
 
+fn video_quality(state: &ConvertWindowState) -> crate::media_conversion::VideoQuality {
+    use crate::media_conversion::VideoQuality::*;
+    match unsafe { SendMessageW(state.video_quality, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0 } {
+        1 => FullHd,
+        2 => Hd,
+        3 => Sd,
+        4 => Compact,
+        _ => Original,
+    }
+}
+
 fn start_folder_conversion(state: &mut ConvertWindowState, labels: &ConvertLabels) {
     let input = PathBuf::from(get_edit_text(state.input_edit));
     let output_text = get_edit_text(state.output_edit);
@@ -1547,6 +1607,7 @@ fn start_folder_conversion(state: &mut ConvertWindowState, labels: &ConvertLabel
     let hwnd_target = state.hwnd;
     let progress = Arc::clone(&state.batch_progress);
     let result_slot = Arc::clone(&state.batch_result);
+    let quality = video_quality(state);
     let template = i18n::tr(state.language, "convert_folder.running");
     let no_files = i18n::tr(state.language, "convert_folder.no_files");
     let no_image = i18n::tr(state.language, "convert_audio.error.no_image");
@@ -1599,7 +1660,7 @@ fn start_folder_conversion(state: &mut ConvertWindowState, labels: &ConvertLabel
                         } else {
                             None
                         };
-                        crate::media_conversion::convert(
+                        crate::media_conversion::convert_with_preferred_audio_stream(
                             input,
                             output,
                             &settings,
@@ -1607,6 +1668,8 @@ fn start_folder_conversion(state: &mut ConvertWindowState, labels: &ConvertLabel
                             image,
                             cancel.clone(),
                             report,
+                            None,
+                            Some(quality),
                         )
                     },
                     |current, input, pct| {
@@ -1844,6 +1907,7 @@ fn set_controls_enabled(state: &ConvertWindowState, enabled: bool) {
         EnableWindow(state.format_combo, enabled);
         EnableWindow(state.quality_edit_combo, enabled);
         EnableWindow(state.quality_combo, enabled);
+        EnableWindow(state.video_quality, enabled);
         EnableWindow(state.convert_button, enabled);
         EnableWindow(state.close_button, enabled);
     }
@@ -1923,6 +1987,15 @@ fn update_quality_controls(
     format: MediaFormat,
     labels: &ConvertLabels,
 ) {
+    unsafe {
+        let visible = if is_video(format) && !state.join_mode {
+            windows::Win32::UI::WindowsAndMessaging::SW_SHOW
+        } else {
+            windows::Win32::UI::WindowsAndMessaging::SW_HIDE
+        };
+        ShowWindow(state.video_quality_label, visible);
+        ShowWindow(state.video_quality, visible);
+    }
     let (label_text, show_edit, show_combo) = match format {
         MediaFormat::Mp3 => (&labels.quality_bitrate, true, false),
         MediaFormat::Aac

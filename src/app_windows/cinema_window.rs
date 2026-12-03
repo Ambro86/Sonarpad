@@ -159,7 +159,7 @@ fn show_movie_detail(parent: HWND, language: Language, client: &CinemaClient, mo
                 crate::screen_reader_speak(&i18n::tr(language, "cinema.loading_trailer"));
                 match client.trailer_url(movie.id, language) {
                     Ok(Some(url)) => {
-                        if let Err(error) = youtube_transcript_window::play_youtube_video_in_mpv(
+                        if let Err(error) = youtube_transcript_window::play_cinema_trailer(
                             parent,
                             &url,
                             &movie.title,

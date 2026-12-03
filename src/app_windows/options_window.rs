@@ -349,6 +349,9 @@ enum ShortcutAction {
     SleepTimer,
     OpenTerminal,
     ImportWikipedia,
+    DailyEmotion,
+    Concerts,
+    Travel,
     ImportYoutube,
     Find,
     QuoteLines,
@@ -360,7 +363,7 @@ enum ShortcutAction {
 }
 
 impl ShortcutAction {
-    const ALL: [ShortcutAction; 31] = [
+    const ALL: [ShortcutAction; 34] = [
         ShortcutAction::ReadPauseResume,
         ShortcutAction::ReadStart,
         ShortcutAction::ReadPreviousSentence,
@@ -384,6 +387,9 @@ impl ShortcutAction {
         ShortcutAction::SleepTimer,
         ShortcutAction::OpenTerminal,
         ShortcutAction::ImportWikipedia,
+        ShortcutAction::DailyEmotion,
+        ShortcutAction::Concerts,
+        ShortcutAction::Travel,
         ShortcutAction::ImportYoutube,
         ShortcutAction::Find,
         ShortcutAction::QuoteLines,
@@ -461,6 +467,9 @@ fn shortcut_action_i18n_key(action: ShortcutAction) -> &'static str {
         ShortcutAction::SleepTimer => "options.label.sleep_timer",
         ShortcutAction::OpenTerminal => "options.shortcuts.action.open_terminal",
         ShortcutAction::ImportWikipedia => "options.shortcuts.action.import_wikipedia",
+        ShortcutAction::DailyEmotion => "DailyEmotion",
+        ShortcutAction::Concerts => "concerts.title",
+        ShortcutAction::Travel => "travel.title",
         ShortcutAction::ImportYoutube => "options.shortcuts.action.import_youtube",
         ShortcutAction::Find => "options.shortcuts.action.find",
         ShortcutAction::QuoteLines => "options.shortcuts.action.quote_lines",
@@ -524,6 +533,9 @@ fn shortcut_binding_for_action(
         ShortcutAction::SleepTimer => settings.sleep_timer,
         ShortcutAction::OpenTerminal => settings.open_terminal,
         ShortcutAction::ImportWikipedia => settings.import_wikipedia,
+        ShortcutAction::DailyEmotion => settings.open_dailyemotion,
+        ShortcutAction::Concerts => settings.open_concerts,
+        ShortcutAction::Travel => settings.open_travel,
         ShortcutAction::ImportYoutube => settings.import_youtube,
         ShortcutAction::Find => settings.find,
         ShortcutAction::QuoteLines => settings.quote_lines,
@@ -564,6 +576,9 @@ fn set_shortcut_binding_for_action(
         ShortcutAction::SleepTimer => settings.sleep_timer = binding,
         ShortcutAction::OpenTerminal => settings.open_terminal = binding,
         ShortcutAction::ImportWikipedia => settings.import_wikipedia = binding,
+        ShortcutAction::DailyEmotion => settings.open_dailyemotion = binding,
+        ShortcutAction::Concerts => settings.open_concerts = binding,
+        ShortcutAction::Travel => settings.open_travel = binding,
         ShortcutAction::ImportYoutube => settings.import_youtube = binding,
         ShortcutAction::Find => settings.find = binding,
         ShortcutAction::QuoteLines => settings.quote_lines = binding,
@@ -583,6 +598,50 @@ fn find_shortcut_conflict(
     ShortcutAction::ALL.iter().copied().find(|action| {
         *action != current_action && shortcut_binding_for_action(settings, *action) == candidate
     })
+}
+
+pub(crate) fn preserve_existing_search_shortcuts(settings: &mut ShortcutSettings) {
+    let defaults = ShortcutSettings::default();
+    for action in [
+        ShortcutAction::DailyEmotion,
+        ShortcutAction::Concerts,
+        ShortcutAction::Travel,
+    ] {
+        let binding = shortcut_binding_for_action(settings, action);
+        if binding == shortcut_binding_for_action(&defaults, action)
+            && find_shortcut_conflict(settings, action, binding).is_some()
+        {
+            set_shortcut_binding_for_action(
+                settings,
+                action,
+                ShortcutBinding::new(false, false, false, 0),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod search_shortcut_tests {
+    use super::*;
+
+    #[test]
+    fn search_shortcuts_are_free_and_preserve_legacy_assignments() {
+        let mut settings = ShortcutSettings::default();
+        for action in [
+            ShortcutAction::DailyEmotion,
+            ShortcutAction::Concerts,
+            ShortcutAction::Travel,
+        ] {
+            let binding = shortcut_binding_for_action(&settings, action);
+            assert!(find_shortcut_conflict(&settings, action, binding).is_none());
+            assert!(find_fixed_shortcut_conflict_label(Language::Italian, binding).is_none());
+        }
+        let existing = settings.open_travel;
+        settings.open_calendar = existing;
+        preserve_existing_search_shortcuts(&mut settings);
+        assert!(settings.open_calendar == existing);
+        assert_eq!(settings.open_travel.key, 0);
+    }
 }
 
 fn find_fixed_shortcut_conflict_label(

@@ -16,43 +16,203 @@ fn cancelled(cancel: &AtomicBool) -> Result<(), String> {
     }
 }
 
-fn dimensions(path: &Path) -> Result<(i32, i32), String> {
-    use crate::ffmpeg_dyn::*;
+fn probe<T>(
+    path: &Path,
+    inspect: impl FnOnce(&mut crate::ffmpeg_dyn::AVFormatContext) -> Option<T>,
+) -> Result<T, String> {
     let api = crate::ffmpeg_source::ffmpeg_api()?;
     let name =
         std::ffi::CString::new(path.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
     let mut context = std::ptr::null_mut();
     unsafe {
-        let result = (|| {
-            let ret = (api.avformat_open_input)(
-                &mut context,
-                name.as_ptr(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            );
-            if ret < 0 {
-                return Err(crate::ffmpeg_source::ffmpeg_err(api, ret));
-            }
-            let ret = (api.avformat_find_stream_info)(context, std::ptr::null_mut());
-            if ret < 0 {
-                return Err(crate::ffmpeg_source::ffmpeg_err(api, ret));
-            }
-            let index = (api.av_find_best_stream)(
-                context,
-                AVMediaType_AVMEDIA_TYPE_VIDEO,
-                -1,
-                -1,
-                std::ptr::null_mut(),
-                0,
-            );
-            if index < 0 {
-                return Err("Input has no video stream".into());
-            }
-            let params = (*(*(*context).streams.add(index as usize))).codecpar;
-            Ok(((*params).width, (*params).height))
-        })();
+        let ret = (api.avformat_open_input)(
+            &mut context,
+            name.as_ptr(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        );
+        if ret < 0 {
+            return Err(crate::ffmpeg_source::ffmpeg_err(api, ret));
+        }
+        let ret = (api.avformat_find_stream_info)(context, std::ptr::null_mut());
+        let result = if ret < 0 {
+            Err(crate::ffmpeg_source::ffmpeg_err(api, ret))
+        } else {
+            inspect(&mut *context).ok_or_else(|| "Unsupported media streams".into())
+        };
         (api.avformat_close_input)(&mut context);
         result
+    }
+}
+
+fn dimensions(path: &Path) -> Result<(i32, i32), String> {
+    let api = crate::ffmpeg_source::ffmpeg_api()?;
+    probe(path, |ctx| unsafe {
+        let index = (api.av_find_best_stream)(
+            std::ptr::from_mut(ctx),
+            crate::ffmpeg_dyn::AVMediaType_AVMEDIA_TYPE_VIDEO,
+            -1,
+            -1,
+            std::ptr::null_mut(),
+            0,
+        );
+        if index < 0 {
+            return None;
+        }
+        let par = (*(*ctx.streams.add(index as usize))).codecpar.as_ref()?;
+        Some((par.width, par.height))
+    })
+}
+
+#[derive(PartialEq)]
+struct StreamSignature {
+    codec: crate::ffmpeg_dyn::AVCodecID,
+    time_base: (i32, i32),
+    extra: Vec<u8>,
+    format: i32,
+    dimensions: (i32, i32),
+    aspect: (i32, i32),
+    rate: (i32, i32),
+    colors: [i32; 5],
+    sample_rate: i32,
+    channels: (i32, u64),
+}
+
+struct CopyInfo {
+    streams: Vec<StreamSignature>,
+    audio_quality_matches: bool,
+    audio_start: i64,
+    video_frames: i64,
+}
+
+fn copy_info(path: &Path, ext: &str, settings: &ConvertAudioSettings) -> Result<CopyInfo, String> {
+    use crate::ffmpeg_dyn::*;
+    use crate::ffmpeg_export::ConvertAudioQuality as Q;
+    probe(path, |ctx| unsafe {
+        let video = ext == "mp4";
+        if ctx.nb_streams != if video { 2 } else { 1 } {
+            return None;
+        }
+        let mut streams = Vec::new();
+        let mut audio_quality_matches = false;
+        let mut video_frames = 0;
+        let mut audio_found = false;
+        let mut audio_start = 0;
+        for i in 0..ctx.nb_streams as usize {
+            let stream = (*ctx.streams.add(i)).as_ref()?;
+            let par = stream.codecpar.as_ref()?;
+            let mut channels = (0, 0);
+            if par.codec_type == AVMediaType_AVMEDIA_TYPE_AUDIO && !audio_found {
+                audio_found = true;
+                audio_start = stream.start_time;
+                audio_quality_matches = match (ext, settings.quality) {
+                    ("wav", quality) => {
+                        par.codec_id
+                            == match quality {
+                                Q::None => AVCodecID_AV_CODEC_ID_PCM_S16LE,
+                                Q::WavPcm24 => AVCodecID_AV_CODEC_ID_PCM_S24LE,
+                                Q::WavPcm32 => AVCodecID_AV_CODEC_ID_PCM_S32LE,
+                                Q::WavFloat32 => AVCodecID_AV_CODEC_ID_PCM_F32LE,
+                                _ => return None,
+                            }
+                    }
+                    ("mp3" | "mp4", Q::BitrateKbps(kbps)) => {
+                        if par.codec_id
+                            != if video {
+                                AVCodecID_AV_CODEC_ID_AAC
+                            } else {
+                                AVCodecID_AV_CODEC_ID_MP3
+                            }
+                        {
+                            return None;
+                        }
+                        (par.bit_rate - i64::from(kbps) * 1000).abs() <= 1000
+                    }
+                    _ => return None,
+                };
+                if !video && !audio_quality_matches {
+                    return None;
+                }
+                if par.ch_layout.nb_channels < 1 || par.ch_layout.nb_channels > 2 {
+                    return None;
+                }
+                let mask = if par.ch_layout.order == AVChannelOrder_AV_CHANNEL_ORDER_NATIVE {
+                    par.ch_layout.u.mask
+                } else if par.ch_layout.order == AVChannelOrder_AV_CHANNEL_ORDER_UNSPEC {
+                    0
+                } else {
+                    return None;
+                };
+                channels = (par.ch_layout.nb_channels, mask);
+            } else if video
+                && par.codec_type == AVMediaType_AVMEDIA_TYPE_VIDEO
+                && stream.nb_frames > 0
+                && [
+                    AVCodecID_AV_CODEC_ID_H264,
+                    AVCodecID_AV_CODEC_ID_HEVC,
+                    AVCodecID_AV_CODEC_ID_MPEG4,
+                ]
+                .contains(&par.codec_id)
+            {
+                video_frames = stream.nb_frames;
+            } else {
+                return None;
+            }
+            if par.nb_coded_side_data != 0 || par.extradata_size < 0 {
+                return None;
+            }
+            let extra = if par.extradata_size == 0 {
+                Vec::new()
+            } else {
+                if par.extradata.is_null() {
+                    return None;
+                }
+                std::slice::from_raw_parts(par.extradata, par.extradata_size as usize).to_vec()
+            };
+            streams.push(StreamSignature {
+                codec: par.codec_id,
+                time_base: (stream.time_base.num, stream.time_base.den),
+                extra,
+                format: par.format,
+                dimensions: (par.width, par.height),
+                aspect: (
+                    stream.sample_aspect_ratio.num,
+                    stream.sample_aspect_ratio.den,
+                ),
+                rate: (stream.avg_frame_rate.num, stream.avg_frame_rate.den),
+                colors: [
+                    par.color_range,
+                    par.color_primaries,
+                    par.color_trc,
+                    par.color_space,
+                    par.field_order,
+                ],
+                sample_rate: par.sample_rate,
+                channels,
+            });
+        }
+        (audio_found && (!video || video_frames > 0)).then_some(CopyInfo {
+            streams,
+            audio_quality_matches,
+            audio_start,
+            video_frames,
+        })
+    })
+}
+
+fn validate_copy(
+    path: &Path,
+    ext: &str,
+    settings: &ConvertAudioSettings,
+    total: f64,
+    frames: i64,
+) -> Result<(), String> {
+    if crate::ffmpeg_export::media_duration_seconds(path).is_some_and(|d| (d - total).abs() <= 0.15)
+        && copy_info(path, ext, settings)?.video_frames == frames
+    {
+        Ok(())
+    } else {
+        Err("Copied duration or video frame count differs".into())
     }
 }
 
@@ -106,6 +266,94 @@ pub(crate) fn join(
     };
     let result = (|| {
         report(0);
+        let extension = output
+            .extension()
+            .and_then(|v| v.to_str())
+            .ok_or("Missing output format")?;
+        let ext = extension.to_ascii_lowercase();
+        let staged = work.join(format!("result.{extension}"));
+        let mut original_video = None;
+        if matches!(
+            (video, ext.as_str()),
+            (true, "mp4") | (false, "mp3" | "wav")
+        ) {
+            let copy = (|| -> Result<(), String> {
+                let mut reference = None;
+                let mut frames = 0;
+                let mut matching_audio = true;
+                let mut manifest = String::from("ffconcat version 1.0\n");
+                for input in inputs {
+                    cancelled(&cancel)?;
+                    if !input
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .is_some_and(|s| s.eq_ignore_ascii_case(&ext))
+                    {
+                        return Err("Different container".into());
+                    }
+                    let info = copy_info(input, &ext, settings)?;
+                    if ext == "mp3" && info.audio_start > 0 {
+                        return Err("MP3 has per-file encoder delay".into());
+                    }
+                    if reference.as_ref().is_some_and(|r| r != &info.streams) {
+                        return Err("Different stream parameters".into());
+                    }
+                    reference = Some(info.streams);
+                    matching_audio &= info.audio_quality_matches;
+                    frames += info.video_frames;
+                }
+                for (i, input) in inputs.iter().enumerate() {
+                    cancelled(&cancel)?;
+                    let name = format!("source{i}.{ext}");
+                    let alias = work.join(&name);
+                    // The concat demuxer accepts these generated relative names even when the
+                    // user's path contains quotes. Hard links avoid duplicating large inputs.
+                    if std::fs::hard_link(input, &alias).is_err() {
+                        use std::io::{Read, Write};
+                        let mut src = std::fs::File::open(input).map_err(|e| e.to_string())?;
+                        let mut dst =
+                            std::fs::File::create_new(alias).map_err(|e| e.to_string())?;
+                        let mut buffer = vec![0; 256 * 1024];
+                        loop {
+                            cancelled(&cancel)?;
+                            let count = src.read(&mut buffer).map_err(|e| e.to_string())?;
+                            if count == 0 {
+                                break;
+                            }
+                            dst.write_all(&buffer[..count]).map_err(|e| e.to_string())?;
+                        }
+                    }
+                    manifest.push_str(&format!("file '{name}'\nduration {:.9}\n", durations[i]));
+                }
+                let list = work.join("original.ffconcat");
+                std::fs::write(&list, manifest).map_err(|e| e.to_string())?;
+                if video {
+                    original_video = Some((list.clone(), frames));
+                    if !matching_audio {
+                        return Err("Requested audio bitrate requires encoding".into());
+                    }
+                }
+                crate::ffmpeg_export::segment_media_file(
+                    &list,
+                    &work.join(format!("copy%d.{ext}")),
+                    (total.ceil() as u32).saturating_add(1),
+                    None,
+                    &cancel,
+                    Some(&mut |pct| report(pct.min(90))),
+                )?;
+                std::fs::rename(work.join(format!("copy1.{ext}")), &staged)
+                    .map_err(|e| e.to_string())?;
+                validate_copy(&staged, &ext, settings, total, frames)?;
+                Ok(())
+            })();
+            cancelled(&cancel)?;
+            if copy.is_ok() {
+                std::fs::rename(&staged, output).map_err(|e| e.to_string())?;
+                report(100);
+                return Ok(());
+            }
+            crate::log_debug(&format!("Media join: direct copy unavailable: {copy:?}"));
+        }
         let wav = work.join("joined.wav");
         let mut writer = hound::WavWriter::create(
             &wav,
@@ -157,12 +405,36 @@ pub(crate) fn join(
             completed += durations[index];
         }
         writer.finalize().map_err(|e| e.to_string())?;
-        let extension = output
-            .extension()
-            .and_then(|s| s.to_str())
-            .ok_or("Missing output format")?;
-        let staged = work.join(format!("result.{extension}"));
         if video {
+            let encoded_audio = work.join(if settings.format == ConvertAudioFormat::Mp3 {
+                "audio.mp3"
+            } else {
+                "audio.m4a"
+            });
+            crate::ffmpeg_export::convert_audio_file(
+                &wav,
+                &encoded_audio,
+                settings,
+                Some(cancel.clone()),
+                Some(&mut |pct| report(30 + pct.min(10000) * 20 / 10000)),
+            )?;
+            if let Some((list, frames)) = original_video {
+                let result =
+                    crate::ffmpeg_export::remux_media_file_to_mp4_with_external_audio_stream(
+                        &list,
+                        &encoded_audio,
+                        &staged,
+                        Some(cancel.clone()),
+                        Some(&mut |pct| report(90 + pct.min(100) * 9 / 100)),
+                    )
+                    .and_then(|()| validate_copy(&staged, &ext, settings, total, frames));
+                cancelled(&cancel)?;
+                if result.is_ok() {
+                    std::fs::rename(&staged, output).map_err(|e| e.to_string())?;
+                    report(100);
+                    return Ok(());
+                }
+            }
             let size = dimensions(&inputs[0])?;
             let mut manifest = String::from("ffconcat version 1.0\n");
             let mut done = 0.0;
@@ -177,7 +449,7 @@ pub(crate) fn join(
                     &cancel,
                     &mut |pct| {
                         report(
-                            30 + ((done + durations[index] * pct as f64 / 100.0) / total * 40.0)
+                            50 + ((done + durations[index] * pct as f64 / 100.0) / total * 40.0)
                                 as u32,
                         )
                     },
@@ -190,18 +462,6 @@ pub(crate) fn join(
             }
             let list = work.join("joined.ffconcat");
             std::fs::write(&list, manifest).map_err(|e| e.to_string())?;
-            let encoded_audio = work.join(if settings.format == ConvertAudioFormat::Mp3 {
-                "audio.mp3"
-            } else {
-                "audio.m4a"
-            });
-            crate::ffmpeg_export::convert_audio_file(
-                &wav,
-                &encoded_audio,
-                settings,
-                Some(cancel.clone()),
-                Some(&mut |pct| report(70 + pct.min(10000) * 20 / 10000)),
-            )?;
             crate::ffmpeg_export::remux_media_file_to_mp4_with_external_audio_stream(
                 &list,
                 &encoded_audio,
@@ -259,6 +519,98 @@ mod tests {
             writer.finalize().unwrap();
         }
         (dir, paths)
+    }
+
+    fn codec_packets(path: &Path, media_type: crate::ffmpeg_dyn::AVMediaType) -> Vec<Vec<u8>> {
+        probe(path, |ctx| unsafe {
+            let api = crate::ffmpeg_source::ffmpeg_api().ok()?;
+            let context = std::ptr::from_mut(ctx);
+            let index =
+                (api.av_find_best_stream)(context, media_type, -1, -1, std::ptr::null_mut(), 0);
+            let mut pkt = (api.av_packet_alloc)();
+            let mut packets = Vec::new();
+            while !pkt.is_null() && (api.av_read_frame)(context, pkt) >= 0 {
+                if (*pkt).stream_index == index && (*pkt).size > 0 {
+                    packets.push(
+                        std::slice::from_raw_parts((*pkt).data, (*pkt).size as usize).to_vec(),
+                    );
+                }
+                (api.av_packet_unref)(pkt);
+            }
+            (api.av_packet_free)(&mut pkt);
+            Some(packets)
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn five_mp3s_keep_their_packets_at_the_requested_bitrate() {
+        let (dir, files) = fixture();
+        let settings = ConvertAudioSettings {
+            format: ConvertAudioFormat::Mp3,
+            quality: ConvertAudioQuality::BitrateKbps(128),
+        };
+        let mut inputs = Vec::new();
+        let mut packets = Vec::new();
+        for index in 0..5 {
+            let path = dir.join(format!("clip {index}'s.mp3"));
+            crate::ffmpeg_export::convert_audio_file(&files[0], &path, &settings, None, None)
+                .unwrap();
+            // Simulate independent CBR recordings without per-file encoder delay metadata.
+            let frames = codec_packets(&path, crate::ffmpeg_dyn::AVMediaType_AVMEDIA_TYPE_AUDIO);
+            std::fs::write(&path, frames.concat()).unwrap();
+            packets.extend(frames);
+            inputs.push(path);
+        }
+        let output = dir.join("joined.mp3");
+        join(
+            &inputs,
+            &output,
+            &settings,
+            false,
+            Arc::new(AtomicBool::new(false)),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert!(!packets.is_empty());
+        assert!(
+            codec_packets(&output, crate::ffmpeg_dyn::AVMediaType_AVMEDIA_TYPE_AUDIO) == packets
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn compatible_wavs_keep_every_original_sample() {
+        let (dir, files) = fixture();
+        let file = &files[0];
+        let output = dir.join("joined.wav");
+        join(
+            &[file.clone(), file.clone()],
+            &output,
+            &ConvertAudioSettings {
+                format: ConvertAudioFormat::Wav,
+                quality: ConvertAudioQuality::None,
+            },
+            false,
+            Arc::new(AtomicBool::new(false)),
+            &mut |_| {},
+        )
+        .unwrap();
+        let input = hound::WavReader::open(file).unwrap();
+        let result = hound::WavReader::open(output).unwrap();
+        assert_eq!(input.spec(), result.spec());
+        let original: Vec<_> = input
+            .into_samples::<i16>()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            result
+                .into_samples::<i16>()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap(),
+            original.repeat(2)
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -412,6 +764,51 @@ mod tests {
             )
             .unwrap();
             videos.push(video);
+        }
+        let source = &videos[0];
+        let kbps = probe(source, |ctx| unsafe {
+            (0..ctx.nb_streams as usize).find_map(|i| {
+                let p = &*(*(*ctx.streams.add(i))).codecpar;
+                (p.codec_type == crate::ffmpeg_dyn::AVMediaType_AVMEDIA_TYPE_AUDIO)
+                    .then_some((p.bit_rate / 1000) as u32)
+            })
+        })
+        .unwrap();
+        for bitrate in [kbps, kbps + 64] {
+            let output = dir.join(format!("same-{bitrate}.mp4"));
+            join(
+                &vec![source.clone(); 5],
+                &output,
+                &ConvertAudioSettings {
+                    quality: ConvertAudioQuality::BitrateKbps(bitrate),
+                    ..settings
+                },
+                true,
+                flag.clone(),
+                &mut |_| {},
+            )
+            .unwrap();
+            let v = crate::ffmpeg_dyn::AVMediaType_AVMEDIA_TYPE_VIDEO;
+            let packets = codec_packets(source, v);
+            let joined = codec_packets(&output, v);
+            assert!(!packets.is_empty());
+            assert!(
+                joined
+                    .iter()
+                    .eq(packets.iter().cycle().take(5 * packets.len())),
+                "video packets changed at {bitrate} kb/s"
+            );
+            if bitrate == kbps {
+                let a = crate::ffmpeg_dyn::AVMediaType_AVMEDIA_TYPE_AUDIO;
+                let original = codec_packets(source, a);
+                let joined = codec_packets(&output, a);
+                assert!(
+                    joined
+                        .iter()
+                        .eq(original.iter().cycle().take(5 * original.len())),
+                    "audio packets changed"
+                );
+            }
         }
         for ext in ["mp4", "avi", "mov"] {
             let output = dir.join(format!("joined.{ext}"));

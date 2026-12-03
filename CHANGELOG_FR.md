@@ -1,12 +1,17 @@
 # Journal des modifications
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. Dans SonarTube, si le changement de piste audio sur YouTube échoue au premier essai, SonarPad réessaie automatiquement avec un autre lien vers la même piste. Cela facilite notamment le passage de la version originale anglaise à l’audiodescription en anglais et inversement.
 2. Le menu Fichier permet de diviser le document ouvert en fichiers .txt numérotés. Choisissez de 2 à 10 parties ou un nombre de caractères par partie. Les deux modes acceptent aussi une valeur personnalisée.
 3. Lorsqu’un fichier audio ou vidéo local est ouvert, le menu Lecture permet de le diviser en 2 à 10 parties ou de saisir un autre nombre. Une fois la division terminée, appuyez sur OK pour revenir au fichier d’origine.
 4. Lors de la création d’une audiodescription, SonarPad conserve vos instructions facultatives pour Gemini jusqu’à ce que vous les modifiiez ou les effaciez, même si vous fermez la fenêtre avant de lancer la création.
 5. La recherche de voyages de SonarPad Mobile est désormais disponible sur Windows. Vous pouvez chercher un trajet en train, en avion, en autocar ou en ferry, choisir celui qui vous convient et acheter votre billet sur Omio. SonarPad ne perçoit aucune commission sur les achats et n’utilise pas vos recherches pour vous suivre.
+6. Le menu Outils permet de rechercher des concerts, des séances de cinéma, des rencontres sportives et d’autres événements. Filtrez par pays, ville, catégorie ou date, puis ouvrez un événement pour consulter les billets disponibles.
+7. Avec DailyEmotion, vous pouvez rechercher des vidéos et des chaînes, lire les vidéos et les ajouter à vos favoris, comme dans SonarTube. Le nom est un jeu de mots voulu par l’auteur.
+8. Lorsque vous assemblez des vidéos MP4 compatibles, SonarPad conserve la qualité vidéo d’origine et ne réencode le son que si le débit choisi l’exige. Les fichiers MP3 et WAV compatibles peuvent aussi être assemblés sans réencodage. Si l’assemblage direct échoue, SonarPad réessaie avec réencodage.
+9. Lors de la conversion, vous pouvez conserver la qualité vidéo originale ou choisir 1080p, 720p, 480p ou 360p pour réduire la taille du fichier, même en gardant le format MP4.
+10. Cinéma peut désormais lire les bandes-annonces YouTube dont le son et la vidéo sont séparés. Si une bande-annonce est indisponible dans votre pays ou si aucun format ne peut être lu, SonarPad en indique la raison.
 
 Version 0.9.35 – 2026-11-30
 

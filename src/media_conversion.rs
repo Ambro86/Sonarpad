@@ -33,6 +33,36 @@ fn check_cancel(cancel: &AtomicBool) -> Result<(), String> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VideoQuality {
+    Original,
+    FullHd,
+    Hd,
+    Sd,
+    Compact,
+}
+
+impl VideoQuality {
+    fn encoding(self, width: i32, height: i32) -> (i32, i32, i32) {
+        let (long, short, quantizer) = match self {
+            Self::Original => return ((width + 1) & !1, (height + 1) & !1, 4),
+            Self::FullHd => (1920, 1080, 6),
+            Self::Hd => (1280, 720, 8),
+            Self::Sd => (854, 480, 11),
+            Self::Compact => (640, 360, 15),
+        };
+        let scale = (f64::from(long) / f64::from(width.max(height)))
+            .min(f64::from(short) / f64::from(width.min(height)))
+            .min(1.0);
+        (
+            ((f64::from(width) * scale).round() as i32 & !1).max(2),
+            ((f64::from(height) * scale).round() as i32 & !1).max(2),
+            quantizer,
+        )
+    }
+}
+
+#[cfg(test)]
 /// Stage every output beside its destination; errors/cancellation never replace an existing file.
 pub(crate) fn convert(
     input: &Path,
@@ -44,7 +74,7 @@ pub(crate) fn convert(
     progress: &mut dyn FnMut(u32),
 ) -> Result<(), String> {
     convert_with_preferred_audio_stream(
-        input, output, settings, video, image, cancel, progress, None,
+        input, output, settings, video, image, cancel, progress, None, None,
     )
 }
 
@@ -58,6 +88,7 @@ pub(crate) fn convert_with_preferred_audio_stream(
     cancel: Arc<AtomicBool>,
     progress: &mut dyn FnMut(u32),
     preferred_audio_stream_index: Option<i32>,
+    video_quality: Option<VideoQuality>,
 ) -> Result<(), String> {
     if same_file(input, output) || image.is_some_and(|image| same_file(image, output)) {
         return Err("Input and output must be different files".to_string());
@@ -109,13 +140,35 @@ pub(crate) fn convert_with_preferred_audio_stream(
             };
             // Each pass contributes its actual processed fraction, not elapsed wall time.
             let video_share = if has_audio { 33 } else { 99 };
-            encode_video(
-                visual_source,
-                &video_file,
-                still_duration,
-                &cancel,
-                &mut |pct| report(pct.min(100) * video_share / 100),
-            )?;
+            let mut video_progress = |pct: u32| report(pct.min(100) * video_share / 100);
+            let copied = if has_video && video_quality == Some(VideoQuality::Original) {
+                crate::ffmpeg_export::copy_conversion_video(
+                    input,
+                    &video_file,
+                    &cancel,
+                    &mut video_progress,
+                )
+                .inspect_err(|error| {
+                    crate::log_debug(&format!(
+                        "Convert media: encoding video after copy failed: {error}"
+                    ))
+                })
+                .is_ok()
+            } else {
+                false
+            };
+            check_cancel(&cancel)?;
+            if !copied {
+                encode_video_with_quality(
+                    visual_source,
+                    &video_file,
+                    still_duration,
+                    None,
+                    video_quality.unwrap_or(VideoQuality::Original),
+                    &cancel,
+                    &mut video_progress,
+                )?;
+            }
             if has_audio {
                 crate::ffmpeg_export::convert_audio_file_with_preferred_stream(
                     input,
@@ -167,6 +220,7 @@ fn ffcheck(api: &FfmpegApi, result: i32) -> Result<(), String> {
 }
 
 // All allocations are released after the closure, including on early error or cancellation.
+#[cfg(test)]
 fn encode_video(
     input: &Path,
     output: &Path,
@@ -182,6 +236,26 @@ pub(crate) fn encode_video_sized(
     output: &Path,
     still_duration: Option<f64>,
     dimensions: Option<(i32, i32)>,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u32),
+) -> Result<(), String> {
+    encode_video_with_quality(
+        input,
+        output,
+        still_duration,
+        dimensions,
+        VideoQuality::Original,
+        cancel,
+        progress,
+    )
+}
+
+fn encode_video_with_quality(
+    input: &Path,
+    output: &Path,
+    still_duration: Option<f64>,
+    dimensions: Option<(i32, i32)>,
+    quality: VideoQuality,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(u32),
 ) -> Result<(), String> {
@@ -260,8 +334,10 @@ pub(crate) fn encode_video_sized(
             if stream.is_null() {
                 return Err("Video stream allocation failed".to_string());
             }
-            (*encoder).width = (dimensions.map_or((*decoder).width, |d| d.0) + 1) & !1;
-            (*encoder).height = (dimensions.map_or((*decoder).height, |d| d.1) + 1) & !1;
+            let (width, height) = dimensions.unwrap_or(((*decoder).width, (*decoder).height));
+            let (width, height, quantizer) = quality.encoding(width, height);
+            (*encoder).width = width;
+            (*encoder).height = height;
             (*encoder).pix_fmt = AVPixelFormat_AV_PIX_FMT_YUV420P;
             (*encoder).time_base = AVRational { num: 1, den: 30000 };
             (*encoder).framerate = if still_duration.is_some() {
@@ -293,7 +369,7 @@ pub(crate) fn encode_video_sized(
             (*encoder).gop_size = 12;
             (*encoder).max_b_frames = 0;
             (*encoder).flags |= 1 << 1; // AV_CODEC_FLAG_QSCALE, matching Mobile q=4.
-            (*encoder).global_quality = 4 * 118;
+            (*encoder).global_quality = quantizer * 118;
             if (*(*destination).oformat).flags & 0x40 != 0 {
                 (*encoder).flags |= 1 << 22;
             }
@@ -764,6 +840,7 @@ mod tests {
             cancel,
             &mut |_| {},
             tracks.first().map(|track| track.index),
+            None,
         )
         .unwrap();
         assert!(crate::ffmpeg_source::has_real_video_stream(&output).unwrap());
@@ -963,8 +1040,10 @@ mod tests {
         writer.finalize().unwrap();
         // Odd-sized BMP exercises the padding needed for YUV420P video.
         let image = dir.join("cover.bmp");
-        let width = 31_u32;
-        let height = 23_u32;
+        write_test_bitmap(&image, 31, 23);
+        (dir, audio, image)
+    }
+    fn write_test_bitmap(image: &Path, width: u32, height: u32) {
         let row = (width * 3 + 3) & !3;
         let size = 54 + row * height;
         let mut bmp = vec![0_u8; size as usize];
@@ -976,9 +1055,73 @@ mod tests {
         bmp[22..26].copy_from_slice(&height.to_le_bytes());
         bmp[26..28].copy_from_slice(&1_u16.to_le_bytes());
         bmp[28..30].copy_from_slice(&24_u16.to_le_bytes());
-        bmp[54..].fill(120);
-        std::fs::write(&image, bmp).unwrap();
-        (dir, audio, image)
+        let mut noise = 1u32;
+        for byte in &mut bmp[54..] {
+            noise = noise.wrapping_mul(1664525).wrapping_add(1013904223);
+            *byte = (noise >> 24) as u8;
+        }
+        std::fs::write(image, bmp).unwrap();
+    }
+
+    #[test]
+    fn video_quality_presets_keep_audio_and_reduce_mp4_size() {
+        let (dir, audio, cover) = fixtures();
+        write_test_bitmap(&cover, 1920, 1080);
+        let source = dir.join("source.mp4");
+        let settings = ConvertAudioSettings {
+            format: ConvertAudioFormat::Aac,
+            quality: ConvertAudioQuality::BitrateKbps(96),
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        super::convert(
+            &audio,
+            &source,
+            &settings,
+            true,
+            Some(&cover),
+            cancel.clone(),
+            &mut |_| {},
+        )
+        .unwrap();
+        let initial_duration = media_duration_seconds(&source).unwrap();
+        let mut previous_bytes = u64::MAX;
+        for (quality, width, height) in [
+            (VideoQuality::Original, 1920, 1080),
+            (VideoQuality::FullHd, 1920, 1080),
+            (VideoQuality::Hd, 1280, 720),
+            (VideoQuality::Sd, 852, 480),
+            (VideoQuality::Compact, 640, 360),
+        ] {
+            let path = dir.join(format!("result-{width}-{previous_bytes}.mp4"));
+            super::convert_with_preferred_audio_stream(
+                &source,
+                &path,
+                &settings,
+                true,
+                None,
+                cancel.clone(),
+                &mut |_| {},
+                None,
+                Some(quality),
+            )
+            .unwrap();
+            let frames = crate::media_cutter_export::test_video_frames(&path).unwrap();
+            assert!(!frames.is_empty() && frames.iter().all(|f| f.0 == width && f.1 == height));
+            assert_eq!(
+                crate::ffmpeg_source::list_audio_streams(&path)
+                    .unwrap()
+                    .len(),
+                1
+            );
+            assert!((media_duration_seconds(&path).unwrap() - initial_duration).abs() <= 0.15);
+            let bytes = std::fs::metadata(&path).unwrap().len();
+            eprintln!("Video quality test: {width}x{height}, {bytes} bytes");
+            assert!(bytes < previous_bytes);
+            previous_bytes = bytes;
+        }
+        assert_eq!(VideoQuality::Hd.encoding(2160, 3840), (720, 1280, 8));
+        assert_eq!(VideoQuality::Compact.encoding(320, 180), (320, 180, 15));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

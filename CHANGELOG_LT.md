@@ -1,12 +1,17 @@
 # Pakeitimų žurnalas
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. Jei „SonarTube“ nepavyksta iš pirmo karto perjungti „YouTube“ garso takelio, „SonarPad“ automatiškai išbando kitą to paties takelio nuorodą. Tai padeda, pavyzdžiui, perjungiant originalų anglišką garsą į garsinį vaizdavimą anglų kalba ir atvirkščiai.
 2. Meniu „Failas“ atvertą dokumentą galima padalyti į sunumeruotus .txt failus. Pasirinkite nuo 2 iki 10 dalių arba simbolių skaičių vienoje dalyje. Abiem atvejais galite įvesti savo reikšmę.
 3. Atvertą vietinį garso ar vaizdo failą atkūrimo meniu galite padalyti į 2–10 dalių arba įvesti kitą dalių skaičių. Baigę paspauskite „Gerai“, kad grįžtumėte į pradinį failą.
 4. Kuriant garsinį vaizdavimą, SonarPad įsimena pasirinktinius nurodymus, skirtus Gemini, kol juos pakeisite arba ištrinsite. Jie išlieka ir užvėrus langą prieš pradedant kurti.
 5. „SonarPad Mobile“ kelionių paieška dabar veikia ir „Windows“. Galite ieškoti traukinių, skrydžių, autobusų ir keltų, pasirinkti tinkamą reisą ir įsigyti bilietą „Omio“ svetainėje. „SonarPad“ negauna komisinių už pirkinius ir nenaudoja jūsų paieškų jūsų veiklai sekti.
+6. Meniu „Įrankiai“ galite ieškoti koncertų, kino seansų, sporto varžybų ir kitų renginių. Filtruokite pagal šalį, miestą, kategoriją ar datą ir atverkite renginį, kad peržiūrėtumėte bilietus.
+7. Naudodami „DailyEmotion“ galite ieškoti vaizdo įrašų ir kanalų, leisti įrašus ir įtraukti juos į mėgstamiausiųjų sąrašą, kaip ir „SonarTube“. Pavadinimas yra autoriaus sumanytas žodžių žaismas.
+8. Jungiant suderinamus MP4 vaizdo įrašus išsaugoma pradinė vaizdo kokybė, o garsas perkoduojamas tik tada, kai to reikia dėl pasirinktos bitų spartos. Suderinamus MP3 ir WAV failus taip pat galima sujungti neperkoduojant. Jei tiesiogiai sujungti nepavyksta, „SonarPad“ bando dar kartą perkoduodama.
+9. Konvertuodami failus galite išlaikyti pradinę vaizdo kokybę arba pasirinkti 1080p, 720p, 480p ar 360p, kad failas būtų mažesnis, net jei paliekate MP4 formatą.
+10. Kino skiltyje dabar galima leisti „YouTube“ anonsus su atskirais garso ir vaizdo takeliais. Jei anonsas jūsų šalyje nepasiekiamas arba nėra tinkamo formato, „SonarPad“ nurodo priežastį.
 
 Version 0.9.35 – 2026-11-30
 

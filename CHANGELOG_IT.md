@@ -1,6 +1,6 @@
 # Changelog
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. In SonarTube, se il cambio di traccia audio su YouTube non riesce al primo tentativo, SonarPad riprova automaticamente con un collegamento alternativo alla stessa traccia. Questo permette, ad esempio, di passare dall’audio originale inglese all’audiodescrizione in inglese e viceversa.
 2. Ripristinato il filtro per lettere iniziali nella ricerca delle audiodescrizioni SonarPad.
@@ -8,6 +8,11 @@ Version 0.9.36 – 2026-11-30
 4. Con un file audio o video locale aperto, scegli «Dividi file media» dal menu Riproduci. Puoi scegliere da 2 a 10 parti o inserire un numero personalizzato. Al termine, premi OK per tornare al file originale.
 5. In «Crea audiodescrizione», SonarPad ricorda le istruzioni facoltative per Gemini finché non le modifichi o le cancelli, anche se chiudi la finestra senza avviare la creazione.
 6. «Ricerca viaggi», già disponibile su SonarPad Mobile, arriva anche su Windows. Puoi cercare treni, voli, pullman e traghetti, scegliere la soluzione che preferisci e completare l’acquisto su Omio. SonarPad non riceve commissioni sugli acquisti e non usa le tue ricerche per tracciarti.
+7. Dal menu Strumenti puoi cercare concerti, proiezioni al cinema, eventi sportivi e altre manifestazioni. Filtra per paese, città, categoria o data e apri un evento per consultare i biglietti disponibili.
+8. Con DailyEmotion puoi cercare video e canali, riprodurre i video e salvarli nei preferiti, come in SonarTube. Il nome è un gioco di parole voluto dall’autore.
+9. Quando unisci video MP4 compatibili, SonarPad conserva la qualità video originale e ricodifica l’audio solo se lo richiede il bitrate scelto. Anche i file MP3 e WAV compatibili possono essere uniti senza ricodifica. Se l’unione diretta non riesce, SonarPad riprova con la ricodifica.
+10. In «Converti file» puoi mantenere la qualità video originale oppure scegliere 1080p, 720p, 480p o 360p per ottenere un video più leggero, anche mantenendo il formato MP4.
+11. In Cinema è stata migliorata la riproduzione dei trailer di YouTube, anche quando audio e video sono su tracce separate. Se il trailer non è disponibile nel tuo Paese o manca un formato riproducibile, SonarPad indica il motivo.
 
 Version 0.9.35 – 2026-11-30
 

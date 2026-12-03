@@ -1,12 +1,17 @@
 # Changelog
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. Si el cambio de pista de audio de YouTube en SonarTube falla al primer intento, SonarPad vuelve a intentarlo automáticamente con un enlace alternativo a la misma pista. Esto facilita, por ejemplo, el cambio entre el audio original en inglés y la audiodescripción en inglés.
 2. Desde el menú Archivo puedes dividir el documento abierto en archivos .txt numerados. Elige entre 2 y 10 partes o un número de caracteres por parte. Ambos modos admiten valores personalizados.
 3. Con un archivo local de audio o vídeo abierto, usa el menú Reproducir para dividirlo en entre 2 y 10 partes o introducir otra cantidad. Al terminar, pulsa Aceptar para volver al archivo original.
 4. Al crear una audiodescripción, SonarPad recuerda tus instrucciones opcionales para Gemini hasta que las cambies o las borres, incluso si cierras la ventana antes de empezar.
 5. La búsqueda de viajes de SonarPad Mobile ya está disponible en Windows. Puedes buscar trenes, vuelos, autobuses y ferris, elegir el trayecto que prefieras y comprar el billete en Omio. SonarPad no recibe comisiones por las compras ni utiliza tus búsquedas para rastrearte.
+6. Desde el menú Herramientas puedes buscar conciertos, sesiones de cine, eventos deportivos y otros espectáculos. Filtra por país, ciudad, categoría o fecha y abre un evento para consultar las entradas disponibles.
+7. Con DailyEmotion puedes buscar vídeos y canales, reproducir los vídeos y guardarlos en tus favoritos, como en SonarTube. El nombre es un juego de palabras elegido por el autor.
+8. Al unir vídeos MP4 compatibles, SonarPad conserva la calidad de vídeo original y solo recodifica el audio si lo requiere la tasa de bits elegida. También puedes unir archivos MP3 y WAV compatibles sin recodificarlos. Si la unión directa falla, SonarPad vuelve a intentarlo con recodificación.
+9. Al convertir archivos puedes mantener la calidad de vídeo original o elegir 1080p, 720p, 480p o 360p para reducir el tamaño, incluso si mantienes el formato MP4.
+10. Cine ahora reproduce tráileres de YouTube con pistas de audio y vídeo separadas. Si un tráiler no está disponible en tu país o no tiene un formato reproducible, SonarPad indica el motivo.
 
 Version 0.9.35 – 2026-11-30
 

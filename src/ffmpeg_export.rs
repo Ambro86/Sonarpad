@@ -49,9 +49,9 @@ struct HlsProgressEstimate {
     total_duration_us: i64,
 }
 
-struct HlsRecordingInputs {
-    video_url: String,
-    audio_url: String,
+pub(crate) struct HlsRecordingInputs {
+    pub video_url: String,
+    pub audio_url: String,
 }
 
 struct HlsAudioRendition {
@@ -674,6 +674,42 @@ pub fn segment_media_file(
         Some(cancel),
         progress,
     )
+}
+
+pub(crate) fn copy_conversion_video(
+    input: &Path,
+    output: &Path,
+    cancel: &Arc<AtomicBool>,
+    progress: &mut dyn FnMut(u32),
+) -> Result<(), String> {
+    let duration = media_duration_seconds(input)
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .ok_or("Unknown video duration")?;
+    let dir = tempfile::tempdir_in(output.parent().unwrap_or(Path::new(".")))
+        .map_err(|e| e.to_string())?;
+    let ext = output
+        .extension()
+        .and_then(|v| v.to_str())
+        .ok_or("Missing video format")?;
+    segment_media_file_inner(
+        input,
+        &dir.path().join(format!("part%d.{ext}")),
+        (duration.ceil() as u32).saturating_add(1),
+        0,
+        SegmentMediaOptions {
+            video_only: true,
+            ..Default::default()
+        },
+        Some(cancel),
+        Some(progress),
+    )?;
+    let part = dir.path().join(format!("part0.{ext}"));
+    if !media_duration_seconds(&part).is_some_and(|d| (duration - d).abs() <= 0.15)
+        || !crate::ffmpeg_source::has_real_video_stream(&part)?
+    {
+        return Err("Incomplete video copy".into());
+    }
+    std::fs::rename(part, output).map_err(|e| e.to_string())
 }
 
 pub(crate) fn segment_media_file_for_analysis(
@@ -3878,6 +3914,16 @@ fn resolve_hls_recording_inputs(
         return None;
     }
 
+    parse_hls_inputs(&playlist, prefer_audio_description, |uri| {
+        resolve_hls_child_url(input_url, uri)
+    })
+}
+
+pub(crate) fn parse_hls_inputs(
+    playlist: &str,
+    prefer_audio_description: bool,
+    resolve: impl Fn(&str) -> String,
+) -> Option<HlsRecordingInputs> {
     let mut audio_renditions = Vec::new();
     let mut variants = Vec::new();
     let mut pending_variant_attributes: Option<Vec<(String, String)>> = None;
@@ -3922,7 +3968,7 @@ fn resolve_hls_recording_inputs(
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(0);
         variants.push(HlsVideoVariant {
-            url: resolve_hls_child_url(input_url, trimmed),
+            url: resolve(trimmed),
             bandwidth_bits_per_sec,
             audio_group: hls_attribute(&attributes, "AUDIO").map(|value| value.to_string()),
         });
@@ -3938,17 +3984,8 @@ fn resolve_hls_recording_inputs(
             select_hls_audio_rendition(&audio_renditions, group_id, prefer_audio_description)
         })
         .and_then(|rendition| rendition.uri.as_deref())
-        .map(|uri| resolve_hls_child_url(input_url, uri))
+        .map(resolve)
         .unwrap_or_else(|| selected_variant.url.clone());
-
-    log_debug(&format!(
-        "FFmpeg HLS recording inputs: master={} video={} audio={} bandwidth_bps={} prefer_audio_description={}",
-        input_url,
-        selected_variant.url,
-        audio_url,
-        selected_variant.bandwidth_bits_per_sec,
-        prefer_audio_description
-    ));
 
     Some(HlsRecordingInputs {
         video_url: selected_variant.url,

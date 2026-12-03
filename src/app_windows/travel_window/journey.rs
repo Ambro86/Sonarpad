@@ -129,18 +129,18 @@ impl Flow {
     pub fn journeys(&mut self) -> TravelResult<()> {
         let mut prefs = self.get("preferences", &[])?;
         if prefs["accepted"] != true {
-            let message = (1..=5)
-                .map(|i| self.t(&format!("welcome{i}")).to_owned())
-                .collect::<Vec<_>>()
-                .join("\n");
             let a = self.page(
                 self.t("title"),
                 vec![
-                    Field::note(&message),
+                    Field::read_only_text(
+                        "notice",
+                        &["welcome1", "welcome2", "welcome3", "welcome4", "welcome5"]
+                            .map(|k| self.t(k)),
+                    ),
                     Field::button("accept", self.t("accept")),
                     Field::button("decline", self.t("decline")),
                 ],
-                "accept",
+                "notice",
                 "accept",
             )?;
             if a.action == "decline" {

@@ -1,12 +1,17 @@
 # Catatan perubahan
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. Jika pergantian trek audio YouTube di SonarTube gagal pada percobaan pertama, SonarPad otomatis mencoba tautan lain untuk trek yang sama. Ini membantu saat beralih antara audio asli berbahasa Inggris dan deskripsi audio berbahasa Inggris, misalnya.
 2. Dari menu File, Anda dapat membagi dokumen yang terbuka menjadi file .txt bernomor. Pilih 2 hingga 10 bagian atau jumlah karakter per bagian. Kedua mode juga menerima nilai khusus.
 3. Saat file audio atau video lokal terbuka, gunakan menu pemutaran untuk membaginya menjadi 2 hingga 10 bagian atau masukkan jumlah lain. Setelah selesai, tekan OK untuk kembali ke file asli.
 4. Saat membuat deskripsi audio, SonarPad mengingat petunjuk opsional untuk Gemini sampai Anda mengubah atau menghapusnya, meskipun Anda menutup jendela sebelum memulai.
 5. Fitur pencarian perjalanan dari SonarPad Mobile kini tersedia di Windows. Anda dapat mencari kereta, penerbangan, bus, dan feri, memilih perjalanan, lalu membeli tiket di Omio. SonarPad tidak menerima komisi atas pembelian dan tidak menggunakan pencarian Anda untuk melacak aktivitas Anda.
+6. Dari menu Alat, Anda dapat mencari konser, pemutaran film, pertandingan olahraga, dan acara lainnya. Filter menurut negara, kota, kategori, atau tanggal, lalu buka acara untuk melihat pilihan tiket.
+7. Dengan DailyEmotion, Anda dapat mencari video dan kanal, memutar video, dan menyimpannya ke favorit seperti di SonarTube. Namanya merupakan permainan kata yang sengaja dipilih oleh pembuatnya.
+8. Saat menggabungkan video MP4 yang kompatibel, SonarPad mempertahankan kualitas video asli dan hanya mengodekan ulang audio jika laju bit yang dipilih mengharuskannya. Berkas MP3 dan WAV yang kompatibel juga dapat digabungkan tanpa pengodean ulang. Jika penggabungan langsung gagal, SonarPad mencoba lagi dengan pengodean ulang.
+9. Saat mengonversi berkas, Anda dapat mempertahankan kualitas video asli atau memilih 1080p, 720p, 480p, atau 360p untuk memperkecil ukuran berkas, termasuk saat tetap menggunakan format MP4.
+10. Bioskop kini dapat memutar cuplikan YouTube dengan trek audio dan video terpisah. Jika cuplikan tidak tersedia di negara Anda atau tidak memiliki format yang dapat diputar, SonarPad menjelaskan alasannya.
 
 Version 0.9.35 – 2026-11-30
 

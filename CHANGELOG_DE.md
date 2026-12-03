@@ -1,12 +1,17 @@
 # Änderungsprotokoll
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. Wenn der Wechsel der YouTube-Tonspur in SonarTube beim ersten Versuch fehlschlägt, versucht es SonarPad automatisch über einen anderen Stream derselben Tonspur. Das hilft zum Beispiel beim Wechsel zwischen englischem Originalton und englischer Audiodeskription.
 2. Über das Menü Datei lässt sich das geöffnete Dokument in nummerierte .txt-Dateien aufteilen. Wählen Sie 2 bis 10 Teile oder eine Zeichenzahl pro Teil. Für beide Optionen können Sie auch einen eigenen Wert eingeben.
 3. Eine geöffnete lokale Audio- oder Videodatei lässt sich über das Menü Wiedergabe in 2 bis 10 Teile aufteilen. Sie können auch eine eigene Anzahl eingeben. Mit OK kehren Sie anschließend zur ursprünglichen Datei zurück.
 4. Beim Erstellen einer Audiodeskription merkt sich SonarPad die optionalen Anweisungen für Gemini, bis Sie sie ändern oder löschen. Das gilt auch, wenn Sie das Fenster vor dem Start schließen.
 5. Die Reisesuche aus SonarPad Mobile gibt es jetzt auch unter Windows. Du kannst nach Zug-, Flug-, Fernbus- und Fährverbindungen suchen, eine Verbindung auswählen und dein Ticket bei Omio kaufen. SonarPad erhält für Käufe keine Provision und nutzt deine Suchanfragen nicht, um dich zu verfolgen.
+6. Im Menü Werkzeuge können Sie nach Konzerten, Kinovorstellungen, Sportveranstaltungen und weiteren Events suchen. Filtern Sie nach Land, Stadt, Kategorie oder Datum und öffnen Sie eine Veranstaltung, um die Ticketoptionen anzuzeigen.
+7. Mit DailyEmotion kannst du nach Videos und Kanälen suchen, Videos abspielen und sie wie in SonarTube als Favoriten speichern. Der Autor hat den Namen bewusst als Wortspiel gewählt.
+8. Beim Zusammenfügen kompatibler MP4-Videos bleibt die ursprüngliche Videoqualität erhalten. SonarPad kodiert den Ton nur neu, wenn die gewählte Bitrate dies erfordert. Auch kompatible MP3- und WAV-Dateien lassen sich ohne Neukodierung zusammenfügen. Schlägt das direkte Zusammenfügen fehl, versucht SonarPad es mit Neukodierung erneut.
+9. Beim Konvertieren kannst du die ursprüngliche Videoqualität beibehalten oder 1080p, 720p, 480p oder 360p wählen, um die Dateigröße zu verringern. Das ist auch möglich, wenn das Format MP4 bleibt.
+10. Kino spielt jetzt YouTube-Trailer mit getrennten Audio- und Videospuren ab. Wenn ein Trailer in deinem Land nicht verfügbar ist oder kein abspielbares Format vorliegt, nennt SonarPad den Grund.
 
 Version 0.9.35 – 2026-11-30
 

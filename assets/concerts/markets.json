@@ -1,0 +1,228 @@
+[
+  {
+    "country": "IT",
+    "host": "www.ticketone.it",
+    "web": "web__ticketone-it",
+    "partner": "ITT",
+    "language": "it",
+    "category": "Concerti",
+    "categories": [
+      "Altre manifestazioni",
+      "Cinema",
+      "Concerti",
+      "Eventi Internazionali",
+      "Mostre e Musei",
+      "Sport",
+      "Teatro"
+    ]
+  },
+  {
+    "country": "DE",
+    "host": "www.eventim.de",
+    "web": "web__eventim-de",
+    "partner": "EVE",
+    "language": "de",
+    "category": "Konzerte",
+    "categories": [
+      "Freizeit",
+      "Humor",
+      "Konzerte",
+      "Kultur",
+      "Musical & Show",
+      "Sport",
+      "Ticket-Gutschein",
+      "VIP & Extras"
+    ]
+  },
+  {
+    "country": "AT",
+    "host": "www.oeticket.com",
+    "web": "web__oeticket-at",
+    "partner": "EOE",
+    "language": "de",
+    "category": "Konzerte",
+    "categories": [
+      "Freizeit",
+      "Gutscheine",
+      "Kabarett & Comedy",
+      "Konzerte",
+      "Kultur",
+      "Musical & Show",
+      "Sport"
+    ]
+  },
+  {
+    "country": "CH",
+    "host": "www.ticketcorner.ch",
+    "web": "web__ticketcorner-ch",
+    "partner": "TCS",
+    "language": "de",
+    "category": "Musik",
+    "categories": [
+      "Freizeit",
+      "Gutscheine",
+      "Kultur",
+      "Musik",
+      "Sport",
+      "Unterhaltung",
+      "VIP & Hospitality"
+    ]
+  },
+  {
+    "country": "ES",
+    "host": "www.entradas.com",
+    "web": "web__entradas-com",
+    "partner": "EES",
+    "language": "es",
+    "category": "Conciertos y festivales",
+    "categories": [
+      "Actividades y otros eventos",
+      "Conciertos y festivales",
+      "Deportes",
+      "Discotecas y Fiestas",
+      "Exposiciones y parques",
+      "Infantil y familiar",
+      "Musicales y shows",
+      "Planes y promociones",
+      "Teatro"
+    ]
+  },
+  {
+    "country": "GB",
+    "host": "www.eventim.co.uk",
+    "web": "web__eventim-co-uk",
+    "partner": "EUK",
+    "language": "en",
+    "category": "Music",
+    "categories": [
+      "Comedy",
+      "Exhibitions & Immersive",
+      "Family & Attractions",
+      "Festive and Seasonal",
+      "Music",
+      "Sport",
+      "Theatre, Arts & Talks"
+    ]
+  },
+  {
+    "country": "NL",
+    "host": "www.eventim.nl",
+    "web": "web__eventim-nl",
+    "partner": "ENL",
+    "language": "nl",
+    "category": "Concerten",
+    "categories": [
+      "België",
+      "Concerten",
+      "Extra's",
+      "Familie",
+      "Festivals",
+      "Meer events",
+      "Musicals",
+      "Over de grens",
+      "Podium & Cultuur",
+      "Shows",
+      "Winterse uitjes"
+    ]
+  },
+  {
+    "country": "PL",
+    "host": "www.eventim.pl",
+    "web": "web__eventim-pl",
+    "partner": "PLE",
+    "language": "pl",
+    "category": "Koncerty",
+    "categories": [
+      "Koncerty",
+      "Kultura",
+      "Rozrywka",
+      "Sport",
+      "Vouchery"
+    ]
+  },
+  {
+    "country": "SE",
+    "host": "www.eventim.se",
+    "web": "web__eventim-se",
+    "partner": "ESE",
+    "language": "sv",
+    "category": "Musik",
+    "categories": [
+      "Familj",
+      "Humor",
+      "Jul",
+      "Kultur",
+      "Musik",
+      "Musikal och Teater",
+      "Sport"
+    ]
+  },
+  {
+    "country": "NO",
+    "host": "www.eventim.no",
+    "web": "web__eventim-no",
+    "partner": "N11",
+    "language": "no",
+    "category": "Musikk",
+    "categories": [
+      "Familie",
+      "Humor",
+      "Jul",
+      "Kultur",
+      "Musikal og Teater",
+      "Musikk",
+      "Sport"
+    ]
+  },
+  {
+    "country": "RO",
+    "host": "www.eventim.ro",
+    "web": "web__eventim-rou",
+    "partner": "ROF",
+    "language": "ro",
+    "category": "Muzică",
+    "categories": [
+      "Altele",
+      "Cultură",
+      "Familie",
+      "Muzică",
+      "Sport",
+      "Voucher"
+    ]
+  },
+  {
+    "country": "FR",
+    "host": "www.eventim.fr",
+    "web": "web__eventim-fr",
+    "partner": "FTT",
+    "language": "fr",
+    "category": "Concerts & Festivals",
+    "categories": [
+      "Classique & Danse",
+      "Concerts & Festivals",
+      "Expositions & Musées",
+      "Humour",
+      "Parcs & Loisirs",
+      "Spectacles",
+      "Sports",
+      "Théâtre"
+    ]
+  },
+  {
+    "country": "BR",
+    "host": "www.eventim.com.br",
+    "web": "web__eventim-com-br",
+    "partner": "BR1",
+    "language": "pt",
+    "category": "Shows & Música",
+    "categories": [
+      "Cultura & Lazer",
+      "Espetáculos",
+      "Esportes",
+      "Festivais & Rodeios",
+      "Infantil & Família",
+      "Shows & Música",
+      "Shows Nacionais"
+    ]
+  }
+]

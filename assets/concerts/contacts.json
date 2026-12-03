@@ -1,0 +1,1369 @@
+{
+  "CH": [
+    {
+      "name": "Hallenstadion",
+      "aliases": [
+        "Hallenstadion"
+      ],
+      "cities": [
+        "Zürich",
+        "Zurich"
+      ],
+      "emails": [],
+      "phones": [
+        "+41443167788"
+      ],
+      "instructions": "https://hallenstadion.ch/besucherinfo/guests/",
+      "guidance": "disabilityIntlHallenstadion"
+    },
+    {
+      "name": "LAC Lugano Arte e Cultura",
+      "aliases": [
+        "LAC Lugano Arte e Cultura"
+      ],
+      "cities": [
+        "Lugano"
+      ],
+      "emails": [],
+      "phones": [
+        "+41588664238"
+      ],
+      "instructions": "https://www.luganolac.ch/lac/info/ticket-info.html",
+      "guidance": "disabilityIntlBoxOffice"
+    },
+    {
+      "name": "Théâtre de Beaulieu",
+      "aliases": [
+        "Théâtre de Beaulieu"
+      ],
+      "cities": [
+        "Lausanne"
+      ],
+      "emails": [
+        "theatre@beaulieu-lausanne.com"
+      ],
+      "phones": [],
+      "instructions": "https://beaulieu-lausanne.com/en/useful-links/help-and-faq/",
+      "guidance": "disabilityIntlEventSeller"
+    }
+  ],
+  "NL": [
+    {
+      "name": "AFAS Live",
+      "aliases": [
+        "AFAS Live"
+      ],
+      "cities": [
+        "Amsterdam"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.afaslive.nl/faq",
+      "guidance": "disabilityIntlEventSeller"
+    },
+    {
+      "name": "Ziggo Dome",
+      "aliases": [
+        "Ziggo Dome"
+      ],
+      "cities": [
+        "Amsterdam"
+      ],
+      "emails": [
+        "info@ziggodome.nl"
+      ],
+      "phones": [],
+      "instructions": "https://ziggodome.nl/belangrijk/veelgestelde-vragen/",
+      "guidance": "disabilityIntlEventSeller"
+    },
+    {
+      "name": "DeLaMar",
+      "aliases": [
+        "DeLaMar"
+      ],
+      "cities": [
+        "Amsterdam"
+      ],
+      "emails": [],
+      "phones": [
+        "+31202200110"
+      ],
+      "instructions": "https://delamar.nl/rolstoeltoegankelijkheid/",
+      "guidance": "disabilityIntlDeLaMar"
+    },
+    {
+      "name": "RAI Theater",
+      "aliases": [
+        "RAI Theater"
+      ],
+      "cities": [
+        "Amsterdam"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.rai.nl/theater-bezoeken",
+      "guidance": "disabilityIntlRai"
+    },
+    {
+      "name": "Rotterdam Ahoy",
+      "aliases": [
+        "Rotterdam Ahoy"
+      ],
+      "cities": [
+        "Rotterdam"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.ahoy.nl/bezoek-ahoy/faq",
+      "guidance": "disabilityIntlAhoy"
+    }
+  ],
+  "PL": [
+    {
+      "name": "TAURON Arena Kraków",
+      "aliases": [
+        "TAURON Arena Kraków"
+      ],
+      "cities": [
+        "Kraków",
+        "Krakow"
+      ],
+      "emails": [],
+      "phones": [
+        "+48123491102"
+      ],
+      "instructions": "https://www.tauronarenakrakow.pl/arena-dla-osob-niepelnosprawnych/",
+      "guidance": "disabilityIntlVenueInfo"
+    },
+    {
+      "name": "Spodek",
+      "aliases": [
+        "Spodek"
+      ],
+      "cities": [
+        "Katowice"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.spodekkatowice.pl/pl/spodek-dla-niepelnosprawnych/215/",
+      "guidance": "disabilityIntlVenueInfo"
+    },
+    {
+      "name": "ERGO ARENA",
+      "aliases": [
+        "ERGO ARENA"
+      ],
+      "cities": [
+        "Gdańsk",
+        "Gdansk"
+      ],
+      "emails": [
+        "info@ergoarena.pl"
+      ],
+      "phones": [
+        "+48587672101"
+      ],
+      "instructions": "https://ergoarena.pl/dla-odwiedzajacych/osoby-z-niepelnosprawnosciami/",
+      "guidance": "disabilityIntlVenueInfo"
+    }
+  ],
+  "SE": [
+    {
+      "name": "Fållan",
+      "aliases": [
+        "Fållan"
+      ],
+      "cities": [
+        "Stockholm"
+      ],
+      "emails": [
+        "hello@fallan.nu"
+      ],
+      "phones": [],
+      "instructions": "https://www.fallan.nu/faq",
+      "guidance": "disabilityIntlEventSeller"
+    },
+    {
+      "name": "Filmstudion",
+      "aliases": [
+        "Filmstudion"
+      ],
+      "cities": [
+        "Göteborg"
+      ],
+      "emails": [
+        "filmstudion@gothenburgstudios.se"
+      ],
+      "phones": [],
+      "instructions": "https://www.gothenburgfilmstudios.com/filmstudion/faq",
+      "guidance": "disabilityIntlFilmstudion"
+    },
+    {
+      "name": "Monument 031",
+      "aliases": [
+        "Monument 031"
+      ],
+      "cities": [
+        "Göteborg"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.monument031.com/faq/",
+      "guidance": "disabilityIntlMonument"
+    },
+    {
+      "name": "Arenan (Fryshuset)",
+      "aliases": [
+        "Arenan (Fryshuset)"
+      ],
+      "cities": [
+        "Stockholm"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://fryshuset.se/konserter/info",
+      "guidance": "disabilityIntlEventSeller"
+    },
+    {
+      "name": "Rival",
+      "aliases": [
+        "Rival"
+      ],
+      "cities": [
+        "Stockholm"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.rival.se/biljettfragor/",
+      "guidance": "disabilityIntlEventSeller"
+    },
+    {
+      "name": "Waterfront Congress Centre",
+      "aliases": [
+        "Waterfront Congress Centre"
+      ],
+      "cities": [
+        "Stockholm"
+      ],
+      "emails": [],
+      "phones": [
+        "+46850506540"
+      ],
+      "instructions": "https://stockholmwaterfront.com/en/getting-here/",
+      "guidance": "disabilityIntlVenueInfo"
+    }
+  ],
+  "NO": [
+    {
+      "name": "Cosmopolite Scene",
+      "aliases": [
+        "Cosmopolite Scene"
+      ],
+      "cities": [
+        "Oslo",
+        "Oslo, Akershus, Buskerud, Østfold<br> Og Innlandet"
+      ],
+      "emails": [
+        "info@cosmopolite.no"
+      ],
+      "phones": [],
+      "instructions": "https://cosmopolite.no/info/praktisk-informasjon",
+      "guidance": "disabilityIntlCosmopolite"
+    },
+    {
+      "name": "Byscenen",
+      "aliases": [
+        "Byscenen"
+      ],
+      "cities": [
+        "Trondheim",
+        "Trondheim Og Trøndelag"
+      ],
+      "emails": [
+        "post@byscenen.no"
+      ],
+      "phones": [],
+      "instructions": "https://www.byscenen.no/info/praktisk-info",
+      "guidance": "disabilityIntlByscenen"
+    },
+    {
+      "name": "Olavshallen",
+      "aliases": [
+        "Olavshallen"
+      ],
+      "cities": [
+        "Trondheim",
+        "Trondheim Og Trøndelag"
+      ],
+      "emails": [
+        "billett@olavshallen.no"
+      ],
+      "phones": [],
+      "instructions": "https://www.olavshallen.no/kontakt/ofte-stilte-sp%C3%B8rsm%C3%A5l",
+      "guidance": "disabilityIntlOlavshallen"
+    }
+  ],
+  "RO": [
+    {
+      "name": "Teatrul Municipal Tony Bulandra",
+      "aliases": [
+        "Teatrul Municipal Tony Bulandra"
+      ],
+      "cities": [
+        "Târgoviște"
+      ],
+      "emails": [
+        "rezervari@tonybulandra.ro"
+      ],
+      "phones": [
+        "+40374871834"
+      ],
+      "instructions": "https://www.tonybulandra.ro/ro/agentia-de-bilete/",
+      "guidance": "disabilityIntlEnquire"
+    },
+    {
+      "name": "Teatrul Clasic Ioan Slavici",
+      "aliases": [
+        "Teatrul Clasic Ioan Slavici"
+      ],
+      "cities": [
+        "Arad"
+      ],
+      "emails": [],
+      "phones": [
+        "+40744475147"
+      ],
+      "instructions": "https://teatrulclasic.ro/contact/",
+      "guidance": "disabilityIntlEnquire"
+    },
+    {
+      "name": "Teatrul Bulandra - Sala Toma Caragiu",
+      "aliases": [
+        "Teatrul Bulandra - Sala Toma Caragiu"
+      ],
+      "cities": [
+        "București",
+        "Bucuresti"
+      ],
+      "emails": [],
+      "phones": [
+        "+40735835681"
+      ],
+      "instructions": "https://www.bulandra.ro/contact/",
+      "guidance": "disabilityIntlEnquire"
+    },
+    {
+      "name": "Teatrul Bulandra - Sala Liviu Ciulei",
+      "aliases": [
+        "Teatrul Bulandra - Sala Liviu Ciulei"
+      ],
+      "cities": [
+        "București",
+        "Bucuresti"
+      ],
+      "emails": [],
+      "phones": [
+        "+40735835675"
+      ],
+      "instructions": "https://www.bulandra.ro/contact/",
+      "guidance": "disabilityIntlEnquire"
+    }
+  ],
+  "BR": [
+    {
+      "name": "Blue Note São Paulo",
+      "aliases": [
+        "Blue Note São Paulo"
+      ],
+      "cities": [
+        "São Paulo"
+      ],
+      "emails": [
+        "bilheteria@bluenotesp.com"
+      ],
+      "phones": [
+        "+5511930004555"
+      ],
+      "instructions": "https://bluenotesp.com/contato/",
+      "guidance": "disabilityIntlEnquire"
+    },
+    {
+      "name": "Cine Theatro Brasil",
+      "aliases": [
+        "Cine Theatro Brasil"
+      ],
+      "cities": [
+        "Belo Horizonte"
+      ],
+      "emails": [
+        "contato@cinetheatrobrasil.com.br"
+      ],
+      "phones": [
+        "+553132015211"
+      ],
+      "instructions": "https://www.cinetheatrobrasil.com.br/contato/",
+      "guidance": "disabilityIntlEnquire"
+    }
+  ],
+  "IT": [
+    {
+      "name": "Aurora Eventi",
+      "aliases": [
+        "Aurora Eventi"
+      ],
+      "cities": [],
+      "emails": [
+        "disabili@auroraeventi.net"
+      ],
+      "phones": [],
+      "instructions": "https://auroraeventi.net/contatti/",
+      "guidance": null
+    },
+    {
+      "name": "Best Eventi",
+      "aliases": [
+        "Best Eventi",
+        "Best Eventi 2",
+        "New Events"
+      ],
+      "cities": [],
+      "emails": [
+        "servizioclienti@besteventi.it"
+      ],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse330718",
+      "guidance": null
+    },
+    {
+      "name": "ChorusLife Arena",
+      "aliases": [],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.datocms-assets.com/143646/1766049808-infoaccessopersonecondisabilita-ext.pdf",
+      "guidance": null
+    },
+    {
+      "name": "D’Alessandro e Galli",
+      "aliases": [
+        "D’Alessandro e Galli",
+        "Di and Gi"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse316665",
+      "guidance": null
+    },
+    {
+      "name": "Fondazione INDA",
+      "aliases": [
+        "Fondazione INDA"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.indafondazione.org/biglietteria/#Disabili",
+      "guidance": null
+    },
+    {
+      "name": "Eclissi Eventi",
+      "aliases": [
+        "Eclissi Eventi"
+      ],
+      "cities": [],
+      "emails": [
+        "info-areadisabili@eclissieventi.it"
+      ],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse350520",
+      "guidance": null
+    },
+    {
+      "name": "Elite Agency",
+      "aliases": [
+        "Elite Agency"
+      ],
+      "cities": [],
+      "emails": [
+        "elite@eliteagency.it"
+      ],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse350820",
+      "guidance": null
+    },
+    {
+      "name": "Friends & Partners",
+      "aliases": [
+        "Friends e Partners",
+        "Friends and Partners",
+        "Friends & Partners"
+      ],
+      "cities": [],
+      "emails": [
+        "servizioclienti@friendsandpartners.it"
+      ],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse317223",
+      "guidance": null
+    },
+    {
+      "name": "Fondazione Musica per Roma",
+      "aliases": [
+        "Fondazione Musica per Roma"
+      ],
+      "cities": [],
+      "emails": [
+        "info@musicaperroma.it"
+      ],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse323144",
+      "guidance": null
+    },
+    {
+      "name": "Live Nation",
+      "aliases": [
+        "Live Nation",
+        "Live Nation 6",
+        "Live Nation Italia"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.livenation.it/faq",
+      "guidance": null
+    },
+    {
+      "name": "Nexo / Ferrara Summer Festival",
+      "aliases": [],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.ferrarasummerfestival.it/accessibilita/",
+      "guidance": null
+    },
+    {
+      "name": "Pulp",
+      "aliases": [
+        "Pulp",
+        "Pulp Concerti"
+      ],
+      "cities": [],
+      "emails": [
+        "info@pulpconcerti.eu"
+      ],
+      "phones": [],
+      "instructions": "https://www.pulpliveonstage.it/politica-di-accesso/",
+      "guidance": null
+    },
+    {
+      "name": "Shining Production / Live Club",
+      "aliases": [
+        "Shining Production",
+        "Live Club"
+      ],
+      "cities": [],
+      "emails": [
+        "laura@shiningproduction.com",
+        "laura@liveclub.it"
+      ],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse330739",
+      "guidance": null
+    },
+    {
+      "name": "Show Bees / Teatro Arcimboldi",
+      "aliases": [],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.teatroarcimboldi.it/accessibilita/",
+      "guidance": null
+    },
+    {
+      "name": "Stage Entertainment",
+      "aliases": [],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse327295",
+      "guidance": null
+    },
+    {
+      "name": "Teatro Brancaccio",
+      "aliases": [],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.teatrobrancaccio.it/accessibilita/",
+      "guidance": null
+    },
+    {
+      "name": "Teatro dell’Opera di Roma",
+      "aliases": [],
+      "cities": [],
+      "emails": [
+        "ufficio.biglietteria@operaroma.it"
+      ],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse323168",
+      "guidance": null
+    },
+    {
+      "name": "Teatro Repower",
+      "aliases": [],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.teatrorepower.com/it/diversamenteabili",
+      "guidance": null
+    },
+    {
+      "name": "Sala Umberto",
+      "aliases": [],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.salaumberto.com/accessibilita/",
+      "guidance": null
+    },
+    {
+      "name": "The Base",
+      "aliases": [
+        "The Base"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse323192",
+      "guidance": null
+    },
+    {
+      "name": "Vertigo",
+      "aliases": [
+        "Vertigo"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.vertigo.co.it/faq/#collapse-1-5108",
+      "guidance": null
+    },
+    {
+      "name": "Vivo Concerti",
+      "aliases": [
+        "Vivo Concerti"
+      ],
+      "cities": [],
+      "emails": [
+        "info@vivoconcerti.com"
+      ],
+      "phones": [],
+      "instructions": "https://www.ticketone.it/campaign/diversamente-abili/#collapse323072",
+      "guidance": null
+    },
+    {
+      "name": "Ventidieci",
+      "aliases": [
+        "Ventidieci"
+      ],
+      "cities": [],
+      "emails": [
+        "info@ventidieci.it"
+      ],
+      "phones": [],
+      "instructions": "https://ventidieci.it/contatti/",
+      "guidance": null
+    },
+    {
+      "name": "Live Emotion Group",
+      "aliases": [
+        "Live Emotion Group"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.legsrl.net/accesso-disabili/",
+      "guidance": null
+    },
+    {
+      "name": "PRG / BitConcerti",
+      "aliases": [
+        "PRG",
+        "PRG - Pubblic Relations Group"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.bitconcerti.it/da-sapere.html",
+      "guidance": null
+    },
+    {
+      "name": "Associazione Jazzmi",
+      "aliases": [
+        "Associazione Jazzmi"
+      ],
+      "cities": [],
+      "emails": [
+        "info@jazzmi.it"
+      ],
+      "phones": [],
+      "instructions": "https://jazzmi.it/contact/",
+      "guidance": null
+    },
+    {
+      "name": "Blue Note",
+      "aliases": [
+        "Blue Note"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://bluenotemilano.com/domande-frequenti/",
+      "guidance": null
+    },
+    {
+      "name": "Circolo Magnolia",
+      "aliases": [
+        "ASSOCIAZIONE ARCI MAGNOLIA"
+      ],
+      "cities": [],
+      "emails": [
+        "info@circolomagnolia.it"
+      ],
+      "phones": [],
+      "instructions": "https://www.circolomagnolia.it/accessibilita/",
+      "guidance": null
+    },
+    {
+      "name": "Fondazione Romaeuropa",
+      "aliases": [
+        "Fondazione RomaEuropa Arte e Cultura"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://romaeuropa.net/box-office/accessibilita/",
+      "guidance": null
+    },
+    {
+      "name": "Teatro Comunale di Vicenza",
+      "aliases": [
+        "Fondazione Teatro Comunale Citta' di Vicenza"
+      ],
+      "cities": [],
+      "emails": [
+        "biglietteria@tcvi.it"
+      ],
+      "phones": [],
+      "instructions": "https://www.tcvi.it/it/informazioni/accoglienza-e-accessibilita/",
+      "guidance": null
+    },
+    {
+      "name": "Casa del Jazz",
+      "aliases": [
+        "Musica per Roma - Casa del Jazz"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.casadeljazz.com/frequently-asked-question/",
+      "guidance": null
+    },
+    {
+      "name": "Prisma Show",
+      "aliases": [
+        "Prisma Show"
+      ],
+      "cities": [],
+      "emails": [
+        "info@prismashow.com"
+      ],
+      "phones": [],
+      "instructions": "https://www.prismashow.com/contact",
+      "guidance": null
+    },
+    {
+      "name": "We4Show",
+      "aliases": [
+        "WE4SHOW di Fabiana Palama'",
+        "We4Show"
+      ],
+      "cities": [],
+      "emails": [
+        "info@we4show.com"
+      ],
+      "phones": [],
+      "instructions": "https://we4show.com/contatti/",
+      "guidance": null
+    },
+    {
+      "name": "International Music and Arts",
+      "aliases": [
+        "International Music and Arts"
+      ],
+      "cities": [],
+      "emails": [
+        "info@internationalmusic.it"
+      ],
+      "phones": [],
+      "instructions": "https://internationalmusic.it/team/",
+      "guidance": null
+    },
+    {
+      "name": "Viola Produzioni",
+      "aliases": [
+        "Viola Produzioni"
+      ],
+      "cities": [],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://violaproduzioni.it/contatti/",
+      "guidance": null
+    }
+  ],
+  "FR": [
+    {
+      "name": "Accor Arena — Paris",
+      "aliases": [
+        "Accor Arena"
+      ],
+      "cities": [
+        "Paris"
+      ],
+      "emails": [],
+      "phones": [
+        "+33146915754"
+      ],
+      "instructions": "https://www.accorarena.com/fr/infos-pratiques/pmr",
+      "guidance": "disabilityFrPhone"
+    },
+    {
+      "name": "L’Olympia — Paris",
+      "aliases": [
+        "Olympia",
+        "L’Olympia"
+      ],
+      "cities": [
+        "Paris"
+      ],
+      "emails": [
+        "billetterie@olympiahall.com"
+      ],
+      "phones": [
+        "+33147429488"
+      ],
+      "instructions": "https://www.olympiahall.com/accessibilite/",
+      "guidance": null
+    },
+    {
+      "name": "Palais des Congrès — Paris",
+      "aliases": [
+        "Palais des Congrès",
+        "Palais des Congrès de Paris"
+      ],
+      "cities": [
+        "Paris"
+      ],
+      "emails": [
+        "ticket@viparis.com"
+      ],
+      "phones": [
+        "+33140682991"
+      ],
+      "instructions": "https://billetterie.palaisdescongresdeparis.com/fr/pmr-psh",
+      "guidance": null
+    },
+    {
+      "name": "Stade de France — Saint-Denis",
+      "aliases": [
+        "Stade de France"
+      ],
+      "cities": [
+        "Saint-Denis",
+        "Saint Denis",
+        "La Plaine Saint Denis",
+        "Paris"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.stadefrance.com/fr/handicaps/comment-reserver-vos-billets",
+      "guidance": "disabilityFrStade"
+    },
+    {
+      "name": "Zénith Nantes Métropole — Saint-Herblain",
+      "aliases": [
+        "Zénith Nantes Métropole",
+        "Zénith de Nantes Métropole",
+        "Zénith de Nantes",
+        "Zénith Nantes"
+      ],
+      "cities": [
+        "Nantes",
+        "Saint-Herblain"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.zenith-nantesmetropole.com/pages/bienvenue-au-zenith-achat-billets",
+      "guidance": "disabilityFrZenith"
+    }
+  ],
+  "DE": [
+    {
+      "name": "Uber Arena — Berlin",
+      "aliases": [
+        "Uber Arena",
+        "Uber Arena Berlin"
+      ],
+      "cities": [
+        "Berlin"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.uber-arena.de/ihr-besuch/barrierefreiheit/kontakt-barrierefreietickets/",
+      "guidance": "disabilityDeUber"
+    },
+    {
+      "name": "LANXESS arena — Köln",
+      "aliases": [
+        "LANXESS arena"
+      ],
+      "cities": [
+        "Köln",
+        "Cologne"
+      ],
+      "emails": [],
+      "phones": [
+        "+492218020"
+      ],
+      "instructions": "https://www.lanxess-arena.de/besucherinfos/barrierefreiheit",
+      "guidance": "disabilityDeLanxess"
+    },
+    {
+      "name": "Barclays Arena — Hamburg",
+      "aliases": [
+        "Barclays Arena"
+      ],
+      "cities": [
+        "Hamburg"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.barclays-arena.de/besuch-planen/barrierefreiheit",
+      "guidance": "disabilityDeSeller"
+    },
+    {
+      "name": "Festhalle — Frankfurt",
+      "aliases": [
+        "Festhalle",
+        "Festhalle Frankfurt"
+      ],
+      "cities": [
+        "Frankfurt",
+        "Frankfurt am Main"
+      ],
+      "emails": [
+        "barrierefrei@messefrankfurt.com"
+      ],
+      "phones": [
+        "+496975756999"
+      ],
+      "instructions": "https://festhalle.messefrankfurt.com/frankfurt/de/besucher.html",
+      "guidance": "disabilityDeFesthalle"
+    },
+    {
+      "name": "Westfalenhalle — Dortmund",
+      "aliases": [
+        "Westfalenhalle",
+        "Westfalenhalle Dortmund"
+      ],
+      "cities": [
+        "Dortmund"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.westfalenhalle.de/besucherservices/barrierefrei/",
+      "guidance": "disabilityDeWestfalen"
+    },
+    {
+      "name": "SAP Arena — Mannheim",
+      "aliases": [
+        "SAP Arena"
+      ],
+      "cities": [
+        "Mannheim"
+      ],
+      "emails": [],
+      "phones": [
+        "+4962118190333"
+      ],
+      "instructions": "https://saparena.de/besucherservice/barrierefreiheit/",
+      "guidance": "disabilityDeSap"
+    },
+    {
+      "name": "Olympiahalle — München",
+      "aliases": [
+        "Olympiahalle",
+        "Olympiahalle München"
+      ],
+      "cities": [
+        "München",
+        "Munich"
+      ],
+      "emails": [
+        "barrierefrei@muenchenticket.de"
+      ],
+      "phones": [
+        "+498954818182"
+      ],
+      "instructions": "https://www.muenchenticket.de/barrierefrei/",
+      "guidance": "disabilityDeMunich"
+    },
+    {
+      "name": "QUARTERBACK Immobilien ARENA — Leipzig",
+      "aliases": [
+        "QUARTERBACK Immobilien ARENA",
+        "QUARTERBACK Immobilien ARENA Leipzig"
+      ],
+      "cities": [
+        "Leipzig"
+      ],
+      "emails": [
+        "ticketkauf@arena-ticket.com"
+      ],
+      "phones": [
+        "+493412341100"
+      ],
+      "instructions": "https://www.quarterback-immobilien-arena.de/faq",
+      "guidance": "disabilityDeLeipzig"
+    }
+  ],
+  "GB": [
+    {
+      "name": "Eventim Apollo — London",
+      "aliases": [
+        "Eventim Apollo"
+      ],
+      "cities": [
+        "London"
+      ],
+      "emails": [
+        "info@eventimapollo.com"
+      ],
+      "phones": [
+        "+442085633800"
+      ],
+      "instructions": "https://www.eventimapollo.com/venue-info/access-requirements/",
+      "guidance": "disabilityGbApollo"
+    },
+    {
+      "name": "AO Arena Manchester — Manchester",
+      "aliases": [
+        "AO Arena Manchester",
+        "AO Arena"
+      ],
+      "cities": [
+        "Manchester"
+      ],
+      "emails": [
+        "contactus@ao-arena.com"
+      ],
+      "phones": [],
+      "instructions": "https://www.ao-arena.com/venue-information/accessibility",
+      "guidance": "disabilityGbAo"
+    },
+    {
+      "name": "Utilita Arena Birmingham — Birmingham",
+      "aliases": [
+        "Utilita Arena Birmingham"
+      ],
+      "cities": [
+        "Birmingham"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://www.utilitaarenabham.co.uk/accessibility",
+      "guidance": "disabilityGbBirmingham"
+    },
+    {
+      "name": "first direct arena — Leeds",
+      "aliases": [
+        "first direct arena",
+        "first direct bank arena"
+      ],
+      "cities": [
+        "Leeds"
+      ],
+      "emails": [
+        "accessibility@firstdirectbankarena.com"
+      ],
+      "phones": [
+        "+441138778297"
+      ],
+      "instructions": "https://www.firstdirectbankarena.com/your-visit/accessibility",
+      "guidance": "disabilityGbLeeds"
+    },
+    {
+      "name": "OVO Hydro — Glasgow",
+      "aliases": [
+        "OVO Hydro"
+      ],
+      "cities": [
+        "Glasgow"
+      ],
+      "emails": [
+        "booking.enquiries@sec.co.uk"
+      ],
+      "phones": [
+        "+441415763230"
+      ],
+      "instructions": "https://www.ovohydro.com/visitor-info/accessibility-information",
+      "guidance": "disabilityGbHydro"
+    },
+    {
+      "name": "Motorpoint Arena Nottingham — Nottingham",
+      "aliases": [
+        "Motorpoint Arena Nottingham"
+      ],
+      "cities": [
+        "Nottingham"
+      ],
+      "emails": [],
+      "phones": [
+        "+448081644616"
+      ],
+      "instructions": "https://www.motorpointarenanottingham.com/accessibility/",
+      "guidance": "disabilityGbNottingham"
+    },
+    {
+      "name": "Newcastle Utilita Arena — Newcastle",
+      "aliases": [
+        "Newcastle Utilita Arena",
+        "Utilita Arena Newcastle"
+      ],
+      "cities": [
+        "Newcastle"
+      ],
+      "emails": [
+        "Newcastle.Accessibility@legendsglobal.com"
+      ],
+      "phones": [
+        "+441916181697"
+      ],
+      "instructions": "https://www.utilitaarena.co.uk/venue-information/accessibility",
+      "guidance": "disabilityGbNewcastle"
+    }
+  ],
+  "ES": [
+    {
+      "name": "Movistar Arena — Madrid",
+      "aliases": [
+        "Movistar Arena",
+        "Movistar Arena Madrid",
+        "WiZink Center"
+      ],
+      "cities": [
+        "Madrid"
+      ],
+      "emails": [],
+      "phones": [
+        "+34914449949"
+      ],
+      "instructions": "https://www.movistararena.es/ayuda/",
+      "guidance": "disabilityEsMovistar"
+    },
+    {
+      "name": "Palau Sant Jordi — Barcelona",
+      "aliases": [
+        "Palau Sant Jordi"
+      ],
+      "cities": [
+        "Barcelona"
+      ],
+      "emails": [],
+      "phones": [],
+      "instructions": "https://palausantjordi.barcelona/es/informacion/accesible",
+      "guidance": "disabilityEsPalau"
+    },
+    {
+      "name": "Roig Arena — Valencia",
+      "aliases": [
+        "Roig Arena"
+      ],
+      "cities": [
+        "Valencia",
+        "València"
+      ],
+      "emails": [
+        "info@roigarena.es"
+      ],
+      "phones": [],
+      "instructions": "https://www.roigarena.com/es/preguntas-frecuentes/",
+      "guidance": "disabilityEsRoig"
+    },
+    {
+      "name": "Bizkaia Arena BEC! — Barakaldo",
+      "aliases": [
+        "Bizkaia Arena BEC!",
+        "Bizkaia Arena"
+      ],
+      "cities": [
+        "Bilbao",
+        "Barakaldo"
+      ],
+      "emails": [
+        "bizkaiaarena@bec.eu"
+      ],
+      "phones": [
+        "+34944040000"
+      ],
+      "instructions": "https://bizkaiaarena.bilbaoexhibitioncentre.com/faq/",
+      "guidance": "disabilityEsBec"
+    },
+    {
+      "name": "Bilbao Arena Miribilla — Bilbao",
+      "aliases": [
+        "Bilbao Arena Miribilla",
+        "Bilbao Arena"
+      ],
+      "cities": [
+        "Bilbao"
+      ],
+      "emails": [
+        "bilbaoarena@bilbaoekintza.bilbao.eus"
+      ],
+      "phones": [
+        "+34946010411"
+      ],
+      "instructions": "https://www.visitbiscay.eus/es/accesible/bilbao-arena",
+      "guidance": "disabilityEsBilbao"
+    },
+    {
+      "name": "Cartuja Center CITE — Sevilla",
+      "aliases": [
+        "Cartuja Center",
+        "Cartuja Center CITE"
+      ],
+      "cities": [
+        "Sevilla",
+        "Seville"
+      ],
+      "emails": [
+        "info.cite@eulen.com"
+      ],
+      "phones": [
+        "+34955519125"
+      ],
+      "instructions": "https://cartujacenter.com/preguntas-frecuentes/",
+      "guidance": "disabilityEsCartuja"
+    }
+  ],
+  "AT": [
+    {
+      "name": "Wiener Stadthalle",
+      "aliases": [
+        "Wiener Stadthalle",
+        "Wiener Stadthalle - Halle D",
+        "Wiener Stadthalle - Halle E",
+        "Wiener Stadthalle - Halle F"
+      ],
+      "cities": [
+        "Wien",
+        "Vienna"
+      ],
+      "emails": [],
+      "phones": [
+        "+43198100480"
+      ],
+      "instructions": "https://www.stadthalle.com/en-us/information/faq/accessibility",
+      "guidance": "disabilityAtStadthalle"
+    },
+    {
+      "name": "Wiener Konzerthaus",
+      "aliases": [
+        "Wiener Konzerthaus"
+      ],
+      "cities": [
+        "Wien",
+        "Vienna"
+      ],
+      "emails": [
+        "ticket@konzerthaus.at"
+      ],
+      "phones": [
+        "+431242002"
+      ],
+      "instructions": "https://konzerthaus.at/de/barrierefreiheit",
+      "guidance": "disabilityAtKonzerthaus"
+    },
+    {
+      "name": "Brucknerhaus",
+      "aliases": [
+        "Brucknerhaus"
+      ],
+      "cities": [
+        "Linz"
+      ],
+      "emails": [
+        "brucknerhaus@liva.linz.at"
+      ],
+      "phones": [
+        "+4373276120"
+      ],
+      "instructions": "https://www.brucknerhaus.at/das-haus/raeumlichkeiten",
+      "guidance": "disabilityAtBruckner"
+    },
+    {
+      "name": "Musikverein Wien",
+      "aliases": [
+        "Musikverein Wien"
+      ],
+      "cities": [
+        "Wien",
+        "Vienna"
+      ],
+      "emails": [
+        "tickets@musikverein.at"
+      ],
+      "phones": [
+        "+4315058190"
+      ],
+      "instructions": "https://musikverein.at/de/konzertbesuch/",
+      "guidance": "disabilityAtMusikverein"
+    },
+    {
+      "name": "Congress Innsbruck",
+      "aliases": [
+        "Congress Innsbruck"
+      ],
+      "cities": [
+        "Innsbruck"
+      ],
+      "emails": [
+        "info@cmi.at"
+      ],
+      "phones": [
+        "+4351259360"
+      ],
+      "instructions": "https://www.cmi.at/de/unternehmen/barrierefreiheit",
+      "guidance": "disabilityAtInnsbruck"
+    },
+    {
+      "name": "Stadthalle Graz",
+      "aliases": [
+        "Stadthalle Graz"
+      ],
+      "cities": [
+        "Graz"
+      ],
+      "emails": [
+        "office@mcg.at"
+      ],
+      "phones": [
+        "+4331680880"
+      ],
+      "instructions": "https://www.graztourismus.at/Barrierefrei/PDFs/va-orte/stadthalle-und-messecongress-graz_barrierefrei_2025.pdf",
+      "guidance": "disabilityAtGraz"
+    }
+  ]
+}

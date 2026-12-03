@@ -377,7 +377,7 @@ fn wait_for_render_event(rx: mpsc::Receiver<RenderEvent>) -> Result<(), String> 
     }
 }
 
-fn pump_one_message() {
+pub(super) fn pump_one_message() {
     unsafe {
         // SAFETY: Standard UI-thread message pumping while waiting for WebView2 async callbacks;
         // MSG is initialized by PeekMessageW before being dispatched.

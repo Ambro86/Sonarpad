@@ -10,6 +10,7 @@ mod cloud_sync;
 mod cloud_sync_preferences;
 mod com_guard;
 mod curl_client;
+mod dailyemotion;
 mod direct_catalog;
 mod embedded_deps;
 mod gemini_tts;
@@ -3738,6 +3739,14 @@ fn youtube_mpv_log_has_failure(log: &str) -> Option<String> {
         .max();
     let semantic_groups: &[(&str, &[&str])] = &[
         (
+            "geo restricted",
+            &[
+                "not made this video available in your country",
+                "not available in your country",
+                "blocked it in your country",
+            ],
+        ),
+        (
             "members-only",
             &[
                 "members-only",
@@ -3765,6 +3774,11 @@ fn youtube_mpv_log_has_failure(log: &str) -> Option<String> {
                 "use --username and --password",
             ],
         ),
+        ("no video formats found", &["no video formats found"]),
+        (
+            "requested format is not available",
+            &["requested format is not available"],
+        ),
     ];
     // A later transport error (often 403) must not hide YouTube's explicit
     // access reason. These semantic errors therefore outrank generic failures.
@@ -3779,11 +3793,6 @@ fn youtube_mpv_log_has_failure(log: &str) -> Option<String> {
     }
     let groups: &[(&str, &[&str])] = &[
         ("youtube-dl failed", &["youtube-dl failed"]),
-        ("no video formats found", &["no video formats found"]),
-        (
-            "requested format is not available",
-            &["requested format is not available"],
-        ),
         ("this video is unavailable", &["this video is unavailable"]),
         ("http error 403", &["http error 403"]),
         // The player can stay alive after a CDN failure with an empty track
@@ -5695,8 +5704,9 @@ pub(crate) fn launch_video_stream_in_mpv(
     ytdlp_path: Option<&Path>,
     ytdl_format: Option<&str>,
     ytdlp_credentials: Option<(&str, &str)>,
+    automatic_youtube_client: bool,
 ) -> Result<(), String> {
-    launch_stream_url_in_mpv_with_options(
+    launch_stream_url_in_mpv_with_client(
         hwnd,
         url,
         StreamMpvOptions {
@@ -5711,6 +5721,7 @@ pub(crate) fn launch_video_stream_in_mpv(
             live_tv: false,
             configure_tv_tracks_async: true,
         },
+        automatic_youtube_client,
     )
 }
 
@@ -6097,7 +6108,17 @@ fn launch_stream_url_in_mpv_with_options(
     url: &str,
     options: StreamMpvOptions<'_>,
 ) -> Result<(), String> {
-    let result = launch_stream_url_in_mpv_with_input(hwnd, url, options, None, false);
+    launch_stream_url_in_mpv_with_client(hwnd, url, options, false)
+}
+
+fn launch_stream_url_in_mpv_with_client(
+    hwnd: HWND,
+    url: &str,
+    options: StreamMpvOptions<'_>,
+    automatic_youtube_client: bool,
+) -> Result<(), String> {
+    let result =
+        launch_stream_url_in_mpv_with_input(hwnd, url, options, None, automatic_youtube_client);
     if result
         .as_ref()
         .err()
@@ -6148,7 +6169,25 @@ fn launch_stream_url_in_mpv_with_input(
     url: &str,
     options: StreamMpvOptions<'_>,
     direct_input: Option<&str>,
-    youtube_hls_fallback: bool,
+    automatic_youtube_client: bool,
+) -> Result<(), String> {
+    launch_stream_with_tracks(
+        hwnd,
+        url,
+        options,
+        direct_input,
+        None,
+        automatic_youtube_client,
+    )
+}
+
+fn launch_stream_with_tracks(
+    hwnd: HWND,
+    url: &str,
+    options: StreamMpvOptions<'_>,
+    direct_input: Option<&str>,
+    external_audio: Option<&str>,
+    automatic_youtube_client: bool,
 ) -> Result<(), String> {
     let launch_started = std::time::Instant::now();
     let StreamMpvOptions {
@@ -6210,9 +6249,10 @@ fn launch_stream_url_in_mpv_with_input(
     // stream is playback-only; unsupported/failed streams use mpv's ytdl hook.
     let is_youtube = url.to_ascii_lowercase().contains("youtube.com/")
         || url.to_ascii_lowercase().contains("youtu.be/");
+    let dailyemotion = dailyemotion::video_id(url).is_some();
     let playback_input = if let Some(input) = direct_input {
         input.to_owned()
-    } else if is_youtube {
+    } else if is_youtube || dailyemotion {
         format!("ytdl://{url}")
     } else {
         url.to_string()
@@ -6244,6 +6284,16 @@ fn launch_stream_url_in_mpv_with_input(
             "--pause=yes"
         })
         .arg(format!("--input-ipc-server={}", ipc_path.display()));
+    if let Some(audio) = external_audio {
+        command.arg(format!("--audio-file={audio}"));
+    }
+    if dailyemotion {
+        command.arg(if direct_input.is_some() {
+            "--ytdl=no"
+        } else {
+            "--ytdl=yes"
+        });
+    }
     if is_youtube {
         command.arg(if direct_input.is_some() {
             "--ytdl=no"
@@ -6318,7 +6368,7 @@ fn launch_stream_url_in_mpv_with_input(
         command.arg(format!("--ytdl-format={ytdl_format}"));
     }
     let mut ytdl_raw_options = Vec::new();
-    if is_youtube && !youtube_hls_fallback {
+    if is_youtube && !automatic_youtube_client {
         // Avoid yt-dlp's automatic android_vr choice: its signed media URLs
         // currently return 403 for otherwise public videos on Windows.
         ytdl_raw_options.push("extractor-args=youtube:player_client=android".to_string());
@@ -6365,7 +6415,7 @@ fn launch_stream_url_in_mpv_with_input(
                 set_local_mpv_video_mode(hwnd, false);
                 return Err("Riproduzione mpv annullata da una richiesta più recente.".to_string());
             }
-            if is_youtube
+            if (is_youtube || dailyemotion)
                 && let Err(detail) = {
                     let language =
                         with_state(hwnd, |state| state.settings.language).unwrap_or_default();
@@ -6377,7 +6427,7 @@ fn launch_stream_url_in_mpv_with_input(
                                 &ipc_path,
                                 youtube_log_path.as_deref(),
                                 language,
-                                direct_input.is_some(),
+                                is_youtube && direct_input.is_some(),
                             )
                         },
                     )
@@ -16375,6 +16425,10 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                         app_windows::youtube_transcript_window::import_youtube_transcript(hwnd);
                         LRESULT(0)
                     }
+                    IDM_TOOLS_DAILYEMOTION => {
+                        app_windows::youtube_transcript_window::dailyemotion_ui::open(hwnd);
+                        LRESULT(0)
+                    }
                     IDM_TOOLS_STREAM_AUDIO => {
                         log_debug("Menu: Stream audio from URL");
                         app_windows::youtube_transcript_window::play_streaming_audio_from_url(hwnd);
@@ -16457,6 +16511,10 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                     }
                     IDM_TOOLS_SONARMUSIC => {
                         app_windows::sonarmusic_window::open(hwnd);
+                        LRESULT(0)
+                    }
+                    IDM_TOOLS_CONCERTS => {
+                        app_windows::concerts_window::open(hwnd);
                         LRESULT(0)
                     }
                     IDM_TOOLS_TRAVEL => {
@@ -22904,6 +22962,18 @@ fn handle_custom_shortcuts(hwnd: HWND, msg: &MSG) -> bool {
         dispatch_shortcut_command(hwnd, IDM_TOOLS_IMPORT_YOUTUBE);
         return true;
     }
+    if shortcut_matches_message(shortcuts.open_dailyemotion, msg) {
+        dispatch_shortcut_command(hwnd, IDM_TOOLS_DAILYEMOTION);
+        return true;
+    }
+    if shortcut_matches_message(shortcuts.open_concerts, msg) {
+        dispatch_shortcut_command(hwnd, IDM_TOOLS_CONCERTS);
+        return true;
+    }
+    if shortcut_matches_message(shortcuts.open_travel, msg) {
+        dispatch_shortcut_command(hwnd, IDM_TOOLS_TRAVEL);
+        return true;
+    }
     if shortcut_matches_message(shortcuts.find, msg) {
         dispatch_shortcut_command(hwnd, IDM_EDIT_FIND);
         return true;
@@ -24433,6 +24503,28 @@ mod tests {
             let before = property("time-pos").as_f64().unwrap();
             std::thread::sleep(std::time::Duration::from_secs(2));
             assert!(property("time-pos").as_f64().unwrap() > before + 0.5);
+        }
+    }
+
+    #[test]
+    fn cinema_trailer_reports_preserve_the_youtube_reason() {
+        for (detail, expected) in [
+            (
+                "The uploader has not made this video available in your country",
+                "geo restricted",
+            ),
+            (
+                "Requested format is not available",
+                "requested format is not available",
+            ),
+        ] {
+            let log = format!(
+                "ERROR: [youtube] id: {detail}\n[ytdl_hook] youtube-dl failed: unexpected error occurred"
+            );
+            assert_eq!(
+                super::youtube_mpv_log_has_failure(&log).as_deref(),
+                Some(expected)
+            );
         }
     }
 

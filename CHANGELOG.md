@@ -1,12 +1,17 @@
 # Changelog
 
-Version 0.9.36 – 2026-11-30
+Version 0.9.36 – 2026-12-03
 
 1. In SonarTube, if switching audio tracks on YouTube fails on the first attempt, SonarPad automatically retries with an alternative stream for the same track. This helps when switching between the original English audio and the English audio description, for example.
 2. The File menu can now split the open document into numbered .txt files. Choose 2 to 10 parts or a character count per part, or enter a custom value for either option.
 3. With a local audio or video file open, use the Playback menu to split it into 2 to 10 parts or enter a custom number. When finished, press OK to return to the original file.
 4. When you create an audio description, SonarPad remembers your optional instructions for Gemini until you change or clear them, even if you close the window before starting.
 5. Travel search, already available in SonarPad Mobile, is now available on Windows. You can search for trains, flights, buses and ferries, choose a journey and buy your ticket on Omio. SonarPad earns no commission on purchases and does not use your searches to track you.
+6. Search for concerts, films, sports and other events from the Tools menu. Filter by country, city, category or date and open an event to see ticket options.
+7. With DailyEmotion you can search for videos and channels, play videos and save them to your favorites, just like in SonarTube. The name is an intentional play on words by the author.
+8. When joining compatible MP4 videos, SonarPad keeps the original video quality and only re-encodes the audio if the selected bitrate requires it. Compatible MP3 and WAV files can also be joined without re-encoding. If direct joining fails, SonarPad retries with re-encoding.
+9. When converting files, you can keep the original video quality or choose 1080p, 720p, 480p or 360p for a smaller video, even when keeping the MP4 format.
+10. Cinema now plays YouTube trailers with separate audio and video tracks. If a trailer is unavailable in your country or has no playable format, SonarPad explains why.
 
 Version 0.9.35 – 2026-11-30
 

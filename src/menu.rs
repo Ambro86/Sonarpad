@@ -160,6 +160,7 @@ pub const IDM_TOOLS_RSS: usize = 5005;
 pub const IDM_TOOLS_PODCASTS: usize = 5006;
 pub const IDM_TOOLS_DICTIONARY_LOOKUP: usize = 5007;
 pub const IDM_TOOLS_WIKIPEDIA_IMPORT: usize = 5008;
+pub const IDM_TOOLS_DAILYEMOTION: usize = 5127;
 pub const IDM_TOOLS_STREAM_AUDIO: usize = 5009;
 pub const IDM_TOOLS_BDCIECHI: usize = 5010;
 pub const IDM_TOOLS_TOGGLE_DICTATION: usize = 5011;
@@ -169,6 +170,7 @@ pub const IDM_TOOLS_RAIPLAY: usize = 5014;
 pub const IDM_TOOLS_ITALIAONLINE: usize = 5015;
 pub const IDM_TOOLS_RADIO: usize = 5016;
 pub const IDM_TOOLS_TRAVEL: usize = 5030;
+pub const IDM_TOOLS_CONCERTS: usize = 5031;
 pub const IDM_TOOLS_PATHS_NAVIGATION: usize = 5017;
 pub const IDM_TOOLS_TV: usize = 5018;
 pub const IDM_TOOLS_WEATHER: usize = 5019;
@@ -519,6 +521,9 @@ fn strip_menu_shortcut(label: &str) -> &str {
 }
 
 fn label_with_shortcut(label: &str, binding: ShortcutBinding) -> String {
+    if binding.key == 0 {
+        return strip_menu_shortcut(label).to_string();
+    }
     format!(
         "{}\t{}",
         strip_menu_shortcut(label),
@@ -1197,6 +1202,14 @@ pub fn create_menus(hwnd: HWND, language: Language) -> (HMENU, HMENU) {
         );
         labels.menu_import_youtube =
             label_with_shortcut(&labels.menu_import_youtube, shortcuts.import_youtube);
+        let dailyemotion_label =
+            label_with_shortcut("DailyEmotion...", shortcuts.open_dailyemotion);
+        let concerts_label = label_with_shortcut(
+            &i18n::tr(language, "concerts.title"),
+            shortcuts.open_concerts,
+        );
+        let travel_label =
+            label_with_shortcut(&i18n::tr(language, "travel.title"), shortcuts.open_travel);
         labels.edit_find = label_with_shortcut(&labels.edit_find, shortcuts.find);
         labels.edit_quote_lines =
             label_with_shortcut(&labels.edit_quote_lines, shortcuts.quote_lines);
@@ -1846,6 +1859,12 @@ pub fn create_menus(hwnd: HWND, language: Language) -> (HMENU, HMENU) {
             append_menu_string(
                 multimedia_menu,
                 MF_STRING,
+                IDM_TOOLS_DAILYEMOTION,
+                &dailyemotion_label,
+            );
+            append_menu_string(
+                multimedia_menu,
+                MF_STRING,
                 IDM_TOOLS_CREATE_AUDIO_DESCRIPTION,
                 &labels.menu_create_audio_description,
             );
@@ -1925,11 +1944,12 @@ pub fn create_menus(hwnd: HWND, language: Language) -> (HMENU, HMENU) {
                 IDM_TOOLS_WEATHER,
                 &labels.menu_weather,
             );
+            append_menu_string(utilities_menu, MF_STRING, IDM_TOOLS_TRAVEL, &travel_label);
             append_menu_string(
                 utilities_menu,
                 MF_STRING,
-                IDM_TOOLS_TRAVEL,
-                &i18n::tr(language, "travel.title"),
+                IDM_TOOLS_CONCERTS,
+                &concerts_label,
             );
             append_menu_string(
                 utilities_menu,
@@ -2055,6 +2075,12 @@ pub fn create_menus(hwnd: HWND, language: Language) -> (HMENU, HMENU) {
             append_menu_string(
                 tools_menu,
                 MF_STRING,
+                IDM_TOOLS_DAILYEMOTION,
+                &dailyemotion_label,
+            );
+            append_menu_string(
+                tools_menu,
+                MF_STRING,
                 IDM_TOOLS_CREATE_AUDIO_DESCRIPTION,
                 &labels.menu_create_audio_description,
             );
@@ -2128,12 +2154,8 @@ pub fn create_menus(hwnd: HWND, language: Language) -> (HMENU, HMENU) {
                 ),
             );
             append_menu_string(tools_menu, MF_STRING, IDM_TOOLS_CINEMA, &labels.menu_cinema);
-            append_menu_string(
-                tools_menu,
-                MF_STRING,
-                IDM_TOOLS_TRAVEL,
-                &i18n::tr(language, "travel.title"),
-            );
+            append_menu_string(tools_menu, MF_STRING, IDM_TOOLS_TRAVEL, &travel_label);
+            append_menu_string(tools_menu, MF_STRING, IDM_TOOLS_CONCERTS, &concerts_label);
             append_menu_string(
                 tools_menu,
                 MF_STRING,
