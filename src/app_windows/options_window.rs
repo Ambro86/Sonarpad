@@ -147,6 +147,7 @@ const OPTIONS_ID_PODCASTINDEX_SIGNUP: usize = 6037;
 const OPTIONS_ID_RAI_LUCE_CODE: usize = 6157;
 const OPTIONS_ID_PODCAST_DIRECTORY_COUNTRY: usize = 6122;
 const OPTIONS_ID_WHISPER_MODEL: usize = 6111;
+const OPTIONS_ID_LIBRA_CUDA: usize = 6160;
 const OPTIONS_ID_WHISPER_CUDA: usize = 6112;
 const OPTIONS_ID_WHISPER_AUDIO_LANGUAGE: usize = 6113;
 const OPTIONS_ID_WHISPER_INCLUDE_TIMESTAMPS: usize = 6114;
@@ -1179,6 +1180,7 @@ struct OptionsDialogState {
     label_whisper_model: HWND,
     combo_whisper_model: HWND,
     checkbox_whisper_cuda: HWND,
+    checkbox_libra_cuda: HWND,
     label_whisper_audio_language: HWND,
     combo_whisper_audio_language: HWND,
     checkbox_whisper_include_timestamps: HWND,
@@ -1306,7 +1308,9 @@ struct OptionsDialogState {
     edge_tts_tuning: TtsTuning,
     google_tts_tuning: TtsTuning,
     gemini_tts_tuning: TtsTuning,
+    libra_tts_tuning: TtsTuning,
     gemini_tts_language: String,
+    libra_tts_language: String,
     sapi5_tts_tuning: TtsTuning,
     sapi4_tts_tuning: TtsTuning,
     active_tab: i32,
@@ -1498,6 +1502,7 @@ struct OptionsLabels {
     engine_edge: String,
     engine_google: String,
     engine_gemini: String,
+    engine_libra: String,
     engine_sapi5: String,
     engine_sapi4: String,
     subtitle_mode_off: String,
@@ -1947,6 +1952,7 @@ fn options_labels(language: Language) -> OptionsLabels {
         engine_edge: i18n::tr(language, "options.engine.edge"),
         engine_google: i18n::tr(language, "options.engine.google"),
         engine_gemini: i18n::tr(language, "options.engine.gemini"),
+        engine_libra: i18n::tr(language, "options.engine.libra"),
         engine_sapi5: i18n::tr(language, "options.engine.sapi5"),
         engine_sapi4: "SAPI 4".to_string(),
         subtitle_mode_off: i18n::tr(language, "options.subtitle_mode.off"),
@@ -2141,6 +2147,7 @@ fn voices_for_engine(parent: HWND, engine: TtsEngine) -> Vec<VoiceInfo> {
         TtsEngine::Edge => state.edge_voices.clone(),
         TtsEngine::Google => crate::google_tts::installed_voices(),
         TtsEngine::Gemini => crate::gemini_tts::voices(),
+        TtsEngine::Libra => crate::libra_tts::voices(),
         TtsEngine::Sapi5 => state.sapi_voices.clone(),
         TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
     })
@@ -2265,6 +2272,7 @@ fn apply_selected_voice_profile(hwnd: HWND) {
             TtsEngine::Sapi4 => 2,
             TtsEngine::Google => 3,
             TtsEngine::Gemini => 4,
+            TtsEngine::Libra => 5,
         };
         SendMessageW(
             combo_tts_engine,
@@ -2279,6 +2287,7 @@ fn apply_selected_voice_profile(hwnd: HWND) {
             TtsEngine::Sapi4 => 2,
             TtsEngine::Google => 3,
             TtsEngine::Gemini => 4,
+            TtsEngine::Libra => 5,
         };
         SendMessageW(
             combo_dialogue_engine,
@@ -2293,6 +2302,7 @@ fn apply_selected_voice_profile(hwnd: HWND) {
             TtsEngine::Sapi4 => 2,
             TtsEngine::Google => 3,
             TtsEngine::Gemini => 4,
+            TtsEngine::Libra => 5,
         };
         SendMessageW(
             combo_dialogue_secondary_engine,
@@ -2464,7 +2474,9 @@ fn apply_selected_voice_profile(hwnd: HWND) {
         state.edge_tts_tuning = profile.edge_tts_tuning;
         state.google_tts_tuning = profile.google_tts_tuning;
         state.gemini_tts_tuning = profile.gemini_tts_tuning;
+        state.libra_tts_tuning = profile.libra_tts_tuning;
         state.gemini_tts_language = profile.gemini_tts_language.clone();
+        state.libra_tts_language = profile.libra_tts_language.clone();
         state.sapi5_tts_tuning = profile.sapi5_tts_tuning;
         state.sapi4_tts_tuning = profile.sapi4_tts_tuning;
     })
@@ -2871,6 +2883,7 @@ pub fn refresh_voices(hwnd: HWND) {
                 2 => TtsEngine::Sapi4,
                 3 => TtsEngine::Google,
                 4 => TtsEngine::Gemini,
+                5 => TtsEngine::Libra,
                 _ => TtsEngine::Edge,
             }
         } else {
@@ -2881,6 +2894,7 @@ pub fn refresh_voices(hwnd: HWND) {
             TtsEngine::Edge => state.edge_voices.clone(),
             TtsEngine::Google => crate::google_tts::installed_voices(),
             TtsEngine::Gemini => crate::gemini_tts::voices(),
+            TtsEngine::Libra => crate::libra_tts::voices(),
             TtsEngine::Sapi5 => state.sapi_voices.clone(),
             TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
         })
@@ -2893,6 +2907,7 @@ pub fn refresh_voices(hwnd: HWND) {
                 2 => TtsEngine::Sapi4,
                 3 => TtsEngine::Google,
                 4 => TtsEngine::Gemini,
+                5 => TtsEngine::Libra,
                 _ => TtsEngine::Edge,
             }
         } else {
@@ -2902,6 +2917,7 @@ pub fn refresh_voices(hwnd: HWND) {
             TtsEngine::Edge => state.edge_voices.clone(),
             TtsEngine::Google => crate::google_tts::installed_voices(),
             TtsEngine::Gemini => crate::gemini_tts::voices(),
+            TtsEngine::Libra => crate::libra_tts::voices(),
             TtsEngine::Sapi5 => state.sapi_voices.clone(),
             TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
         })
@@ -2919,6 +2935,7 @@ pub fn refresh_voices(hwnd: HWND) {
                 2 => TtsEngine::Sapi4,
                 3 => TtsEngine::Google,
                 4 => TtsEngine::Gemini,
+                5 => TtsEngine::Libra,
                 _ => TtsEngine::Edge,
             }
         } else {
@@ -2929,6 +2946,7 @@ pub fn refresh_voices(hwnd: HWND) {
                 TtsEngine::Edge => state.edge_voices.clone(),
                 TtsEngine::Google => crate::google_tts::installed_voices(),
                 TtsEngine::Gemini => crate::gemini_tts::voices(),
+                TtsEngine::Libra => crate::libra_tts::voices(),
                 TtsEngine::Sapi5 => state.sapi_voices.clone(),
                 TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
             })
@@ -2987,7 +3005,8 @@ pub fn refresh_voices(hwnd: HWND) {
         );
 
         let show_language_combo = voice_tab_active
-            && (engine == TtsEngine::Gemini || (engine == TtsEngine::Edge && !only_multilingual));
+            && (matches!(engine, TtsEngine::Gemini | TtsEngine::Libra)
+                || (engine == TtsEngine::Edge && !only_multilingual));
         ShowWindow(
             label_tts_voice_language,
             if show_language_combo {
@@ -3066,9 +3085,20 @@ pub fn refresh_voices(hwnd: HWND) {
         );
 
         let mut language_filter: Option<String> = None;
-        if show_language_combo && engine == TtsEngine::Gemini {
-            let selected = with_options_state(hwnd, |state| state.gemini_tts_language.clone())
-                .unwrap_or_default();
+        if show_language_combo && matches!(engine, TtsEngine::Gemini | TtsEngine::Libra) {
+            let languages = if engine == TtsEngine::Libra {
+                crate::libra_tts::LANGUAGES
+            } else {
+                crate::gemini_tts::LANGUAGES
+            };
+            let selected = with_options_state(hwnd, |state| {
+                if engine == TtsEngine::Libra {
+                    state.libra_tts_language.clone()
+                } else {
+                    state.gemini_tts_language.clone()
+                }
+            })
+            .unwrap_or_default();
             SendMessageW(
                 combo_tts_voice_language,
                 CB_RESETCONTENT,
@@ -3076,7 +3106,7 @@ pub fn refresh_voices(hwnd: HWND) {
                 LPARAM(0),
             );
             let mut selected_index = 0;
-            for (index, (code, key)) in crate::gemini_tts::LANGUAGES.iter().enumerate() {
+            for (index, (code, key)) in languages.iter().enumerate() {
                 let label = i18n::tr(settings.language, key);
                 SendMessageW(
                     combo_tts_voice_language,
@@ -3095,7 +3125,7 @@ pub fn refresh_voices(hwnd: HWND) {
                 LPARAM(0),
             );
             with_options_state(hwnd, |state| {
-                state.tts_voice_language_codes = crate::gemini_tts::LANGUAGES
+                state.tts_voice_language_codes = languages
                     .iter()
                     .map(|(code, _)| (*code).to_string())
                     .collect();
@@ -5805,6 +5835,27 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                 );
                 y += 24;
 
+                let download_mb = crate::libra_tts::cuda_download_mb();
+                let mut libra_cuda_label = format!("Libra TTS - {}", labels.label_whisper_cuda);
+                if download_mb > 0 {
+                    libra_cuda_label.push_str(&format!(" ({download_mb} MB)"));
+                }
+                let checkbox_libra_cuda = CreateWindowExW(
+                    Default::default(),
+                    WC_BUTTON,
+                    PCWSTR(to_wide(&libra_cuda_label).as_ptr()),
+                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
+                    170,
+                    y,
+                    300,
+                    20,
+                    hwnd,
+                    HMENU(OPTIONS_ID_LIBRA_CUDA as isize),
+                    HINSTANCE(0),
+                    None,
+                );
+                y += 24;
+
                 let checkbox_split_on_newline = CreateWindowExW(
                     Default::default(),
                     WC_BUTTON,
@@ -6718,6 +6769,7 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     label_whisper_model,
                     combo_whisper_model,
                     checkbox_whisper_cuda,
+                    checkbox_libra_cuda,
                     label_whisper_audio_language,
                     combo_whisper_audio_language,
                     checkbox_whisper_include_timestamps,
@@ -6937,6 +6989,7 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     label_whisper_model,
                     combo_whisper_model,
                     checkbox_whisper_cuda,
+                    checkbox_libra_cuda,
                     label_whisper_audio_language,
                     combo_whisper_audio_language,
                     checkbox_whisper_include_timestamps,
@@ -7064,7 +7117,9 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     edge_tts_tuning: TtsTuning::default(),
                     google_tts_tuning: TtsTuning::default(),
                     gemini_tts_tuning: TtsTuning::default(),
+                    libra_tts_tuning: TtsTuning::default(),
                     gemini_tts_language: String::new(),
+                    libra_tts_language: String::new(),
                     sapi5_tts_tuning: TtsTuning::default(),
                     sapi4_tts_tuning: TtsTuning::default(),
                     active_tab: OPTIONS_TAB_GENERAL,
@@ -7133,15 +7188,15 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     }
                     OPTIONS_ID_TTS_VOICE_LANGUAGE => {
                         if code == CBN_SELCHANGE {
-                            let gemini = with_options_state(hwnd, |state| {
-                                if SendMessageW(
+                            let has_language_setting = with_options_state(hwnd, |state| {
+                                let engine_index = SendMessageW(
                                     state.combo_tts_engine,
                                     CB_GETCURSEL,
                                     WPARAM(0),
                                     LPARAM(0),
                                 )
-                                .0 == 4
-                                {
+                                .0;
+                                if matches!(engine_index, 4 | 5) {
                                     let index = SendMessageW(
                                         state.combo_tts_voice_language,
                                         CB_GETCURSEL,
@@ -7152,7 +7207,11 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                                     if let Some(language) =
                                         state.tts_voice_language_codes.get(index as usize)
                                     {
-                                        state.gemini_tts_language = language.clone();
+                                        if engine_index == 5 {
+                                            state.libra_tts_language = language.clone();
+                                        } else {
+                                            state.gemini_tts_language = language.clone();
+                                        }
                                     }
                                     true
                                 } else {
@@ -7160,7 +7219,7 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                                 }
                             })
                             .unwrap_or(false);
-                            if gemini {
+                            if has_language_setting {
                                 return LRESULT(0);
                             }
                             refresh_voices(hwnd);
@@ -7264,7 +7323,16 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                             // When engine changes, verify if we need to load SAPI voices
                             let combo =
                                 with_options_state(hwnd, |s| s.combo_tts_engine).unwrap_or(HWND(0));
-                            let sel = SendMessageW(combo, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
+                            let mut sel = SendMessageW(combo, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
+                            if sel == 5
+                                && !crate::libra_tts::request_install(
+                                    hwnd,
+                                    crate::settings::load_settings().language,
+                                )
+                            {
+                                sel = 0;
+                                SendMessageW(combo, CB_SETCURSEL, WPARAM(0), LPARAM(0));
+                            }
                             if sel == 1 {
                                 // SAPI5
                                 let parent =
@@ -7282,6 +7350,7 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                                 2 => TtsEngine::Sapi4,
                                 3 => TtsEngine::Google,
                                 4 => TtsEngine::Gemini,
+                                5 => TtsEngine::Libra,
                                 _ => TtsEngine::Edge,
                             };
                             let previous_engine = with_options_state(hwnd, |s| s.active_tts_engine)
@@ -7311,7 +7380,16 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                         if code == CBN_SELCHANGE {
                             let combo = with_options_state(hwnd, |s| s.combo_dialogue_engine)
                                 .unwrap_or(HWND(0));
-                            let sel = SendMessageW(combo, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
+                            let mut sel = SendMessageW(combo, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
+                            if sel == 5
+                                && !crate::libra_tts::request_install(
+                                    hwnd,
+                                    crate::settings::load_settings().language,
+                                )
+                            {
+                                sel = 0;
+                                SendMessageW(combo, CB_SETCURSEL, WPARAM(0), LPARAM(0));
+                            }
                             if sel == 1 {
                                 let parent =
                                     with_options_state(hwnd, |s| s.parent).unwrap_or(HWND(0));
@@ -7333,7 +7411,16 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                             let combo =
                                 with_options_state(hwnd, |s| s.combo_dialogue_secondary_engine)
                                     .unwrap_or(HWND(0));
-                            let sel = SendMessageW(combo, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
+                            let mut sel = SendMessageW(combo, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
+                            if sel == 5
+                                && !crate::libra_tts::request_install(
+                                    hwnd,
+                                    crate::settings::load_settings().language,
+                                )
+                            {
+                                sel = 0;
+                                SendMessageW(combo, CB_SETCURSEL, WPARAM(0), LPARAM(0));
+                            }
                             if sel == 1 {
                                 let parent =
                                     with_options_state(hwnd, |s| s.parent).unwrap_or(HWND(0));
@@ -8029,7 +8116,9 @@ fn initialize_options_dialog(hwnd: HWND) {
             state.edge_tts_tuning = settings.edge_tts_tuning;
             state.google_tts_tuning = settings.google_tts_tuning;
             state.gemini_tts_tuning = settings.gemini_tts_tuning;
+            state.libra_tts_tuning = settings.libra_tts_tuning;
             state.gemini_tts_language = settings.gemini_tts_language.clone();
+            state.libra_tts_language = settings.libra_tts_language.clone();
             state.sapi5_tts_tuning = settings.sapi5_tts_tuning;
             state.sapi4_tts_tuning = settings.sapi4_tts_tuning;
         })
@@ -8259,6 +8348,12 @@ fn initialize_options_dialog(hwnd: HWND) {
             WPARAM(0),
             LPARAM(to_wide(&labels.engine_gemini).as_ptr() as isize),
         );
+        SendMessageW(
+            combo_tts_engine,
+            CB_ADDSTRING,
+            WPARAM(0),
+            LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
+        );
 
         let engine_index = match settings.tts_engine {
             TtsEngine::Edge => 0,
@@ -8266,6 +8361,7 @@ fn initialize_options_dialog(hwnd: HWND) {
             TtsEngine::Sapi4 => 2,
             TtsEngine::Google => 3,
             TtsEngine::Gemini => 4,
+            TtsEngine::Libra => 5,
         };
         SendMessageW(
             combo_tts_engine,
@@ -8305,12 +8401,19 @@ fn initialize_options_dialog(hwnd: HWND) {
             WPARAM(0),
             LPARAM(to_wide(&labels.engine_gemini).as_ptr() as isize),
         );
+        SendMessageW(
+            combo_dialogue_engine,
+            CB_ADDSTRING,
+            WPARAM(0),
+            LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
+        );
         let dialogue_engine_index = match settings.dialogue_tts_engine {
             TtsEngine::Edge => 0,
             TtsEngine::Sapi5 => 1,
             TtsEngine::Sapi4 => 2,
             TtsEngine::Google => 3,
             TtsEngine::Gemini => 4,
+            TtsEngine::Libra => 5,
         };
         SendMessageW(
             combo_dialogue_engine,
@@ -8354,12 +8457,19 @@ fn initialize_options_dialog(hwnd: HWND) {
             WPARAM(0),
             LPARAM(to_wide(&labels.engine_gemini).as_ptr() as isize),
         );
+        SendMessageW(
+            combo_dialogue_secondary_engine,
+            CB_ADDSTRING,
+            WPARAM(0),
+            LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
+        );
         let dialogue_secondary_engine_index = match settings.dialogue_secondary_tts_engine {
             TtsEngine::Edge => 0,
             TtsEngine::Sapi5 => 1,
             TtsEngine::Sapi4 => 2,
             TtsEngine::Google => 3,
             TtsEngine::Gemini => 4,
+            TtsEngine::Libra => 5,
         };
         SendMessageW(
             combo_dialogue_secondary_engine,
@@ -9984,6 +10094,20 @@ fn initialize_options_dialog(hwnd: HWND) {
                 LPARAM(0),
             );
         }
+        if let Some(checkbox_libra_cuda) =
+            with_options_state(hwnd, |state| state.checkbox_libra_cuda)
+        {
+            SendMessageW(
+                checkbox_libra_cuda,
+                BM_SETCHECK,
+                WPARAM(if settings.libra_cuda_enabled {
+                    BST_CHECKED.0 as usize
+                } else {
+                    0
+                }),
+                LPARAM(0),
+            );
+        }
         let code = selected_whisper_language(&settings.whisper_audio_language, settings.language);
         if let Some(index) = TRANSCRIPTION_LANGUAGES
             .iter()
@@ -10105,7 +10229,7 @@ fn populate_voice_combo(
             } else {
                 voice.short_name.clone()
             };
-            current_label == format!("{} ({})", name, voice.locale)
+            current_label == voice.label_with_locale(name)
         });
         let selected = current_voice.map_or(selected, |voice| voice.short_name.as_str());
         SendMessageW(combo_voice, CB_RESETCONTENT, WPARAM(0), LPARAM(0));
@@ -10143,7 +10267,7 @@ fn populate_voice_combo(
             } else {
                 voice.short_name.clone()
             };
-            let label = format!("{} ({})", display_name, voice.locale);
+            let label = voice.label_with_locale(display_name);
             let wide = to_wide(&label);
             let idx = SendMessageW(
                 combo_voice,
@@ -10429,14 +10553,16 @@ fn tts_tuning_limits_for_engine(engine: TtsEngine) -> TtsTuningLimits {
             volume_min: 0,
             volume_max: 100,
         },
-        TtsEngine::Gemini | TtsEngine::Sapi5 | TtsEngine::Sapi4 => TtsTuningLimits {
-            rate_min: TTS_RATE_MIN,
-            rate_max: TTS_RATE_MAX,
-            pitch_min: TTS_PITCH_MIN,
-            pitch_max: TTS_PITCH_MAX,
-            volume_min: SAPI_TTS_VOLUME_MIN,
-            volume_max: SAPI_TTS_VOLUME_MAX,
-        },
+        TtsEngine::Libra | TtsEngine::Gemini | TtsEngine::Sapi5 | TtsEngine::Sapi4 => {
+            TtsTuningLimits {
+                rate_min: TTS_RATE_MIN,
+                rate_max: TTS_RATE_MAX,
+                pitch_min: TTS_PITCH_MIN,
+                pitch_max: TTS_PITCH_MAX,
+                volume_min: SAPI_TTS_VOLUME_MIN,
+                volume_max: SAPI_TTS_VOLUME_MAX,
+            }
+        }
     }
 }
 
@@ -10460,6 +10586,7 @@ fn selected_tts_engine_from_combo(combo: HWND, fallback: TtsEngine) -> TtsEngine
         2 => TtsEngine::Sapi4,
         3 => TtsEngine::Google,
         4 => TtsEngine::Gemini,
+        5 => TtsEngine::Libra,
         0 => TtsEngine::Edge,
         _ => fallback,
     }
@@ -10717,6 +10844,7 @@ fn store_main_tts_tuning_draft(hwnd: HWND, engine: TtsEngine) -> Option<Option<i
         TtsEngine::Edge => state.edge_tts_tuning = tuning,
         TtsEngine::Google => state.google_tts_tuning = tuning,
         TtsEngine::Gemini => state.gemini_tts_tuning = tuning,
+        TtsEngine::Libra => state.libra_tts_tuning = tuning,
         TtsEngine::Sapi5 => state.sapi5_tts_tuning = tuning,
         TtsEngine::Sapi4 => state.sapi4_tts_tuning = tuning,
     })?;
@@ -10728,6 +10856,7 @@ fn main_tts_tuning_draft(hwnd: HWND, engine: TtsEngine) -> Option<TtsTuning> {
         TtsEngine::Edge => state.edge_tts_tuning,
         TtsEngine::Google => state.google_tts_tuning,
         TtsEngine::Gemini => state.gemini_tts_tuning,
+        TtsEngine::Libra => state.libra_tts_tuning,
         TtsEngine::Sapi5 => state.sapi5_tts_tuning,
         TtsEngine::Sapi4 => state.sapi4_tts_tuning,
     })
@@ -10738,6 +10867,7 @@ fn voice_profile_tuning_for_engine(profile: &VoiceProfile, engine: TtsEngine) ->
         TtsEngine::Edge => profile.edge_tts_tuning,
         TtsEngine::Google => profile.google_tts_tuning,
         TtsEngine::Gemini => profile.gemini_tts_tuning,
+        TtsEngine::Libra => profile.libra_tts_tuning,
         TtsEngine::Sapi5 => profile.sapi5_tts_tuning,
         TtsEngine::Sapi4 => profile.sapi4_tts_tuning,
     }
@@ -11397,6 +11527,7 @@ fn preview_voice(hwnd: HWND) {
         2 => TtsEngine::Sapi4,
         3 => TtsEngine::Google,
         4 => TtsEngine::Gemini,
+        5 => TtsEngine::Libra,
         _ => TtsEngine::Edge,
     };
     let voices = {
@@ -11404,6 +11535,7 @@ fn preview_voice(hwnd: HWND) {
             TtsEngine::Edge => state.edge_voices.clone(),
             TtsEngine::Google => crate::google_tts::installed_voices(),
             TtsEngine::Gemini => crate::gemini_tts::voices(),
+            TtsEngine::Libra => crate::libra_tts::voices(),
             TtsEngine::Sapi5 => state.sapi_voices.clone(),
             TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
         })
@@ -11452,6 +11584,7 @@ fn preview_voice(hwnd: HWND) {
             TtsEngine::Edge => "edge",
             TtsEngine::Google => "google",
             TtsEngine::Gemini => "gemini",
+            TtsEngine::Libra => "libra",
             TtsEngine::Sapi5 => "sapi5",
             TtsEngine::Sapi4 => "sapi4",
         },
@@ -11469,7 +11602,7 @@ fn preview_voice(hwnd: HWND) {
     ));
 
     match engine {
-        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Gemini => {
+        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Libra | TtsEngine::Gemini => {
             let options = tts_engine::TtsPlaybackOptions {
                 hwnd: parent,
                 engine,
@@ -11482,7 +11615,8 @@ fn preview_voice(hwnd: HWND) {
                 pitch,
                 volume,
             };
-            tts_engine::start_tts_playback_with_chunks(options);
+            let language = with_options_state(hwnd, |state| state.libra_tts_language.clone());
+            tts_engine::start_tts_playback_in_language(options, language);
         }
         TtsEngine::Sapi4 => {
             tts_engine::stop_tts_playback(parent);
@@ -11592,6 +11726,7 @@ fn insert_voice_tag_from_options(hwnd: HWND) {
         2 => TtsEngine::Sapi4,
         3 => TtsEngine::Google,
         4 => TtsEngine::Gemini,
+        5 => TtsEngine::Libra,
         _ => TtsEngine::Edge,
     };
     let voices = {
@@ -11599,6 +11734,7 @@ fn insert_voice_tag_from_options(hwnd: HWND) {
             TtsEngine::Edge => state.edge_voices.clone(),
             TtsEngine::Google => crate::google_tts::installed_voices(),
             TtsEngine::Gemini => crate::gemini_tts::voices(),
+            TtsEngine::Libra => crate::libra_tts::voices(),
             TtsEngine::Sapi5 => state.sapi_voices.clone(),
             TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
         })
@@ -11774,6 +11910,7 @@ fn preview_dialogue_voice(hwnd: HWND) {
         2 => TtsEngine::Sapi4,
         3 => TtsEngine::Google,
         4 => TtsEngine::Gemini,
+        5 => TtsEngine::Libra,
         _ => TtsEngine::Edge,
     };
     let voices = {
@@ -11781,6 +11918,7 @@ fn preview_dialogue_voice(hwnd: HWND) {
             TtsEngine::Edge => state.edge_voices.clone(),
             TtsEngine::Google => crate::google_tts::installed_voices(),
             TtsEngine::Gemini => crate::gemini_tts::voices(),
+            TtsEngine::Libra => crate::libra_tts::voices(),
             TtsEngine::Sapi5 => state.sapi_voices.clone(),
             TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
         })
@@ -11835,7 +11973,7 @@ fn preview_dialogue_voice(hwnd: HWND) {
     };
 
     match engine {
-        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Gemini => {
+        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Libra | TtsEngine::Gemini => {
             let chunks = tts_engine::split_into_tts_chunks(&text, false, &[], engine);
             let options = tts_engine::TtsPlaybackOptions {
                 hwnd: parent,
@@ -11849,7 +11987,8 @@ fn preview_dialogue_voice(hwnd: HWND) {
                 pitch,
                 volume,
             };
-            tts_engine::start_tts_playback_with_chunks(options);
+            let language = with_options_state(hwnd, |state| state.libra_tts_language.clone());
+            tts_engine::start_tts_playback_in_language(options, language);
         }
         TtsEngine::Sapi4 => {
             tts_engine::stop_tts_playback(parent);
@@ -11972,6 +12111,7 @@ fn preview_dialogue_secondary_voice(hwnd: HWND) {
         2 => TtsEngine::Sapi4,
         3 => TtsEngine::Google,
         4 => TtsEngine::Gemini,
+        5 => TtsEngine::Libra,
         _ => TtsEngine::Edge,
     };
     let voices = {
@@ -11979,6 +12119,7 @@ fn preview_dialogue_secondary_voice(hwnd: HWND) {
             TtsEngine::Edge => state.edge_voices.clone(),
             TtsEngine::Google => crate::google_tts::installed_voices(),
             TtsEngine::Gemini => crate::gemini_tts::voices(),
+            TtsEngine::Libra => crate::libra_tts::voices(),
             TtsEngine::Sapi5 => state.sapi_voices.clone(),
             TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
         })
@@ -12039,7 +12180,7 @@ fn preview_dialogue_secondary_voice(hwnd: HWND) {
     };
 
     match engine {
-        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Gemini => {
+        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Libra | TtsEngine::Gemini => {
             let chunks = tts_engine::split_into_tts_chunks(&text, false, &[], engine);
             let options = tts_engine::TtsPlaybackOptions {
                 hwnd: parent,
@@ -12053,7 +12194,8 @@ fn preview_dialogue_secondary_voice(hwnd: HWND) {
                 pitch,
                 volume,
             };
-            tts_engine::start_tts_playback_with_chunks(options);
+            let language = with_options_state(hwnd, |state| state.libra_tts_language.clone());
+            tts_engine::start_tts_playback_in_language(options, language);
         }
         TtsEngine::Sapi4 => {
             tts_engine::stop_tts_playback(parent);
@@ -12477,6 +12619,7 @@ fn apply_options_dialog(hwnd: HWND) {
             2 => TtsEngine::Sapi4,
             3 => TtsEngine::Google,
             4 => TtsEngine::Gemini,
+            5 => TtsEngine::Libra,
             _ => TtsEngine::Edge,
         };
 
@@ -12487,6 +12630,7 @@ fn apply_options_dialog(hwnd: HWND) {
             2 => TtsEngine::Sapi4,
             3 => TtsEngine::Google,
             4 => TtsEngine::Gemini,
+            5 => TtsEngine::Libra,
             _ => TtsEngine::Edge,
         };
         let dialogue_secondary_engine_sel = SendMessageW(
@@ -12501,6 +12645,7 @@ fn apply_options_dialog(hwnd: HWND) {
             2 => TtsEngine::Sapi4,
             3 => TtsEngine::Google,
             4 => TtsEngine::Gemini,
+            5 => TtsEngine::Libra,
             _ => TtsEngine::Edge,
         };
         let mut clamped_manual_value: Option<i32> = None;
@@ -12513,25 +12658,34 @@ fn apply_options_dialog(hwnd: HWND) {
         {
             clamped_manual_value = Some(adjusted);
         }
-        if let Some((edge_tuning, google_tuning, gemini_tuning, sapi5_tuning, sapi4_tuning)) =
-            with_options_state(hwnd, |state| {
-                (
-                    state.edge_tts_tuning,
-                    state.google_tts_tuning,
-                    state.gemini_tts_tuning,
-                    state.sapi5_tts_tuning,
-                    state.sapi4_tts_tuning,
-                )
-            })
-        {
+        if let Some((
+            edge_tuning,
+            google_tuning,
+            gemini_tuning,
+            libra_tuning,
+            sapi5_tuning,
+            sapi4_tuning,
+        )) = with_options_state(hwnd, |state| {
+            (
+                state.edge_tts_tuning,
+                state.google_tts_tuning,
+                state.gemini_tts_tuning,
+                state.libra_tts_tuning,
+                state.sapi5_tts_tuning,
+                state.sapi4_tts_tuning,
+            )
+        }) {
             settings.edge_tts_tuning = edge_tuning;
             settings.google_tts_tuning = google_tuning;
             settings.gemini_tts_tuning = gemini_tuning;
+            settings.libra_tts_tuning = libra_tuning;
             settings.sapi5_tts_tuning = sapi5_tuning;
             settings.sapi4_tts_tuning = sapi4_tuning;
         }
         settings.gemini_tts_language =
             with_options_state(hwnd, |state| state.gemini_tts_language.clone()).unwrap_or_default();
+        settings.libra_tts_language =
+            with_options_state(hwnd, |state| state.libra_tts_language.clone()).unwrap_or_default();
         let active_tuning = tts_tuning_for_engine(&settings, settings.tts_engine);
         settings.tts_rate = active_tuning.rate;
         settings.tts_pitch = active_tuning.pitch;
@@ -12542,6 +12696,7 @@ fn apply_options_dialog(hwnd: HWND) {
                 TtsEngine::Edge => "edge",
                 TtsEngine::Google => "google",
                 TtsEngine::Gemini => "gemini",
+                TtsEngine::Libra => "libra",
                 TtsEngine::Sapi5 => "sapi5",
                 TtsEngine::Sapi4 => "sapi4",
             },
@@ -12977,6 +13132,7 @@ fn apply_options_dialog(hwnd: HWND) {
             TtsEngine::Edge => state.edge_voices.clone(),
             TtsEngine::Google => crate::google_tts::installed_voices(),
             TtsEngine::Gemini => crate::gemini_tts::voices(),
+            TtsEngine::Libra => crate::libra_tts::voices(),
             TtsEngine::Sapi5 => state.sapi_voices.clone(),
             TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
         })
@@ -12985,6 +13141,7 @@ fn apply_options_dialog(hwnd: HWND) {
             TtsEngine::Edge => state.edge_voices.clone(),
             TtsEngine::Google => crate::google_tts::installed_voices(),
             TtsEngine::Gemini => crate::gemini_tts::voices(),
+            TtsEngine::Libra => crate::libra_tts::voices(),
             TtsEngine::Sapi5 => state.sapi_voices.clone(),
             TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
         })
@@ -12994,6 +13151,7 @@ fn apply_options_dialog(hwnd: HWND) {
                 TtsEngine::Edge => state.edge_voices.clone(),
                 TtsEngine::Google => crate::google_tts::installed_voices(),
                 TtsEngine::Gemini => crate::gemini_tts::voices(),
+                TtsEngine::Libra => crate::libra_tts::voices(),
                 TtsEngine::Sapi5 => state.sapi_voices.clone(),
                 TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
             }
@@ -13487,6 +13645,13 @@ fn apply_options_dialog(hwnd: HWND) {
                 SendMessageW(checkbox_whisper_cuda, BM_GETCHECK, WPARAM(0), LPARAM(0)).0 as u32
                     == BST_CHECKED.0;
         }
+        if let Some(checkbox_libra_cuda) =
+            with_options_state(hwnd, |state| state.checkbox_libra_cuda)
+        {
+            settings.libra_cuda_enabled =
+                SendMessageW(checkbox_libra_cuda, BM_GETCHECK, WPARAM(0), LPARAM(0)).0 as u32
+                    == BST_CHECKED.0;
+        }
         if let Some(combo_whisper_audio_language) =
             with_options_state(hwnd, |state| state.combo_whisper_audio_language)
         {
@@ -13605,6 +13770,7 @@ fn apply_options_dialog(hwnd: HWND) {
         let keep_default_copy = false;
 
         save_settings_with_default_copy(settings.clone(), keep_default_copy);
+        crate::libra_tts::preload_if_selected(&settings);
         crate::sync_local_media_autoplay(parent);
         if settings.spellcheck_enabled != old_spellcheck_enabled
             || settings.spellcheck_language_mode != old_spellcheck_mode
@@ -14271,6 +14437,7 @@ fn layout_voice_tab(state: &OptionsDialogState, scroll_offset: i32) -> i32 {
         OPTIONS_EDIT_HEIGHT,
     );
     y = layout_checkbox("checkbox_tts_manual", state.checkbox_tts_manual, y);
+    y = layout_checkbox("checkbox_libra_cuda", state.checkbox_libra_cuda, y);
     y = layout_button_compact("button_tts_preview", state.button_tts_preview, y);
     y = layout_button_compact("button_tts_insert_tag", state.button_tts_insert_tag, y);
     y = layout_button_compact("button_tts_insert_pause", state.button_tts_insert_pause, y);
@@ -15284,6 +15451,7 @@ fn set_active_tab(hwnd: HWND, index: i32) {
             state.button_tts_insert_pause,
             state.checkbox_multilingual,
             state.checkbox_tts_manual,
+            state.checkbox_libra_cuda,
             state.checkbox_split_on_newline,
             state.checkbox_use_dialogue_voice,
             state.label_dialogue_engine,

@@ -32,6 +32,7 @@ pub fn parse_engine_input(input: &str) -> Option<TtsEngine> {
         "sapi4" | "sapi 4" => Some(TtsEngine::Sapi4),
         "google" | "google tts" => Some(TtsEngine::Google),
         "gemini" => Some(TtsEngine::Gemini),
+        "libra" => Some(TtsEngine::Libra),
         _ => None,
     }
 }
@@ -43,6 +44,7 @@ pub fn engine_to_key(engine: TtsEngine) -> &'static str {
         TtsEngine::Sapi4 => "sapi4",
         TtsEngine::Google => "google",
         TtsEngine::Gemini => "gemini",
+        TtsEngine::Libra => "libra",
     }
 }
 

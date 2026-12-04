@@ -1,0 +1,39 @@
+[
+  {
+    "url": "https://files.pythonhosted.org/packages/cb/3b/d58c12eafcb298d4e6d0d40216866ab15f59e55d148a5658bb3132311fcf/numpy-2.2.6-cp313-cp313-win_amd64.whl",
+    "sha256": "b0544343a702fa80c95ad5d3d608ea3599dd54d4632df855e4c8d24eb6ecfa1c",
+    "size": 12610885,
+    "unpacked_size": 42465826
+  },
+  {
+    "url": "https://files.pythonhosted.org/packages/4a/93/aba75358133b3a941d736816dd392f687e7eab77215a6e429879080b76b6/onnxruntime-1.23.2-cp313-cp313-win_amd64.whl",
+    "sha256": "1f9cc0a55349c584f083c1c076e611a7c35d5b867d5d6e6d6c823bf821978088",
+    "size": 13470276,
+    "unpacked_size": 39154099
+  },
+  {
+    "url": "https://files.pythonhosted.org/packages/45/f4/4b56476fe4fceae9d093daea669cf34a80d0cc87e7d2a14c7e6ace9f29f0/pedalboard-0.9.19-cp313-cp313-win_amd64.whl",
+    "sha256": "f854f85c596fefd6dac4a6ffd91c34317f7772a7c8c1de02aa9ea7954f4355d9",
+    "size": 3550711,
+    "unpacked_size": 9252100
+  },
+  {
+    "url": "https://www.python.org/ftp/python/3.13.12/python-3.13.12-embed-amd64.zip",
+    "sha256": "76f238f606250c87c6beac75dccd35ee99070a13490555936abb6cb64ecce3d0",
+    "size": 10941233,
+    "unpacked_size": 21217392
+  },
+  {
+    "url": "https://files.pythonhosted.org/packages/b3/46/e33a8c93907b631a99377ef4c5f817ab453d0b34f93529421f42ff559671/tokenizers-0.22.1-cp39-abi3-win_amd64.whl",
+    "sha256": "65fd6e3fb11ca1e78a6a93602490f134d1fdeb13bcef99389d5102ea318ed138",
+    "size": 2674684,
+    "unpacked_size": 7859170
+  },
+  {
+    "url": "https://codeload.github.com/ekambrar100/Libra-TTS/zip/2642632179db91866041ba1a90d0988705217a09",
+    "sha256": "10ac8eddfa371587d651cb013b09ffc2922e2c2af164aab4f4181034725742f2",
+    "prefix": "Libra-TTS-2642632179db91866041ba1a90d0988705217a09/",
+    "size": 860105,
+    "unpacked_size": 103889
+  }
+]

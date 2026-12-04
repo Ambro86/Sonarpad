@@ -318,6 +318,7 @@ fn parse_voice_tag_override(tag: &str, default_engine: TtsEngine) -> Option<Voic
                 "sapi5" => Some(TtsEngine::Sapi5),
                 "google" => Some(TtsEngine::Google),
                 "gemini" => Some(TtsEngine::Gemini),
+                "libra" => Some(TtsEngine::Libra),
                 _ => None,
             };
         }
@@ -383,6 +384,7 @@ fn parse_voice_tag_override(tag: &str, default_engine: TtsEngine) -> Option<Voic
                 "sapi5" => Some(TtsEngine::Sapi5),
                 "google" => Some(TtsEngine::Google),
                 "gemini" => Some(TtsEngine::Gemini),
+                "libra" => Some(TtsEngine::Libra),
                 _ => None,
             };
             if engine.is_some() {
@@ -532,6 +534,7 @@ pub(crate) fn split_voice_tag_spans(
                     TtsEngine::Sapi4 => "sapi4",
                     TtsEngine::Google => "google",
                     TtsEngine::Gemini => "gemini",
+                    TtsEngine::Libra => "libra",
                 })
                 .unwrap_or("(none)"),
             ov.as_ref().map(|o| o.voice.as_str()).unwrap_or("(none)"),
@@ -759,6 +762,7 @@ pub fn start_tts_from_caret(hwnd: HWND) {
                 TtsEngine::Edge => "edge",
                 TtsEngine::Google => "google",
                 TtsEngine::Gemini => "gemini",
+                TtsEngine::Libra => "libra",
             };
             crate::log_debug(&format!(
                 "TTS: shared cursor progress enabled for engine={engine_label}"
@@ -787,7 +791,7 @@ pub fn start_tts_from_caret(hwnd: HWND) {
     }
 
     match tts_engine {
-        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Gemini => {
+        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Libra | TtsEngine::Gemini => {
             queue_tts_playback_from_text(TtsQueuedPlayback {
                 hwnd,
                 engine: tts_engine,
@@ -926,7 +930,7 @@ pub fn speak_text_once(hwnd: HWND, text: String) {
         return;
     }
     match tts_engine {
-        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Gemini => {
+        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Libra | TtsEngine::Gemini => {
             queue_tts_playback_from_text(TtsQueuedPlayback {
                 hwnd,
                 engine: tts_engine,
@@ -1107,11 +1111,12 @@ fn optimize_google_playback_startup(chunks: &mut Vec<TtsChunk>, default_engine: 
 
 fn queue_tts_playback_from_text(options: TtsQueuedPlayback) {
     std::thread::spawn(move || {
-        let mut chunks = split_into_tts_chunks(
+        let mut chunks = split_tts_text(
             &options.text,
             options.split_on_newline,
             &options.dictionary,
             options.engine,
+            true,
         );
         optimize_google_playback_startup(&mut chunks, options.engine);
         let payload = Box::new(TtsPlaybackOptions {
@@ -1293,6 +1298,7 @@ fn synthesize_sapi4_bytes(
 
 #[derive(Clone)]
 struct SynthesisConfig {
+    libra_language: Option<String>,
     engine: TtsEngine,
     voice: String,
     rate: i32,
@@ -1304,6 +1310,22 @@ struct SynthesisConfig {
 
 async fn synthesize_segment_bytes(text: &str, config: &SynthesisConfig) -> Result<Vec<u8>, String> {
     match config.engine {
+        TtsEngine::Libra => {
+            let config = config.clone();
+            let text = text.to_owned();
+            tokio::task::spawn_blocking(move || {
+                crate::libra_tts::synthesize(
+                    &text,
+                    &config.voice,
+                    crate::settings::TtsTuning::new(config.rate, config.pitch, config.volume),
+                    config.language,
+                    config.libra_language.as_deref(),
+                    &config.cancel,
+                )
+            })
+            .await
+            .map_err(|e| e.to_string())?
+        }
         TtsEngine::Gemini => {
             crate::gemini_tts::synthesize_wav_bytes(
                 text,
@@ -1469,6 +1491,13 @@ async fn synthesize_segment_to_wav(
 }
 
 pub fn start_tts_playback_with_chunks(options: TtsPlaybackOptions) {
+    start_tts_playback_in_language(options, None);
+}
+
+pub(crate) fn start_tts_playback_in_language(
+    options: TtsPlaybackOptions,
+    libra_language: Option<String>,
+) {
     // Record telemetry
     crate::telemetry::record_action("tts_start", format!("chunks={}", options.chunks.len()));
     crate::telemetry::set_tts_active(true);
@@ -1513,6 +1542,7 @@ pub fn start_tts_playback_with_chunks(options: TtsPlaybackOptions) {
         // Wrap entire TTS playback in catch_unwind to prevent panics from crashing the app
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             tts_playback_inner(TtsPlaybackRequest {
+                libra_language,
                 hwnd_copy,
                 session_id,
                 chunks,
@@ -1547,6 +1577,7 @@ pub fn start_tts_playback_with_chunks(options: TtsPlaybackOptions) {
 }
 
 struct TtsPlaybackRequest {
+    libra_language: Option<String>,
     hwnd_copy: HWND,
     session_id: u64,
     chunks: Vec<crate::TtsChunk>,
@@ -1793,6 +1824,7 @@ where
 
 fn tts_playback_inner(req: TtsPlaybackRequest) {
     let TtsPlaybackRequest {
+        libra_language,
         hwnd_copy,
         session_id,
         chunks,
@@ -1829,6 +1861,7 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
         TtsEngine::Edge => "edge",
         TtsEngine::Google => "google",
         TtsEngine::Gemini => "gemini",
+        TtsEngine::Libra => "libra",
         TtsEngine::Sapi4 => "sapi4",
         TtsEngine::Sapi5 => "sapi5",
     };
@@ -2077,6 +2110,7 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
                     (tts_engine, voice_downloader.as_str(), rate, pitch, volume)
                 };
             let config = SynthesisConfig {
+                libra_language: libra_language.clone(),
                 engine,
                 voice: chunk_voice.to_string(),
                 rate: chunk_rate,
@@ -2101,6 +2135,7 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
                         break;
                     }
                 }
+                Err(_) if cancel_downloader.load(Ordering::Acquire) => break,
                 Err(e) => {
                     if let Err(err) = audio_tx.send(Err(e)).await {
                         crate::log_debug(&format!("Failed to send audio error: {:?}", err));
@@ -2216,7 +2251,8 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
             log_debug(&format!("TTS first audio: elapsed_ms={}", first_ms));
         }
 
-        if tts_engine == TtsEngine::Edge {
+        let wav_samples = wav_interleaved_sample_count(&audio);
+        if wav_samples.is_none() {
             // Decode the complete Edge MP3 segment before playback.  Using the
             // exact PCM sample count avoids the small MP3 duration rounding
             // errors that made cursor progress less precise than SAPI/Google.
@@ -2241,7 +2277,7 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
             );
             sink.append(progress_source);
         } else {
-            let known_total_samples = wav_interleaved_sample_count(&audio);
+            let known_total_samples = wav_samples;
             let cursor = std::io::Cursor::new(audio);
             let source = match Decoder::new(cursor) {
                 Ok(source) => source,
@@ -3940,6 +3976,7 @@ fn run_split_audiobook_by_time_sapi(
             return Err(cancelled_message(options.language));
         }
         let config = SynthesisConfig {
+            libra_language: None,
             engine,
             voice: options.voice.to_string(),
             rate: options.rate,
@@ -5577,6 +5614,16 @@ pub fn split_into_tts_chunks(
     dictionary: &[DictionaryEntry],
     default_engine: TtsEngine,
 ) -> Vec<TtsChunk> {
+    split_tts_text(text, split_on_newline, dictionary, default_engine, false)
+}
+
+fn split_tts_text(
+    text: &str,
+    split_on_newline: bool,
+    dictionary: &[DictionaryEntry],
+    default_engine: TtsEngine,
+    for_playback: bool,
+) -> Vec<TtsChunk> {
     let voice_spans = split_voice_tag_spans(text, default_engine);
     if voice_spans.is_empty() {
         return Vec::new();
@@ -5623,8 +5670,16 @@ pub fn split_into_tts_chunks(
             for (idx, ch) in chars.iter().copied().enumerate() {
                 current_sentence.push(ch);
                 current_len += ch.len_utf16();
-                let is_terminal = matches!(ch, '.' | '!' | '?' | ';' | ':');
                 let next_ch = chars.get(idx + 1).copied();
+                let is_terminal = if for_playback && span_engine == TtsEngine::Libra {
+                    // Let the voice interpret punctuation within a sentence. A single
+                    // wrapped line is a boundary only when the user requests it.
+                    let line_end = ch == '\n' || (ch == '\r' && next_ch != Some('\n'));
+                    matches!(ch, '.' | '!' | '?' | '。' | '！' | '？')
+                        || (line_end && (split_on_newline || matches!(next_ch, Some('\r' | '\n'))))
+                } else {
+                    matches!(ch, '.' | '!' | '?' | ';' | ':')
+                };
                 let dot_run_continues = ch == '.' && matches!(next_ch, Some('.'));
                 if is_terminal && !dot_run_continues {
                     let should_split = current_sentence.chars().any(|c| c.is_alphanumeric());
@@ -5637,6 +5692,9 @@ pub fn split_into_tts_chunks(
             }
             if !current_sentence.trim().is_empty() {
                 sentences.push((current_sentence, current_len));
+            } else if let Some((_, last_len)) = sentences.last_mut() {
+                // A space before a voice change still occupies a position in the editor.
+                *last_len += current_len;
             }
 
             let extra_len = span_orig_len.saturating_sub(utf16_len(&span_text));
@@ -5646,6 +5704,11 @@ pub fn split_into_tts_chunks(
                 let cleaned = strip_dashed_lines(&s_text);
                 let dict_segments = split_by_custom_dictionary(&cleaned, &[]);
                 for (dict_text, _override_voice, _dict_len) in dict_segments {
+                    let dict_text = if for_playback && span_engine == TtsEngine::Libra {
+                        normalize_newlines(&dict_text)
+                    } else {
+                        dict_text
+                    };
                     let prepared = prepare_tts_text(&dict_text, split_on_newline, dictionary);
                     if prepared.trim().is_empty() {
                         pending_len += s_len;
@@ -5808,16 +5871,18 @@ fn start_audiobook_with_text(
 
     let cleaned = strip_dashed_lines(&text);
     let use_epub_split = audiobook_split_by_epub_chapter && epub_chapters.as_ref().is_some();
-    let mixed_needed = matches!(tts_engine, TtsEngine::Google | TtsEngine::Gemini)
-        || if use_epub_split {
-            epub_chapters.as_ref().is_some_and(|chapters| {
-                chapters
-                    .iter()
-                    .any(|chapter| has_voice_tags(chapter) || has_pause_tags(chapter))
-            })
-        } else {
-            has_voice_tags(&cleaned) || has_pause_tags(&cleaned)
-        };
+    let mixed_needed = matches!(
+        tts_engine,
+        TtsEngine::Google | TtsEngine::Libra | TtsEngine::Gemini
+    ) || if use_epub_split {
+        epub_chapters.as_ref().is_some_and(|chapters| {
+            chapters
+                .iter()
+                .any(|chapter| has_voice_tags(chapter) || has_pause_tags(chapter))
+        })
+    } else {
+        has_voice_tags(&cleaned) || has_pause_tags(&cleaned)
+    };
     let mut split_by_time = audiobook_split_by_time;
     let split_minutes = audiobook_split_minutes.clamp(1, 60);
     let split_start_number = audiobook_split_start_number.clamp(1, 99);
@@ -6117,6 +6182,7 @@ fn start_audiobook_with_text(
             TtsEngine::Sapi4 => "sapi4",
             TtsEngine::Google => "google",
             TtsEngine::Gemini => "gemini",
+            TtsEngine::Libra => "libra",
         };
         crate::log_debug(&format!(
             "Audiobook: export start engine={} bitrate={} output={:?}",
@@ -6258,7 +6324,7 @@ fn start_audiobook_with_text(
                         )
                     }
                 }
-                TtsEngine::Google | TtsEngine::Gemini => {
+                TtsEngine::Google | TtsEngine::Libra | TtsEngine::Gemini => {
                     Err("Google TTS audiobook export must use the generic renderer.".to_string())
                 }
                 TtsEngine::Sapi5 => {
@@ -7326,8 +7392,8 @@ mod tests {
         render_sapi_ssml_text_with_pause_tags, sanitize_edge_text,
         sapi5_minimum_plausible_duration_ms, sapi5_mp3_duration_from_size_ms, sapi5_worker_levels,
         split_into_tts_chunks, split_long_sentence_edge_with_limit, split_sentences,
-        split_text_for_engine, split_voice_tag_spans, strip_dashed_lines, utf16_len,
-        wav_interleaved_sample_count,
+        split_text_for_engine, split_tts_text, split_voice_tag_spans, strip_dashed_lines,
+        utf16_len, wav_interleaved_sample_count,
     };
 
     #[test]
@@ -7530,7 +7596,40 @@ mod tests {
     }
 
     #[test]
-    fn startup_optimization_does_not_change_non_google_playback() {
+    fn libra_playback_keeps_the_entire_first_sentence() {
+        let text = "Il treno, dopo una lunga attesa, arriva al binario: prendo la borsa; poi — finalmente — salgo.";
+        let mut chunks = split_tts_text(text, false, &[], TtsEngine::Libra, true);
+        optimize_google_playback_startup(&mut chunks, TtsEngine::Libra);
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0].text_to_read, text);
+        assert_eq!(chunks[0].original_len, utf16_len(text));
+    }
+
+    #[test]
+    fn libra_playback_respects_paragraphs_and_wrapped_lines() {
+        for newline in ["\r", "\n", "\r\n"] {
+            let text =
+                format!("Titolo: il viaggio{newline}{newline}Il treno arriva{newline}in stazione.");
+            for (split_lines, expected) in [(false, 2), (true, 3)] {
+                let chunks = split_tts_text(&text, split_lines, &[], TtsEngine::Libra, true);
+                assert_eq!(chunks.len(), expected);
+                assert_eq!(chunks[0].text_to_read.trim(), "Titolo: il viaggio");
+                if !split_lines {
+                    assert_eq!(
+                        chunks[1].text_to_read.trim(),
+                        "Il treno arriva in stazione."
+                    );
+                }
+                assert_eq!(
+                    chunks.iter().map(|c| c.original_len).sum::<usize>(),
+                    utf16_len(&text)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn startup_optimization_does_not_change_edge_playback() {
         let text = "Una frase iniziale molto lunga senza una conclusione ".repeat(5);
         let mut chunks = vec![TtsChunk {
             original_len: utf16_len(&text),
@@ -10807,6 +10906,7 @@ fn should_retry_audiobook_segment(engine: TtsEngine, attempt: usize, error: &str
         }
         // Gemini already retries inside its shared synthesis path (also used for reading).
         TtsEngine::Gemini => false,
+        TtsEngine::Libra => false,
         TtsEngine::Sapi5 | TtsEngine::Sapi4 => attempt < NON_GOOGLE_AUDIOBOOK_MAX_ATTEMPTS,
     }
 }
@@ -10851,6 +10951,7 @@ async fn synthesize_mixed_chunk_with_retry(
             TtsEngine::Sapi4 => "sapi4",
             TtsEngine::Google => "google",
             TtsEngine::Gemini => "gemini",
+            TtsEngine::Libra => "libra",
         },
         synth.voice,
         synth.rate,
@@ -10893,6 +10994,7 @@ async fn synthesize_mixed_chunk_with_retry(
                 TtsEngine::Sapi4 => "sapi4",
                 TtsEngine::Google => "google",
                 TtsEngine::Gemini => "gemini",
+                TtsEngine::Libra => "libra",
             },
             synth.voice,
             preview_for_log(&chunk.text_to_read, 120)
@@ -10906,6 +11008,7 @@ async fn synthesize_mixed_chunk_with_retry(
         TtsEngine::Sapi4 => "sapi4",
         TtsEngine::Google => "google",
         TtsEngine::Gemini => "gemini",
+        TtsEngine::Libra => "libra",
     };
     let mut attempt = 1usize;
     loop {
@@ -10994,6 +11097,7 @@ pub(crate) fn audiobook_synthesis_parallelism(engine: TtsEngine, voice: &str) ->
         TtsEngine::Edge => MIXED_EDGE_PARALLELISM,
         TtsEngine::Google => google_audiobook_worker_limit(),
         TtsEngine::Gemini => crate::gemini_tts::MAX_PARALLEL_REQUESTS,
+        TtsEngine::Libra => 1,
         TtsEngine::Sapi5 => {
             sapi5_recover_interrupted_attempt();
             let automatic = std::thread::available_parallelism()
@@ -11390,6 +11494,7 @@ fn mixed_edge_batch_parallelism(engine: TtsEngine) -> usize {
     match engine {
         TtsEngine::Edge => MIXED_EDGE_PARALLELISM,
         TtsEngine::Gemini => crate::gemini_tts::MAX_PARALLEL_REQUESTS,
+        TtsEngine::Libra => 1,
         TtsEngine::Google | TtsEngine::Sapi5 | TtsEngine::Sapi4 => 1,
     }
 }
@@ -11400,6 +11505,24 @@ pub(crate) fn render_mixed_audiobook_part(
     output: &Path,
     options: &AudiobookCommonOptions,
     config: &MixedAudiobookConfig,
+) -> Result<(), String> {
+    render_mixed_audiobook_part_in_language(
+        chunks,
+        current_global_progress,
+        output,
+        options,
+        config,
+        None,
+    )
+}
+
+pub(crate) fn render_mixed_audiobook_part_in_language(
+    chunks: &[TtsChunk],
+    current_global_progress: &mut usize,
+    output: &Path,
+    options: &AudiobookCommonOptions,
+    config: &MixedAudiobookConfig,
+    libra_language: Option<&str>,
 ) -> Result<(), String> {
     if chunks.is_empty() {
         return Ok(());
@@ -11413,6 +11536,7 @@ pub(crate) fn render_mixed_audiobook_part(
             TtsEngine::Edge => "edge",
             TtsEngine::Google => "google",
             TtsEngine::Gemini => "gemini",
+            TtsEngine::Libra => "libra",
             TtsEngine::Sapi5 => "sapi5",
             TtsEngine::Sapi4 => "sapi4",
         },
@@ -11462,6 +11586,7 @@ pub(crate) fn render_mixed_audiobook_part(
                     let (engine, voice, rate, pitch, volume) =
                         resolve_mixed_chunk_synth(chunk, options, config);
                     let synth = SynthesisConfig {
+                        libra_language: libra_language.map(str::to_owned),
                         engine,
                         voice: voice.to_string(),
                         rate,
@@ -11552,6 +11677,7 @@ pub(crate) fn render_mixed_audiobook_part(
                 let (engine, voice, rate, pitch, volume) =
                     resolve_mixed_chunk_synth(chunk, options, config);
                 let synth = SynthesisConfig {
+                    libra_language: libra_language.map(str::to_owned),
                     engine,
                     voice: voice.to_string(),
                     rate,
@@ -11576,6 +11702,7 @@ pub(crate) fn render_mixed_audiobook_part(
                         TtsEngine::Edge => "edge",
                         TtsEngine::Google => "google",
                         TtsEngine::Gemini => "gemini",
+                        TtsEngine::Libra => "libra",
                         TtsEngine::Sapi5 => "sapi5",
                         TtsEngine::Sapi4 => "sapi4",
                     },

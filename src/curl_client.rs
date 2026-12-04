@@ -161,7 +161,7 @@ impl CurlClient {
         resume_from: u64,
         progress_cb: F,
     ) -> Result<u64, Box<dyn std::error::Error>> {
-        Self::fetch_iphone_to_file(url, destination, resume_from, progress_cb)
+        Self::fetch_iphone_to_file(url, destination, resume_from, progress_cb, |_| {}, None)
     }
 
     pub fn post_form_impersonated(
@@ -316,11 +316,13 @@ impl CurlClient {
         Ok(data)
     }
 
-    fn fetch_iphone_to_file<F: FnMut(u32)>(
+    pub(crate) fn fetch_iphone_to_file<F: FnMut(u32)>(
         url: &str,
         destination: &Path,
         resume_from: u64,
         mut progress_cb: F,
+        mut bytes_written: impl FnMut(u64),
+        cancel: Option<&std::sync::atomic::AtomicBool>,
     ) -> Result<u64, Box<dyn std::error::Error>> {
         crate::log_debug(&format!(
             "Curl: fetch_iphone_to_file starting for {} resume_from={}",
@@ -329,7 +331,14 @@ impl CurlClient {
         let mut easy = Easy::new();
         easy.url(url)?;
         easy.follow_location(true)?;
-        easy.timeout(Duration::from_secs(600))?;
+        if cancel.is_some() {
+            easy.fail_on_error(true)?;
+        }
+        easy.timeout(Duration::from_secs(if cancel.is_some() {
+            7200
+        } else {
+            600
+        }))?;
         easy.connect_timeout(Duration::from_secs(30))?;
         easy.accept_encoding("gzip, deflate, br")?;
         easy.pipewait(true)?;
@@ -419,6 +428,7 @@ impl CurlClient {
                     .saturating_add(new_data.len() as u64);
                 downloaded_this_request.set(downloaded);
                 let written_total = effective_resume.get().saturating_add(downloaded);
+                bytes_written(written_total);
                 let current_mb = (written_total / (1024 * 1024)) as usize;
                 if current_mb > last_log_mb && current_mb.is_multiple_of(5) {
                     crate::log_debug(&format!("Curl: downloaded {} MB...", current_mb));
@@ -449,7 +459,7 @@ impl CurlClient {
                         progress_cb(pct);
                     }
                 }
-                true
+                !cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire))
             })?;
             if let Err(err) = transfer.perform() {
                 if let Some(message) = write_error.borrow_mut().take() {

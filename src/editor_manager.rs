@@ -915,6 +915,7 @@ pub fn insert_voice_tag_at_caret(
         TtsEngine::Sapi4 => "sapi4",
         TtsEngine::Google => "google",
         TtsEngine::Gemini => "gemini",
+        TtsEngine::Libra => "libra",
     };
     let voice = if engine == TtsEngine::Google {
         crate::google_tts::voice_id_from_stored(voice)
@@ -4499,8 +4500,8 @@ pub fn layout_children(hwnd: HWND) {
             let show_multilingual =
                 voice_panel_visible && matches!(tts_engine, crate::settings::TtsEngine::Edge);
             let show_language = voice_panel_visible
-                && matches!(tts_engine, crate::settings::TtsEngine::Edge)
-                && !tts_only_multilingual;
+                && (tts_engine == crate::settings::TtsEngine::Libra
+                    || (tts_engine == crate::settings::TtsEngine::Edge && !tts_only_multilingual));
             let mut rows = 0;
             if voice_panel_visible {
                 rows += 6;

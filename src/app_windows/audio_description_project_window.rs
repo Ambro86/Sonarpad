@@ -370,6 +370,7 @@ fn engine_from_combo(combo: HWND) -> TtsEngine {
         2 => TtsEngine::Sapi4,
         3 => TtsEngine::Google,
         4 => TtsEngine::Gemini,
+        5 => TtsEngine::Libra,
         _ => TtsEngine::Edge,
     }
 }
@@ -381,6 +382,7 @@ fn engine_combo_index(engine: TtsEngine) -> usize {
         TtsEngine::Sapi4 => 2,
         TtsEngine::Google => 3,
         TtsEngine::Gemini => 4,
+        TtsEngine::Libra => 5,
     }
 }
 
@@ -464,6 +466,7 @@ fn load_project_voices(hwnd: HWND, engine: TtsEngine) {
             TtsEngine::Sapi4 => Ok(crate::sapi4_engine::get_voices()),
             TtsEngine::Google => Ok(crate::google_tts::installed_voices()),
             TtsEngine::Gemini => Ok(crate::gemini_tts::voices()),
+            TtsEngine::Libra => Ok(crate::libra_tts::voices()),
         };
         post_boxed_message(
             hwnd,
@@ -2961,6 +2964,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     "options.engine.sapi4",
                     "options.engine.google",
                     "options.engine.gemini",
+                    "options.engine.libra",
                 ] {
                     add_combo_item(engine_combo, &i18n::tr(language, key));
                 }
@@ -3370,6 +3374,11 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     }
                     ID_SEARCH_BUTTON if !state.running => apply_description_search(state),
                     ID_ENGINE if notification == CBN_SELCHANGE && !state.running => {
+                        if engine_from_combo(state.engine_combo) == TtsEngine::Libra
+                            && !crate::libra_tts::request_install(hwnd, state.language)
+                        {
+                            SendMessageW(state.engine_combo, CB_SETCURSEL, WPARAM(0), LPARAM(0));
+                        }
                         stop_preview(state);
                         state.voices.clear();
                         SendMessageW(state.voice_combo, CB_RESETCONTENT, WPARAM(0), LPARAM(0));

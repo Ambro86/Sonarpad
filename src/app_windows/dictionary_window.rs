@@ -91,6 +91,7 @@ struct DictionaryLabels {
     engine_sapi4: String,
     engine_google: String,
     engine_gemini: String,
+    engine_libra: String,
     voices_empty: String,
 }
 
@@ -117,6 +118,7 @@ fn dictionary_labels(language: Language) -> DictionaryLabels {
         engine_sapi4: i18n::tr(language, "options.engine.sapi4"),
         engine_google: i18n::tr(language, "options.engine.google"),
         engine_gemini: i18n::tr(language, "options.engine.gemini"),
+        engine_libra: i18n::tr(language, "options.engine.libra"),
         voices_empty: i18n::tr(language, "voice_panel.voices_empty"),
     }
 }
@@ -815,6 +817,12 @@ fn dictionary_entry_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     WPARAM(0),
                     LPARAM(to_wide(&labels.engine_gemini).as_ptr() as isize),
                 );
+                SendMessageW(
+                    combo_engine,
+                    CB_ADDSTRING,
+                    WPARAM(0),
+                    LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
+                );
                 SendMessageW(combo_engine, CB_SETCURSEL, WPARAM(0), LPARAM(0));
 
                 let ok_button = CreateWindowExW(
@@ -945,6 +953,18 @@ fn dictionary_entry_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         LRESULT(0)
                     }
                     DICT_ENTRY_ID_ENGINE => {
+                        if (wparam.0 >> 16) as u32
+                            == windows::Win32::UI::WindowsAndMessaging::CBN_SELCHANGE
+                            && let Some((parent, combo)) =
+                                with_entry_state(hwnd, |s| (s.parent, s.combo_engine))
+                            && SendMessageW(combo, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0 == 5
+                            && !crate::libra_tts::request_install(
+                                hwnd,
+                                with_state(parent, |s| s.settings.language).unwrap_or_default(),
+                            )
+                        {
+                            SendMessageW(combo, CB_SETCURSEL, WPARAM(0), LPARAM(0));
+                        }
                         populate_entry_voice_combo(hwnd, None);
                         LRESULT(0)
                     }
@@ -1128,6 +1148,7 @@ fn populate_entry_voice_combo(hwnd: HWND, selected_voice: Option<&str>) {
         2 => TtsEngine::Sapi4,
         3 => TtsEngine::Google,
         4 => TtsEngine::Gemini,
+        5 => TtsEngine::Libra,
         _ => TtsEngine::Edge,
     };
 
@@ -1136,6 +1157,7 @@ fn populate_entry_voice_combo(hwnd: HWND, selected_voice: Option<&str>) {
             TtsEngine::Edge => state.edge_voices.clone(),
             TtsEngine::Google => crate::google_tts::installed_voices(),
             TtsEngine::Gemini => crate::gemini_tts::voices(),
+            TtsEngine::Libra => crate::libra_tts::voices(),
             TtsEngine::Sapi5 => state.sapi_voices.clone(),
             TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
         })
@@ -1241,6 +1263,7 @@ fn preview_entry_voice(hwnd: HWND) {
         2 => TtsEngine::Sapi4,
         3 => TtsEngine::Google,
         4 => TtsEngine::Gemini,
+        5 => TtsEngine::Libra,
         _ => TtsEngine::Edge,
     };
 
@@ -1249,6 +1272,7 @@ fn preview_entry_voice(hwnd: HWND) {
             TtsEngine::Edge => state.edge_voices.clone(),
             TtsEngine::Google => crate::google_tts::installed_voices(),
             TtsEngine::Gemini => crate::gemini_tts::voices(),
+            TtsEngine::Libra => crate::libra_tts::voices(),
             TtsEngine::Sapi5 => state.sapi_voices.clone(),
             TtsEngine::Sapi4 => crate::sapi4_engine::get_voices(),
         })
@@ -1277,7 +1301,7 @@ fn preview_entry_voice(hwnd: HWND) {
     let volume = 100;
 
     match engine {
-        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Gemini => {
+        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Libra | TtsEngine::Gemini => {
             let chunks = tts_engine::split_into_tts_chunks(&text, false, &[], engine);
             let options = tts_engine::TtsPlaybackOptions {
                 hwnd: parent,

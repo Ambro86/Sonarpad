@@ -56,6 +56,7 @@ struct SaveState {
     progress: HWND,
     cancel_button: HWND,
     cancel_requested: bool,
+    cancel_flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     language: Language,
     status_text: String,
     current_pct: usize,
@@ -189,6 +190,11 @@ pub fn restrict_tab_to_cancel(hwnd: HWND) {
     {
         crate::log_debug("Failed to enable cancel-only Tab navigation");
     }
+}
+
+/// A modal task with its own cancellation flag handles completion locally.
+pub fn set_task_cancel_flag(hwnd: HWND, flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    with_save_state(hwnd, |state| state.cancel_flag = Some(flag));
 }
 
 pub fn focus_primary_control(hwnd: HWND) {
@@ -473,7 +479,11 @@ pub fn open_with_labels_and_status_field_parent_mode(
         let mut rc_parent = RECT::default();
         let mut rc_dlg = RECT::default();
         crate::log_if_err!(windows::Win32::UI::WindowsAndMessaging::GetWindowRect(
-            parent,
+            if parent.0 == 0 {
+                windows::Win32::UI::WindowsAndMessaging::GetDesktopWindow()
+            } else {
+                parent
+            },
             &mut rc_parent
         ));
         crate::log_if_err!(windows::Win32::UI::WindowsAndMessaging::GetWindowRect(
@@ -522,8 +532,19 @@ fn save_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> L
             let show_cancel = params.show_cancel;
             let show_status_field = params.show_status_field;
             let disable_parent = params.disable_parent;
-            let main = crate::get_parent_safe(parent);
-            let hfont = { with_state(main, |state| state.hfont) }.unwrap_or(HFONT(0));
+            let main = unsafe {
+                windows::Win32::UI::WindowsAndMessaging::GetAncestor(
+                    parent,
+                    windows::Win32::UI::WindowsAndMessaging::GA_ROOTOWNER,
+                )
+            };
+            let mut class = [0u16; 64];
+            let length = crate::get_class_name_w_safe(main, &mut class) as usize;
+            let hfont = if String::from_utf16_lossy(&class[..length]) == "SonarpadWin32" {
+                with_state(main, |state| state.hfont).unwrap_or_default()
+            } else {
+                HFONT(0)
+            };
             let label_text = format!("{} 0%", labels.in_progress);
 
             let label = unsafe {
@@ -641,6 +662,7 @@ fn save_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> L
                 progress,
                 cancel_button,
                 cancel_requested: false,
+                cancel_flag: None,
                 language,
                 status_text: labels.in_progress.clone(),
                 current_pct: 0,
@@ -910,12 +932,14 @@ fn save_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> L
                         "podcast_save_window: respecting external foreground on progress close",
                     );
                 }
-                if let Err(_e) = crate::post_message_w_safe(
-                    parent,
-                    WM_PODCAST_SAVE_CLOSED,
-                    WPARAM(0),
-                    LPARAM(hwnd.0),
-                ) {
+                if !with_save_state(hwnd, |s| s.cancel_flag.is_some()).unwrap_or(false)
+                    && let Err(_e) = crate::post_message_w_safe(
+                        parent,
+                        WM_PODCAST_SAVE_CLOSED,
+                        WPARAM(0),
+                        LPARAM(hwnd.0),
+                    )
+                {
                     crate::log_debug(&format!("Error: {:?}", _e));
                 }
             }
@@ -1016,6 +1040,12 @@ fn request_cancel(hwnd: HWND) {
         if state.cancel_requested {
             return;
         }
+        if let Some(flag) = &state.cancel_flag {
+            state.cancel_requested = true;
+            flag.store(true, std::sync::atomic::Ordering::Release);
+            crate::enable_window_safe(state.cancel_button, false);
+            return;
+        }
         let msg = state.labels.cancel_confirm.clone();
         let title = i18n::tr(state.language, "app.confirm_title");
         let msg_w = to_wide(&msg);
@@ -1111,6 +1141,7 @@ mod playlist_progress_tests {
                 progress: label,
                 cancel_button: HWND(0),
                 cancel_requested: false,
+                cancel_flag: None,
                 language: Language::English,
                 status_text: "Downloading 1 of 9".into(),
                 current_pct: 0,

@@ -13,7 +13,7 @@ use crate::tools::audio_description_bridge::{
 };
 use crate::tts_engine::{
     AudiobookCommonOptions, MixedAudiobookConfig, TtsChunk, audiobook_synthesis_parallelism,
-    render_mixed_audiobook_part, split_into_tts_chunks,
+    split_into_tts_chunks,
 };
 use rodio::Source;
 use serde::{Deserialize, Serialize};
@@ -2659,9 +2659,14 @@ fn synthesize_description_with_recovery(
         }
 
         let mut progress = 0_usize;
-        if let Err(error) =
-            render_mixed_audiobook_part(&chunks, &mut progress, &output, &options, &config)
-        {
+        if let Err(error) = crate::tts_engine::render_mixed_audiobook_part_in_language(
+            &chunks,
+            &mut progress,
+            &output,
+            &options,
+            &config,
+            Some(&job.language_code),
+        ) {
             if cancel.load(Ordering::Relaxed) {
                 return Err("cancelled".to_string());
             }
@@ -8040,6 +8045,28 @@ pub fn create_audio_description_dialogue_overlap_fallback(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "requires Libra in the isolated test profile"]
+    fn libra_description_synthesizes_non_silent_pcm() {
+        let mut job = super::audio_description_preview_job(
+            Default::default(),
+            super::Language::Italian,
+            &Default::default(),
+        );
+        job.tts_engine = super::TtsEngine::Libra;
+        job.tts_voice = "Sam".into();
+        let cache = tempfile::tempdir().unwrap();
+        let (pcm, rate, channels) = super::synthesize_description(
+            "Una donna guarda dalla finestra.",
+            1,
+            &job,
+            cache.path(),
+            Default::default(),
+        )
+        .unwrap();
+        assert!(pcm.len() > rate as usize * channels as usize / 2);
+        assert!(pcm.iter().any(|sample| sample.abs() > 0.02));
+    }
     fn reanalysis_test_project() -> super::AudioDescriptionProject {
         let job = super::audio_description_preview_job(
             std::path::PathBuf::new(),

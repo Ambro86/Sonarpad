@@ -3043,16 +3043,11 @@ fn export_parts(
         };
         post_batch_progress_context(progress_hwnd, progress_base, total_units);
         match tts.tts_engine {
-            TtsEngine::Gemini => {
+            engine @ (TtsEngine::Libra | TtsEngine::Gemini) => {
                 let chunks: Vec<_> = announced_chunks
                     .iter()
                     .flat_map(|text| {
-                        crate::tts_engine::split_into_tts_chunks(
-                            text,
-                            false,
-                            &[],
-                            TtsEngine::Gemini,
-                        )
+                        crate::tts_engine::split_into_tts_chunks(text, false, &[], engine)
                     })
                     .collect();
                 crate::tts_engine::render_mixed_audiobook_part(
@@ -3061,7 +3056,7 @@ fn export_parts(
                     options.output,
                     &options,
                     &crate::tts_engine::MixedAudiobookConfig {
-                        main_engine: TtsEngine::Gemini,
+                        main_engine: engine,
                     },
                 )?;
             }

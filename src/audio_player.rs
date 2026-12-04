@@ -3647,7 +3647,9 @@ fn start_subtitle_reader(
                                 log_debug("Subtitle: main output missing, skipping cue.");
                             }
                         }
-                        crate::settings::TtsEngine::Google | crate::settings::TtsEngine::Gemini => {
+                        crate::settings::TtsEngine::Libra
+                        | crate::settings::TtsEngine::Google
+                        | crate::settings::TtsEngine::Gemini => {
                             if let Some(pos) = wait_until_target(raw_pos, target) {
                                 raw_pos = pos;
                             } else {
@@ -3679,6 +3681,19 @@ fn start_subtitle_reader(
                                             &cancel_flag,
                                         ))
                                     })
+                            } else if settings.tts_engine == crate::settings::TtsEngine::Libra {
+                                crate::libra_tts::synthesize(
+                                    &cue.text,
+                                    &settings.tts_voice,
+                                    crate::settings::TtsTuning::new(
+                                        settings.tts_rate,
+                                        settings.tts_pitch,
+                                        settings.tts_volume,
+                                    ),
+                                    settings.language,
+                                    Some(&settings.libra_tts_language),
+                                    &cancel_flag,
+                                )
                             } else {
                                 crate::google_tts::synthesize_wav_bytes(
                                     &cue.text,

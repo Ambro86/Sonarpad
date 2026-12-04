@@ -245,15 +245,29 @@ fn clear_verification_cache(package_id: &str) {
 }
 
 fn file_sha256(path: &Path) -> Result<String, String> {
+    file_sha256_with_progress(path, None, |_| {})
+}
+
+pub(crate) fn file_sha256_with_progress(
+    path: &Path,
+    cancel: Option<&AtomicBool>,
+    mut progress: impl FnMut(u64),
+) -> Result<String, String> {
     let mut file = fs::File::open(path).map_err(|err| err.to_string())?;
     let mut digest = Sha256::new();
+    let mut verified = 0;
     let mut buffer = vec![0u8; 1024 * 1024];
     loop {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return Err("cancelled".into());
+        }
         let read = file.read(&mut buffer).map_err(|err| err.to_string())?;
         if read == 0 {
             break;
         }
         digest.update(&buffer[..read]);
+        verified += read as u64;
+        progress(verified);
     }
     Ok(hex::encode(digest.finalize()))
 }
@@ -435,11 +449,11 @@ pub fn remove_package(package_id: &str, language: Language) -> Result<(), String
     }
 }
 
-fn write_download_body(
+pub(crate) fn write_download_body(
     response: &mut reqwest::blocking::Response,
     temporary: &Path,
     total: Option<u64>,
-    cancel: &Arc<AtomicBool>,
+    cancel: &AtomicBool,
     progress: &mut impl FnMut(i32),
 ) -> Result<(), String> {
     let mut output = fs::File::create(temporary).map_err(|err| err.to_string())?;

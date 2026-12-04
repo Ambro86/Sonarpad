@@ -514,7 +514,7 @@ fn bridge_install_path() -> PathBuf {
         .join(BRIDGE_CACHE_FILE_NAME)
 }
 
-fn cuda_runtime_dir() -> PathBuf {
+pub(crate) fn cuda_runtime_dir() -> PathBuf {
     crate::settings::settings_dir().join("tools").join("cuda")
 }
 
@@ -821,7 +821,13 @@ fn extract_cuda_runtime(zip_path: &Path, target_dir: &Path) -> Result<(), String
     Ok(())
 }
 
-fn ensure_cuda_runtime(cancel: &Arc<AtomicBool>) -> Result<PathBuf, String> {
+pub(crate) fn cuda_runtime_installed() -> bool {
+    has_required_cuda_runtime(&cuda_runtime_dir())
+}
+
+pub(crate) fn ensure_cuda_runtime(cancel: &Arc<AtomicBool>) -> Result<PathBuf, String> {
+    static INSTALL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = INSTALL.lock().map_err(|e| e.to_string())?;
     let cuda_dir = cuda_runtime_dir();
     if has_required_cuda_runtime(&cuda_dir) {
         return Ok(cuda_dir);

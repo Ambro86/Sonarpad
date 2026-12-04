@@ -42,6 +42,7 @@ pub struct AudioDescriptionVoiceSources {
     pub sapi4: Vec<VoiceInfo>,
     pub google: Vec<VoiceInfo>,
     pub gemini: Vec<VoiceInfo>,
+    pub libra: Vec<VoiceInfo>,
 }
 
 impl AudioDescriptionVoiceSources {
@@ -52,6 +53,7 @@ impl AudioDescriptionVoiceSources {
             TtsEngine::Sapi4 => &self.sapi4,
             TtsEngine::Google => &self.google,
             TtsEngine::Gemini => &self.gemini,
+            TtsEngine::Libra => &self.libra,
         }
     }
 
@@ -62,6 +64,7 @@ impl AudioDescriptionVoiceSources {
             TtsEngine::Sapi4 => &mut self.sapi4,
             TtsEngine::Google => &mut self.google,
             TtsEngine::Gemini => &mut self.gemini,
+            TtsEngine::Libra => &mut self.libra,
         } = voices;
     }
 
@@ -100,6 +103,7 @@ fn engine_index(engine: TtsEngine) -> usize {
         TtsEngine::Sapi4 => 2,
         TtsEngine::Google => 3,
         TtsEngine::Gemini => 4,
+        TtsEngine::Libra => 5,
     }
 }
 
@@ -117,6 +121,7 @@ fn selected_engine(hwnd: HWND) -> TtsEngine {
         2 => TtsEngine::Sapi4,
         3 => TtsEngine::Google,
         4 => TtsEngine::Gemini,
+        5 => TtsEngine::Libra,
         _ => TtsEngine::Edge,
     }
 }
@@ -146,6 +151,7 @@ fn fill_engine_combo(hwnd: HWND, language: Language, selected: TtsEngine) {
         "options.engine.sapi4",
         "options.engine.google",
         "options.engine.gemini",
+        "options.engine.libra",
     ]
     .iter()
     .enumerate()
@@ -334,6 +340,7 @@ fn request_voices(hwnd: HWND, force: bool) {
                 TtsEngine::Sapi4 => Ok(crate::sapi4_engine::get_voices()),
                 TtsEngine::Google => Ok(crate::google_tts::installed_voices()),
                 TtsEngine::Gemini => Ok(crate::gemini_tts::voices()),
+                TtsEngine::Libra => Ok(crate::libra_tts::voices()),
             };
             completed
                 .lock()
@@ -580,7 +587,7 @@ pub(crate) fn preview_voice_settings(
         crate::tts_engine::split_into_tts_chunks(&text, split_on_newline, &dictionary, engine);
 
     match engine {
-        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Gemini => {
+        TtsEngine::Edge | TtsEngine::Google | TtsEngine::Libra | TtsEngine::Gemini => {
             crate::tts_engine::start_tts_playback_with_chunks(
                 crate::tts_engine::TtsPlaybackOptions {
                     hwnd: main_parent,
@@ -901,6 +908,17 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                     let pointer = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut DialogData;
                     if !pointer.is_null() {
                         let data = &mut *pointer;
+                        if selected_engine(hwnd) == TtsEngine::Libra
+                            && !crate::libra_tts::request_install(hwnd, data.language)
+                        {
+                            SendMessageW(
+                                GetDlgItem(hwnd, ID_ENGINE),
+                                CB_SETCURSEL,
+                                WPARAM(engine_index(data.pitch_engine)),
+                                LPARAM(0),
+                            );
+                            return LRESULT(0);
+                        }
                         let engine = selected_engine(hwnd);
                         let current =
                             selected_value(GetDlgItem(hwnd, ID_PITCH), data.default.pitch);
@@ -1114,6 +1132,7 @@ mod tests {
                     sapi4: vec![],
                     google: vec![],
                     gemini: crate::gemini_tts::voices(),
+                    libra: crate::libra_tts::voices(),
                 },
                 default: AudioDescriptionVoiceSettings {
                     engine: TtsEngine::Sapi5,
