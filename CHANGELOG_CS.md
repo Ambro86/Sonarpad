@@ -1,6 +1,6 @@
 # Přehled změn
 
-Version 0.9.37 – 2026-12-12
+Version 0.9.37 – 2026-12-13
 
 1. Při uložení souboru Markdown do HTML pomocí příkazu „Uložit jako“ se nyní nadpisy, tučné písmo, kurzíva, seznamy a odkazy převedou na odpovídající prvky HTML.
 2. V DailyEmotion můžete při přehrávání videa zvolit „Vytvořit audiopopis pomocí AI“ v nabídce Přehrávání. Stejný příkaz najdete také v kontextové nabídce videa ve výsledcích hledání, mezi nedávnými videi nebo v oblíbených. Odtud můžete video také uložit nebo přepsat jeho zvuk do textu.
@@ -8,6 +8,7 @@ Version 0.9.37 – 2026-12-12
 4. V nastavení Whisperu můžete zapnout „Vícejazyčný přepis“ pro rozpoznávání změn jazyka v jedné nahrávce. Sonarpad si volbu zapamatuje.
 5. V nastavení Whisperu můžete vybrat jazyk diktování. SonarPad si volbu pamatuje i po restartu a zachová ji při přepisu zvukového souboru nebo videa v jiném jazyce.
 6. Hlas Microsoftu si nyní můžete vybrat v nastavení i při vytváření zvukových popisů, i když se nepodaří aktualizovat online katalog. Syntéza řeči stále vyžaduje připojení k internetu.
+7. Při vytváření zvukového popisu můžete video zkopírovat v Průzkumníku souborů pomocí Ctrl+C a vložit ho do pole pro video pomocí Ctrl+V. SonarPad automaticky doplní cestu k výstupnímu souboru a zachová případnou vlastní cestu.
 
 Version 0.9.36 – 2026-12-03
 

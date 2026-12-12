@@ -1,6 +1,6 @@
 # Changelog
 
-Version 0.9.37 – 2026-12-12
+Version 0.9.37 – 2026-12-13
 
 1. When you use Save As to save a Markdown file as HTML, headings, bold and italic text, lists and links are now converted to their HTML equivalents.
 2. In DailyEmotion, you can now choose “Create audio description with AI” from the Playback menu while a video is playing, or from the context menu of a video in search results, recent videos or favorites. The context menu also lets you save the video or transcribe its audio.
@@ -8,6 +8,7 @@ Version 0.9.37 – 2026-12-12
 4. Turn on “Multilingual transcription” in the Whisper settings to detect language changes within a recording. Sonarpad remembers your choice.
 5. You can now select the dictation language in Whisper settings. SonarPad remembers your choice after a restart and keeps it when you transcribe an audio or video file in another language.
 6. You can now select a Microsoft voice in the settings and when creating audio descriptions even if the online catalog fails to update. Speech synthesis still requires an internet connection.
+7. When creating an audio description, you can now copy a video in File Explorer with Ctrl+C and paste it into the video field with Ctrl+V. SonarPad fills in the output path automatically and keeps any destination you chose.
 
 Version 0.9.36 – 2026-12-03
 

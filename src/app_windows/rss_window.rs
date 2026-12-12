@@ -5144,13 +5144,13 @@ fn request_article_preview(hwnd: HWND, item: RssItem) {
             }
         };
 
-        let text = match rt.block_on(crate::tools::rss::fetch_article_text(
+        let text = match rt.block_on(crate::tools::rss::fetch_article(
             &url,
             &title,
             &description,
             language,
         )) {
-            Ok(text) => normalize_article_text(&text),
+            Ok((text, _)) => normalize_article_text(&text),
             Err(err) => {
                 crate::log_debug(&format!(
                     "rss_preview_fallback url=\"{}\" error=\"{}\"",
@@ -6669,6 +6669,19 @@ fn rss_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     if parent.0 != 0 {
                         editor_manager::mark_current_document_from_rss(parent, true);
                     }
+                }
+                if parent.0 != 0
+                    && let Some(url) = res.video_url.as_deref()
+                    && let Err(err) = crate::launch_stream_url_in_mpv(
+                        parent,
+                        url,
+                        res.text.lines().next(),
+                        None,
+                        None,
+                        None,
+                    )
+                {
+                    crate::show_error(parent, language, &err);
                 }
                 LRESULT(0)
             }
@@ -11020,13 +11033,13 @@ fn fetch_full_article_text_for_quick_copy(parent: HWND, item: &RssItem) -> Strin
         Ok(rt) => rt,
         Err(_) => return clean_html_for_quick_copy(&item.description),
     };
-    let text = match rt.block_on(crate::tools::rss::fetch_article_text(
+    let text = match rt.block_on(crate::tools::rss::fetch_article(
         &item.link,
         &item.title,
         &item.description,
         language,
     )) {
-        Ok(res) => res,
+        Ok((text, _)) => text,
         Err(_) => item.description.clone(),
     };
     let normalized = normalize_article_text(&text);
@@ -11302,35 +11315,46 @@ fn import_item(hwnd: HWND, item: RssItem) {
                 return;
             }
         };
-        let content_res = rt.block_on(crate::tools::rss::fetch_article_text(
+        let content_res = rt.block_on(crate::tools::rss::fetch_article(
             &url,
             &item.title,
             &item.description,
             language,
         ));
 
-        let text = match content_res {
-            Ok(text) => text,
+        let (text, video_url) = match content_res {
+            Ok((text, Some(video))) => match rt.block_on(video.resolve()) {
+                Ok(stream) => (text, Some(stream)),
+                Err(reason) => {
+                    log_debug(&format!("rss_import stream24_failed reason={reason}"));
+                    (format!("{text}\n\n{url}"), None)
+                }
+            },
+            Ok((text, None)) => (text, None),
             Err(err) => {
                 log_debug(&format!(
                     "rss_import_fallback url=\"{}\" error=\"{}\"",
                     url, err
                 ));
-                format!("{}\n\n{}", item.title, url)
+                (format!("{}\n\n{}", item.title, url), None)
             }
         };
-        let msg = Box::new(ImportResult { text });
-        if let Err(_e) = crate::post_message_w_safe(
+        let msg = Box::into_raw(Box::new(ImportResult { text, video_url }));
+        if let Err(err) = crate::post_message_w_safe(
             hwnd,
             WM_RSS_IMPORT_COMPLETE,
             WPARAM(0),
-            LPARAM(Box::into_raw(msg) as isize),
-        ) {}
+            LPARAM(msg as isize),
+        ) {
+            let _payload_owner = crate::box_from_raw_safe(msg);
+            log_debug(&format!("Failed to post WM_RSS_IMPORT_COMPLETE: {err}"));
+        }
     });
 }
 
 struct ImportResult {
     text: String,
+    video_url: Option<String>,
 }
 
 struct MarkItemReadUiMessage {

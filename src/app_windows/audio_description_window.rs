@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH, HFONT, InvalidateRect};
+use windows::Win32::System::DataExchange::GetClipboardData;
+use windows::Win32::System::Ole::CF_HDROP;
 use windows::Win32::UI::Controls::Dialogs::{
     GetOpenFileNameW, GetSaveFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY,
     OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
@@ -18,6 +20,7 @@ use windows::Win32::UI::Controls::{
     WC_STATIC,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus, VK_ESCAPE};
+use windows::Win32::UI::Shell::{DefSubclassProc, HDROP, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BM_SETCHECK, BS_AUTOCHECKBOX, BS_AUTORADIOBUTTON, BS_DEFPUSHBUTTON, CB_ADDSTRING,
     CB_FINDSTRINGEXACT, CB_GETCOUNT, CB_GETCURSEL, CB_GETLBTEXT, CB_GETLBTEXTLEN, CB_RESETCONTENT,
@@ -27,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LoadCursorW, MB_DEFBUTTON2, MB_ICONQUESTION, MB_YESNO, MB_YESNOCANCEL, MessageBoxW,
     PostMessageW, SW_HIDE, SW_SHOW, SendMessageW, SetForegroundWindow, SetWindowLongPtrW,
     ShowWindow, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_KEYDOWN,
-    WM_NCDESTROY, WM_SETFOCUS, WM_SETFONT, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_CHILD,
+    WM_NCDESTROY, WM_PASTE, WM_SETFOCUS, WM_SETFONT, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_CHILD,
     WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_EX_DLGMODALFRAME, WS_GROUP, WS_SYSMENU, WS_TABSTOP,
     WS_VISIBLE, WS_VSCROLL,
 };
@@ -204,6 +207,7 @@ struct WindowState {
     language: Language,
     input: HWND,
     output: HWND,
+    custom_output: bool,
     language_combo: HWND,
     verbosity_combo: HWND,
     user_prompt: HWND,
@@ -221,6 +225,7 @@ struct WindowState {
     tmdb_title: HWND,
     tmdb_year: HWND,
     character_catalogs: Vec<AudioDescriptionCharacterCatalogSummary>,
+    character_catalogs_loaded: bool,
     save_project_checkbox: HWND,
     create_video_checkbox: HWND,
     delete_video_after_checkbox: HWND,
@@ -1367,6 +1372,84 @@ fn set_path(hwnd: HWND, path: &Path) {
     set_text(hwnd, &path.to_string_lossy());
 }
 
+fn single_copied_file(drop: HDROP) -> Option<PathBuf> {
+    if crate::drag_query_file_w_safe(drop, u32::MAX, None) != 1 {
+        return None;
+    }
+    let len = crate::drag_query_file_w_safe(drop, 0, None) as usize;
+    if len == 0 {
+        return None;
+    }
+    let mut buffer = vec![0; len + 1];
+    let read = crate::drag_query_file_w_safe(drop, 0, Some(&mut buffer)) as usize;
+    (read == len).then(|| PathBuf::from(String::from_utf16_lossy(&buffer[..len])))
+}
+
+fn video_input_path(text: &str) -> PathBuf {
+    PathBuf::from(text.trim().trim_matches('"'))
+}
+
+fn pasted_video_path(hwnd: HWND) -> Option<PathBuf> {
+    let format = u32::from(CF_HDROP.0);
+    let path = if crate::is_clipboard_format_available_safe(format) {
+        crate::open_clipboard_safe(hwnd).ok()?;
+        // The clipboard owns the HDROP handle. Read it before closing the clipboard.
+        let path = unsafe { GetClipboardData(format) }
+            .ok()
+            .and_then(|handle| single_copied_file(HDROP(handle.0)));
+        crate::log_if_err!(crate::close_clipboard_safe());
+        path?
+    } else {
+        let text = super::prompt_window::read_clipboard_text(hwnd)?;
+        video_input_path(&text)
+    };
+    (crate::file_handler::is_video_path(&path) && path.is_file()).then_some(path)
+}
+
+unsafe extern "system" fn video_input_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    _: usize,
+) -> LRESULT {
+    unsafe {
+        crate::panic_guard::guard(
+            "audio_description_video_input",
+            || DefSubclassProc(hwnd, msg, wparam, lparam),
+            || {
+                if msg == WM_PASTE
+                    && let Some(path) = pasted_video_path(hwnd)
+                {
+                    set_path(hwnd, &path);
+                    return LRESULT(0);
+                }
+                if msg == WM_NCDESTROY
+                    && !RemoveWindowSubclass(hwnd, Some(video_input_proc), id).as_bool()
+                {
+                    crate::log_debug("Audio description: could not remove video input subclass");
+                }
+                DefSubclassProc(hwnd, msg, wparam, lparam)
+            },
+        )
+    }
+}
+
+fn apply_input_defaults(state: &WindowState, input: &Path) {
+    if !state.custom_output || get_text(state.output).trim().is_empty() {
+        set_path(
+            state.output,
+            &default_output(
+                state.parent,
+                input,
+                checkbox_checked(state.create_video_checkbox),
+            ),
+        );
+    }
+    ensure_new_character_catalog_name(state);
+}
+
 fn configured_output_folder(parent: HWND) -> PathBuf {
     let folder = with_state(parent, |state| {
         state.settings.audio_description_save_folder.clone()
@@ -1717,7 +1800,7 @@ fn refill_character_catalog_combo(state: &WindowState, preferred_name: &str) {
     }
 }
 
-fn update_character_catalog_visibility(state: &WindowState) {
+fn update_character_catalog_visibility(state: &mut WindowState) {
     let recognize = checkbox_checked(state.recognize_characters_checkbox);
     if !recognize && checkbox_checked(state.keep_character_catalog_checkbox) {
         unsafe {
@@ -1730,6 +1813,18 @@ fn update_character_catalog_visibility(state: &WindowState) {
         }
     }
     let keep = recognize && checkbox_checked(state.keep_character_catalog_checkbox);
+    if keep && !state.character_catalogs_loaded {
+        let (folder, preferred) = with_state(state.parent, |app| {
+            (
+                app.settings.audio_description_save_folder.clone(),
+                app.settings.audio_description_character_catalog.clone(),
+            )
+        })
+        .unwrap_or_else(|| (default_audio_description_save_folder(), String::new()));
+        state.character_catalogs = list_audio_description_character_catalogs(&folder);
+        state.character_catalogs_loaded = true;
+        refill_character_catalog_combo(state, &preferred);
+    }
     unsafe {
         EnableWindow(state.tmdb_title, recognize && !state.running);
         EnableWindow(state.tmdb_year, recognize && !state.running);
@@ -1866,7 +1961,10 @@ fn persist_audio_description_preferences(state: &WindowState) {
     let recognize_screen_text = checkbox_checked(state.recognize_screen_text_checkbox);
     let keep_character_catalog =
         recognize_characters && checkbox_checked(state.keep_character_catalog_checkbox);
-    let character_catalog = selected_character_catalog_name(state);
+    // An unpopulated combo is not a request to clear the saved selection.
+    let character_catalog = state
+        .character_catalogs_loaded
+        .then(|| selected_character_catalog_name(state));
     let save_project = checkbox_checked(state.save_project_checkbox);
     let create_video = checkbox_checked(state.create_video_checkbox);
     let delete_video_after = checkbox_checked(state.delete_video_after_checkbox);
@@ -1900,7 +1998,9 @@ fn persist_audio_description_preferences(state: &WindowState) {
         app.settings.audio_description_recognize_characters = recognize_characters;
         app.settings.audio_description_recognize_screen_text = recognize_screen_text;
         app.settings.audio_description_keep_character_catalog = keep_character_catalog;
-        app.settings.audio_description_character_catalog = character_catalog;
+        if let Some(character_catalog) = character_catalog {
+            app.settings.audio_description_character_catalog = character_catalog;
+        }
         app.settings.audio_description_save_project = save_project;
         app.settings.audio_description_create_video = create_video;
         app.settings.audio_description_delete_video_after = delete_video_after;
@@ -2224,6 +2324,11 @@ fn persist_gemini_settings(parent: HWND, api_key: &str, model: &str) {
         model.trim().to_string()
     };
     if with_state(parent, |app| {
+        if app.settings.gemini_api_key == api_key
+            && app.settings.audio_description_gemini_model == model
+        {
+            return;
+        }
         app.settings.gemini_api_key = api_key;
         app.settings.audio_description_gemini_model = model;
         save_settings(app.settings.clone());
@@ -2323,7 +2428,7 @@ fn refresh_gemini_models(hwnd: HWND, state: &WindowState, user_requested: bool) 
     });
 }
 
-fn set_controls_enabled(state: &WindowState, enabled: bool) {
+fn set_controls_enabled(state: &mut WindowState, enabled: bool) {
     unsafe {
         for control in &state.setup_controls {
             EnableWindow(*control, enabled);
@@ -2480,7 +2585,7 @@ fn select_bitrate(combo: HWND, bitrate: u32) {
 }
 
 fn request_mix_preview(state: &mut WindowState) {
-    let input = PathBuf::from(get_text(state.input));
+    let input = video_input_path(&get_text(state.input));
     if !input.is_file() {
         state.mix_preview.stop();
         return;
@@ -2643,7 +2748,7 @@ fn start_job(hwnd: HWND, state: &mut WindowState) {
             }
         }
     } else {
-        let input = PathBuf::from(get_text(state.input).trim());
+        let input = video_input_path(&get_text(state.input));
         if !input.is_file() {
             show_audio_description_error_and_focus(hwnd, state, &labels.error_input, state.input);
             return;
@@ -3012,8 +3117,6 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     recognize_characters,
                     recognize_screen_text,
                     keep_character_catalog,
-                    selected_character_catalog,
-                    audio_description_save_folder,
                     save_project,
                     create_video,
                     delete_video_after,
@@ -3046,8 +3149,6 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                         state.settings.audio_description_recognize_characters,
                         state.settings.audio_description_recognize_screen_text,
                         state.settings.audio_description_keep_character_catalog,
-                        state.settings.audio_description_character_catalog.clone(),
-                        state.settings.audio_description_save_folder.clone(),
                         state.settings.audio_description_save_project,
                         state.settings.audio_description_create_video,
                         state.settings.audio_description_delete_video_after,
@@ -3072,15 +3173,11 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     true,
                     false,
                     false,
-                    String::new(),
-                    default_audio_description_save_folder(),
                     false,
                     false,
                     false,
                 ));
                 let labels = labels(language);
-                let character_catalogs =
-                    list_audio_description_character_catalogs(&audio_description_save_folder);
 
                 let input_label = create_label(hwnd, &labels.input, 16, 16, 150, hfont);
                 let input = CreateWindowExW(
@@ -3097,6 +3194,9 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     HINSTANCE(0),
                     None,
                 );
+                if !SetWindowSubclass(input, Some(video_input_proc), ID_INPUT, 0).as_bool() {
+                    crate::log_debug("Audio description: video input subclass failed");
+                }
                 let input_browse = CreateWindowExW(
                     Default::default(),
                     WC_BUTTON,
@@ -3398,27 +3498,6 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     HINSTANCE(0),
                     None,
                 );
-                add_combo_item(character_catalog_combo, &labels.character_catalog_choose);
-                for display in crate::result_labels::accessible_result_labels(
-                    character_catalogs.iter().map(|c| c.name.clone()).collect(),
-                ) {
-                    add_combo_item(character_catalog_combo, &display);
-                }
-                let selected_catalog_index = character_catalogs
-                    .iter()
-                    .position(|catalog| {
-                        catalog
-                            .name
-                            .eq_ignore_ascii_case(&selected_character_catalog)
-                    })
-                    .map(|index| index + 1)
-                    .unwrap_or(0);
-                SendMessageW(
-                    character_catalog_combo,
-                    CB_SETCURSEL,
-                    WPARAM(selected_catalog_index),
-                    LPARAM(0),
-                );
                 let character_catalog_name_label = create_label(
                     hwnd,
                     &labels.character_catalog_new_name_label,
@@ -3440,23 +3519,6 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     HMENU(ID_CHARACTER_CATALOG_NAME as isize),
                     HINSTANCE(0),
                     None,
-                );
-                let show_new_catalog_name = catalog_controls_visible && selected_catalog_index == 0;
-                ShowWindow(
-                    character_catalog_name_label,
-                    if show_new_catalog_name {
-                        SW_SHOW
-                    } else {
-                        SW_HIDE
-                    },
-                );
-                ShowWindow(
-                    character_catalog_name_edit,
-                    if show_new_catalog_name {
-                        SW_SHOW
-                    } else {
-                        SW_HIDE
-                    },
                 );
 
                 let save_project_checkbox = CreateWindowExW(
@@ -4129,6 +4191,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     language,
                     input,
                     output,
+                    custom_output: false,
                     language_combo,
                     verbosity_combo,
                     user_prompt,
@@ -4144,7 +4207,8 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     character_catalog_name_edit,
                     tmdb_title,
                     tmdb_year,
-                    character_catalogs,
+                    character_catalogs: Vec::new(),
+                    character_catalogs_loaded: false,
                     save_project_checkbox,
                     create_video_checkbox,
                     delete_video_after_checkbox,
@@ -4271,7 +4335,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA,
                     state_pointer as isize,
                 );
-                update_character_catalog_visibility(&*state_pointer);
+                update_character_catalog_visibility(&mut *state_pointer);
                 update_ai_access_visibility(&*state_pointer);
                 update_sonarpad_code_visibility(&*state_pointer);
                 if using_sonarpad_ai(&*state_pointer) {
@@ -4335,6 +4399,17 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     }
                     ID_INPUT if notification == EN_CHANGE && !state.running => {
                         state.mix_preview.stop();
+                        if !state.resume_mode && crate::get_focus_safe() == state.input {
+                            let input = video_input_path(&get_text(state.input));
+                            if crate::file_handler::is_video_path(&input) && input.is_file() {
+                                apply_input_defaults(state, &input);
+                            }
+                        }
+                    }
+                    ID_OUTPUT
+                        if notification == EN_CHANGE && crate::get_focus_safe() == state.output =>
+                    {
+                        state.custom_output = !get_text(state.output).trim().is_empty();
                     }
                     ID_SOURCE_VOLUME if notification == CBN_SELCHANGE && !state.running => {
                         persist_audio_description_preferences(state);
@@ -4349,22 +4424,14 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                         state.mix_preview.stop();
                         if let Some(path) = open_input_dialog(hwnd, state.language, &labels) {
                             set_path(state.input, &path);
-                            set_path(
-                                state.output,
-                                &default_output(
-                                    state.parent,
-                                    &path,
-                                    checkbox_checked(state.create_video_checkbox),
-                                ),
-                            );
-                            ensure_new_character_catalog_name(state);
+                            apply_input_defaults(state, &path);
                             SetForegroundWindow(hwnd);
                         }
                     }
                     ID_OUTPUT_BROWSE if !state.running => {
                         let initial_text = get_text(state.output);
                         let initial = if initial_text.trim().is_empty() {
-                            let input = PathBuf::from(get_text(state.input));
+                            let input = video_input_path(&get_text(state.input));
                             default_output(
                                 state.parent,
                                 &input,
@@ -4381,6 +4448,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                             checkbox_checked(state.create_video_checkbox),
                         ) {
                             set_path(state.output, &path);
+                            state.custom_output = true;
                             SetForegroundWindow(hwnd);
                         }
                     }
@@ -4591,8 +4659,11 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                 }
                 match result {
                     Ok(voices) => {
+                        let previous_voice = state.preferred_voice.clone();
                         refill_voice_combo(state, voices);
-                        persist_audio_description_preferences(state);
+                        if state.resume_mode || state.preferred_voice != previous_voice {
+                            persist_audio_description_preferences(state);
+                        }
                         set_text(state.status, &labels(state.language).ready);
                     }
                     Err(error) => {
@@ -5349,6 +5420,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     let current_labels = labels(state.language);
                     set_text(state.input, "");
                     set_text(state.output, "");
+                    state.custom_output = false;
                     set_text(state.character_catalog_name_edit, "");
                     set_text(state.user_prompt, &saved_user_prompt(state.parent));
                     set_text(state.tmdb_title, "");
@@ -5359,9 +5431,6 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     set_text(state.status, &current_labels.ready);
                     set_progress_percent(state, 0);
                     set_controls_enabled(state, true);
-                    update_character_catalog_visibility(state);
-                    update_delete_video_visibility(state);
-                    update_video_output_mode(state);
                     SetFocus(state.input);
                     crate::log_debug(
                         "Audio description: reset creation window for a fresh empty job",
@@ -5391,6 +5460,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     state.restoring_user_prompt = false;
                     set_path(state.input, &resume.input_path);
                     set_path(state.output, &resume.output_path);
+                    state.custom_output = true;
                     SendMessageW(
                         state.language_combo,
                         CB_SETCURSEL,
@@ -5536,16 +5606,9 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     set_text(state.start_button, &current_labels.start);
                     set_text(hwnd, &current_labels.title);
                     set_controls_enabled(state, true);
-                    set_path((*pointer).input, &input_path);
-                    set_path(
-                        state.output,
-                        &default_output(
-                            (*pointer).parent,
-                            &input_path,
-                            checkbox_checked((*pointer).create_video_checkbox),
-                        ),
-                    );
-                    ensure_new_character_catalog_name(state);
+                    state.custom_output = false;
+                    set_path(state.input, &input_path);
+                    apply_input_defaults(state, &input_path);
                     SetFocus(state.input);
                 }
                 LRESULT(0)
@@ -5682,6 +5745,45 @@ mod tests {
         should_move_input_to_recycle_bin,
     };
     use crate::{i18n, settings::Language};
+
+    #[test]
+    fn video_input_accepts_copy_as_path_and_plain_text() {
+        let path = std::path::Path::new(r"C:\Vídeos\Ângelo 1.mp4");
+        for text in [r#" "C:\Vídeos\Ângelo 1.mp4" "#, r"C:\Vídeos\Ângelo 1.mp4"] {
+            assert_eq!(super::video_input_path(text), path);
+        }
+    }
+
+    #[test]
+    fn explorer_file_list_accepts_one_unicode_path_only() {
+        use windows::Win32::System::Memory::GMEM_MOVEABLE;
+        use windows::Win32::UI::Shell::{DROPFILES, DragFinish, HDROP};
+
+        // Build a private HDROP so the test never replaces the user's clipboard.
+        let read = |paths: &str| unsafe {
+            let names: Vec<_> = paths.encode_utf16().chain([0, 0]).collect();
+            let offset = std::mem::size_of::<DROPFILES>();
+            let handle = crate::global_alloc_safe(GMEM_MOVEABLE, offset + names.len() * 2).unwrap();
+            let data = crate::global_lock_as_safe(handle).cast::<u8>();
+            assert!(!data.is_null());
+            data.cast::<DROPFILES>().write(DROPFILES {
+                pFiles: offset as u32,
+                fWide: true.into(),
+                ..Default::default()
+            });
+            data.add(offset)
+                .cast::<u16>()
+                .copy_from_nonoverlapping(names.as_ptr(), names.len());
+            let _unlock_result = crate::global_unlock_safe(handle);
+            let drop = HDROP(handle.0 as isize);
+            let result = super::single_copied_file(drop);
+            DragFinish(drop);
+            result
+        };
+        let path = format!(r"C:\Vídeos\{}\Ângelo 1.mp4", "folder\\".repeat(45));
+        assert_eq!(read(&path), Some(path.into()));
+        assert!(read("one.mp4\0two.mp4").is_none());
+    }
 
     #[test]
     fn deleting_source_is_never_allowed_when_project_saving_is_enabled() {

@@ -1,6 +1,6 @@
 # Dziennik zmian
 
-Version 0.9.37 – 2026-12-12
+Version 0.9.37 – 2026-12-13
 
 1. Podczas zapisywania pliku Markdown w formacie HTML za pomocą polecenia „Zapisz jako” nagłówki, pogrubienie, kursywa, listy i odnośniki są teraz zamieniane na odpowiednie elementy HTML.
 2. W DailyEmotion podczas odtwarzania filmu możesz wybrać polecenie „Utwórz audiodeskrypcję z pomocą AI” z menu „Odtwarzanie”. Znajdziesz je również w menu kontekstowym filmu w wynikach wyszukiwania, wśród ostatnio oglądanych filmów oraz w ulubionych. Z tego samego menu możesz też zapisać film lub utworzyć transkrypcję ścieżki dźwiękowej.
@@ -8,6 +8,7 @@ Version 0.9.37 – 2026-12-12
 4. W ustawieniach Whisper możesz włączyć opcję „Transkrypcja wielojęzyczna”, aby wykrywać zmiany języka w jednym nagraniu. Sonarpad zapamiętuje ten wybór.
 5. W ustawieniach Whisper możesz wybrać język dyktowania. SonarPad pamięta ten wybór po ponownym uruchomieniu i zachowuje go podczas transkrypcji pliku audio lub wideo w innym języku.
 6. Teraz możesz wybrać głos firmy Microsoft w ustawieniach i podczas tworzenia audiodeskrypcji, nawet jeśli aktualizacja katalogu online się nie powiedzie. Synteza mowy nadal wymaga połączenia z internetem.
+7. Podczas tworzenia audiodeskrypcji możesz skopiować film w Eksploratorze plików za pomocą Ctrl+C i wkleić go w polu wideo za pomocą Ctrl+V. SonarPad automatycznie uzupełnia ścieżkę pliku wyjściowego i zachowuje wcześniej wybraną lokalizację.
 
 Version 0.9.36 – 2026-12-03
 

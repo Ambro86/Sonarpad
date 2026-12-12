@@ -3848,7 +3848,7 @@ where
     crate::with_raw_mut_ptr_safe(ptr, f)
 }
 
-fn read_clipboard_text(hwnd_owner: HWND) -> Option<String> {
+pub(super) fn read_clipboard_text(hwnd_owner: HWND) -> Option<String> {
     unsafe {
         const CF_UNICODETEXT: u32 = 13;
         if OpenClipboard(hwnd_owner).is_err() {

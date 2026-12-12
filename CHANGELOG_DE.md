@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-Version 0.9.37 – 2026-12-12
+Version 0.9.37 – 2026-12-13
 
 1. Wenn du eine Markdown-Datei über „Speichern unter“ als HTML speicherst, werden Überschriften, Fettdruck, Kursivschrift, Listen und Links jetzt in die entsprechenden HTML-Elemente umgewandelt.
 2. In DailyEmotion kannst du während der Wiedergabe im Menü „Wiedergabe“ den Befehl „Audiodeskription mit KI erstellen“ wählen. Du findest ihn auch im Kontextmenü eines Videos in den Suchergebnissen, unter den zuletzt angesehenen Videos und in den Favoriten. Dort kannst du das Video auch speichern oder die Tonspur transkribieren.
@@ -8,6 +8,7 @@ Version 0.9.37 – 2026-12-12
 4. In den Whisper-Einstellungen kannst du „Mehrsprachige Transkription“ aktivieren, um Sprachwechsel innerhalb einer Aufnahme zu erkennen. Sonarpad speichert deine Wahl.
 5. In den Whisper-Einstellungen kannst du die Diktiersprache wählen. SonarPad behält sie auch nach einem Neustart und beim Transkribieren von Audio- oder Videodateien in einer anderen Sprache bei.
 6. Du kannst jetzt in den Einstellungen und beim Erstellen von Audiodeskriptionen eine Microsoft-Stimme auswählen, auch wenn die Aktualisierung des Onlinekatalogs fehlschlägt. Für die Sprachausgabe ist weiterhin eine Internetverbindung erforderlich.
+7. Beim Erstellen einer Audiodeskription kannst du ein Video im Datei-Explorer mit Strg+C kopieren und mit Strg+V in das Videofeld einfügen. SonarPad füllt den Zielpfad automatisch aus und behält einen selbst gewählten Zielpfad bei.
 
 Version 0.9.36 – 2026-12-03
 

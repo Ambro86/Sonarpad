@@ -931,7 +931,7 @@ fn extract_google_news_article_id(url: &str) -> Option<String> {
     let segments: Vec<&str> = segments.by_ref().collect();
     let pos = segments
         .iter()
-        .position(|seg| seg.eq_ignore_ascii_case("articles"))?;
+        .position(|seg| seg.eq_ignore_ascii_case("articles") || seg.eq_ignore_ascii_case("read"))?;
     let id = segments.get(pos + 1)?.trim();
     if id.is_empty() {
         None
@@ -974,30 +974,64 @@ fn extract_google_news_direct_url_from_article_html(html: &str) -> Option<String
     }
 }
 
-fn fetch_google_news_article_page_html(url: &str) -> Result<String, String> {
-    let html = String::from_utf8_lossy(
-        &crate::curl_client::CurlClient::fetch_url_impersonated(url).map_err(|e| e.to_string())?,
-    )
-    .to_string();
-    if extract_google_news_tokens(&html).is_some() {
-        return Ok(html);
+fn is_google_consent_page(html: &str) -> bool {
+    html.contains("consent.google.com/save")
+}
+
+fn fetch_google_news_article_page_html(url: &str, article_id: &str) -> Result<String, String> {
+    if let Ok(bytes) = crate::curl_client::CurlClient::fetch_url_impersonated(url) {
+        let html = String::from_utf8_lossy(&bytes);
+        if extract_google_news_direct_url_from_article_html(&html).is_some()
+            || extract_google_news_tokens(&html).is_some()
+        {
+            return Ok(html.into_owned());
+        }
+        if is_google_consent_page(&html) {
+            log_debug("google_news_decode consent_page retry=canonical");
+        }
     }
 
-    reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(20))
+    // The RSS redirect may lead to Google's consent form. Use the same
+    // article's standard URL for the second request, without submitting it.
+    fetch_google_news_canonical_html(&format!("https://news.google.com/articles/{article_id}"))
+}
+
+fn fetch_google_news_canonical_html(url: &str) -> Result<String, String> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(5))
         .build()
-        .map_err(|e| e.to_string())?
-        .get(url)
-        .header(
-            reqwest::header::USER_AGENT,
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        )
-        .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
-        .send()
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| e.to_string())?
-        .text()
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let request = || {
+        client.get(url)
+            .header(
+                header::USER_AGENT,
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            )
+            .header(header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+            .send()?
+            .error_for_status()?
+            .text()
+    };
+    let html = request()
+        .or_else(|err| {
+            let retry = match err.status() {
+                Some(status) => {
+                    status != StatusCode::TOO_MANY_REQUESTS && should_retry_status(status)
+                }
+                None => err.is_timeout() || err.is_request() || err.is_body(),
+            };
+            if !retry {
+                return Err(err);
+            }
+            log_debug("google_news_decode canonical_request_failed retry=1");
+            std::thread::sleep(Duration::from_millis(350));
+            request()
+        })
+        .map_err(|e| e.to_string())?;
+    if is_google_consent_page(&html) {
+        return Err("google_consent_page".into());
+    }
+    Ok(html)
 }
 
 fn encode_form_value(value: &str) -> String {
@@ -1014,11 +1048,10 @@ fn extract_decoded_google_news_url(response: &str) -> Option<String> {
     }
 }
 
-fn post_google_news_batchexecute_reqwest(body: &str) -> Result<String, String> {
+fn post_google_news_batchexecute_reqwest(body: &str) -> Result<String, HttpError> {
     reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?
+        .build()?
         .post("https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je")
         .header(
             reqwest::header::CONTENT_TYPE,
@@ -1033,11 +1066,9 @@ fn post_google_news_batchexecute_reqwest(body: &str) -> Result<String, String> {
         .header(reqwest::header::ORIGIN, "https://news.google.com")
         .header("X-Same-Domain", "1")
         .body(body.to_string())
-        .send()
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| e.to_string())?
+        .send()?
+        .error_for_status()?
         .text()
-        .map_err(|e| e.to_string())
 }
 
 fn post_google_news_batchexecute_curl(body: &str) -> Result<String, String> {
@@ -1075,7 +1106,30 @@ pub(crate) fn resolve_google_news_article_url_blocking(
         }
     };
 
-    let html = fetch_google_news_article_page_html(url)?;
+    // Preview, opening and copying the same story can share the publisher URL.
+    // Keep only successful resolutions in memory and never lock during I/O.
+    static LINKS: std::sync::Mutex<std::collections::VecDeque<(String, String)>> =
+        std::sync::Mutex::new(std::collections::VecDeque::new());
+    if let Ok(links) = LINKS.lock()
+        && let Some((_, link)) = links.iter().find(|(id, _)| id == &article_id)
+    {
+        log_debug("google_news_decode cache_hit");
+        return Ok(Some(link.clone()));
+    }
+    let decoded = decode_google_news_article(url, &article_id)?;
+    if let Some(link) = &decoded
+        && let Ok(mut links) = LINKS.lock()
+    {
+        if links.len() >= 128 {
+            links.pop_front();
+        }
+        links.push_back((article_id, link.clone()));
+    }
+    Ok(decoded)
+}
+
+fn decode_google_news_article(url: &str, article_id: &str) -> Result<Option<String>, String> {
+    let html = fetch_google_news_article_page_html(url, article_id)?;
     if let Some(decoded) = extract_google_news_direct_url_from_article_html(&html) {
         log_debug(&format!(
             "google_news_decode ok(from_html) from=\"{}\" to=\"{}\"",
@@ -1109,8 +1163,11 @@ pub(crate) fn resolve_google_news_article_url_blocking(
                 response = Some(text);
                 break;
             }
+            Err(e) if e.status() == Some(StatusCode::TOO_MANY_REQUESTS) => {
+                return Err(e.to_string());
+            }
             Err(e) => {
-                last_err = e;
+                last_err = e.to_string();
             }
         }
         std::thread::sleep(Duration::from_millis(350));
@@ -1902,12 +1959,233 @@ pub fn download_url_to_file_with_progress<F: FnMut(u32)>(
     .map_err(|e| e.to_string())
 }
 
-pub async fn fetch_article_text(
+const ARTICLE_READER_URL: &str = "https://sonarpad.com/api/tinyfish_fetch_article.php";
+
+// Only send public article links to the mobile reader. Local and authenticated
+// feeds keep using the Windows reader directly.
+fn article_reader_target(input: &str) -> Option<Url> {
+    let mut url = Url::parse(input).ok()?;
+    let host = url.domain()?.trim_end_matches('.');
+    if !matches!(url.scheme(), "http" | "https")
+        || !host.contains('.')
+        || host.ends_with(".local")
+        || host.ends_with(".localhost")
+        || host.ends_with(".internal")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query_pairs().any(|(key, _)| {
+            matches!(
+                key.to_ascii_lowercase().as_str(),
+                "key"
+                    | "api_key"
+                    | "apikey"
+                    | "token"
+                    | "access_token"
+                    | "auth"
+                    | "password"
+                    | "signature"
+                    | "sig"
+                    | "x-amz-signature"
+            )
+        })
+    {
+        return None;
+    }
+    url.set_fragment(None);
+    Some(url)
+}
+
+fn mobile_article_text(data: &serde_json::Value, rss_title: &str) -> Option<String> {
+    if data["ok"] != true || data["fallback_to_app"] == true {
+        return None;
+    }
+    let raw = data["markdown"].as_str()?.trim();
+    // The current service returns plain text in the legacy "markdown" field.
+    // Preserve comparisons, underscores and asterisks in that text.
+    let text = if data["format"] == "text" {
+        raw.to_owned()
+    } else {
+        Html::parse_fragment(&markdown::to_html(raw))
+            .root_element()
+            .text()
+            .collect::<String>()
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    };
+    let consent_heading = |value: &str| {
+        let value = value.trim_start();
+        value.starts_with("Prima di continuare su Google")
+            || value.starts_with("Before you continue to Google")
+    };
+    if text.chars().count() < 100
+        || consent_heading(&text)
+        || data["title"].as_str().is_some_and(consent_heading)
+    {
+        return None;
+    }
+    let title = if rss_title.trim().is_empty() {
+        data["title"].as_str().unwrap_or_default().trim()
+    } else {
+        rss_title.trim()
+    };
+    if title.is_empty() || text.lines().next().is_some_and(|line| line.trim() == title) {
+        Some(text)
+    } else {
+        Some(format!("{title}\n\n{text}"))
+    }
+}
+
+async fn fetch_mobile_article(target: &Url, title: &str) -> Result<String, &'static str> {
+    let response = shared_http()
+        .map_err(|_| "client")?
+        .client
+        .get(ARTICLE_READER_URL)
+        .header(
+            header::USER_AGENT,
+            concat!("Sonarpad/", env!("CARGO_PKG_VERSION")),
+        )
+        .header(header::ACCEPT, "application/json")
+        .query(&[("url", target.as_str()), ("fallback", "1")])
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|err| {
+            if err.is_timeout() {
+                "timeout"
+            } else {
+                "network"
+            }
+        })?;
+    if !response.status().is_success() {
+        log_debug(&format!(
+            "rss_article_fetch mobile_http={}",
+            response.status().as_u16()
+        ));
+        return Err("http");
+    }
+    let data: serde_json::Value = response.json().await.map_err(|_| "json")?;
+    let text = mobile_article_text(&data, title).ok_or("unusable_content")?;
+    let provider = match data["provider"].as_str() {
+        Some("curl_impersonate") => "python",
+        Some("tinyfish") => "tinyfish",
+        _ => "other",
+    };
+    log_debug(&format!(
+        "rss_article_fetch mobile provider={provider} cached={} chars={}",
+        data["cache_hit"] == true,
+        text.chars().count()
+    ));
+    Ok(text)
+}
+
+pub(crate) struct Stream24Video {
+    account: String,
+    player: String,
+    video_id: String,
+}
+
+fn stream24_article(url: &str, html: &str) -> Option<(reader::ArticleContent, Stream24Video)> {
+    let url = Url::parse(url).ok()?;
+    if url.host_str() != Some("stream24.ilsole24ore.com") || !url.path().starts_with("/video/") {
+        return None;
+    }
+    let doc = Html::parse_document(html);
+    let player = doc
+        .select(&Selector::parse(".intro-video-container video-js").ok()?)
+        .next()?;
+    let attr = |name| player.value().attr(name).filter(|v| !v.is_empty());
+    let account = attr("data-account")?;
+    let player_id = attr("data-player")?;
+    let video_id = attr("data-video-id")?;
+    if !account.bytes().all(|b| b.is_ascii_digit())
+        || !player_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return None;
+    }
+    let text = |selector| {
+        let selector = Selector::parse(selector).ok()?;
+        Some(compact_element_text(doc.select(&selector).next()?.text()))
+    };
+    Some((
+        reader::ArticleContent {
+            title: text("title")?,
+            content: text(".aentry .atext").unwrap_or_default(),
+        },
+        Stream24Video {
+            account: account.to_owned(),
+            player: player_id.to_owned(),
+            video_id: video_id.to_owned(),
+        },
+    ))
+}
+
+fn stream24_source(data: &serde_json::Value) -> Option<&str> {
+    data["sources"]
+        .as_array()?
+        .iter()
+        .filter_map(|source| {
+            let src = source["src"].as_str()?;
+            let url = Url::parse(src).ok()?;
+            if url.scheme() != "https" || !source["key_systems"].is_null() {
+                return None;
+            }
+            let mp4 = source["container"] == "MP4";
+            (mp4 || url.path().ends_with(".m3u8")).then_some((mp4, src))
+        })
+        .max_by_key(|(mp4, _)| *mp4)
+        .map(|(_, src)| src)
+}
+
+impl Stream24Video {
+    pub(crate) async fn resolve(&self) -> Result<String, &'static str> {
+        let client = &shared_http().map_err(|_| "client")?.client;
+        let config: serde_json::Value = client
+            .get(format!(
+                "https://players.brightcove.net/{}/{}_default/config.json",
+                self.account, self.player
+            ))
+            .timeout(Duration::from_secs(8))
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|_| "config")?
+            .json()
+            .await
+            .map_err(|_| "config_json")?;
+        let policy = config["video_cloud"]["policy_key"]
+            .as_str()
+            .ok_or("config_missing")?;
+        let video_id =
+            url::form_urlencoded::byte_serialize(self.video_id.as_bytes()).collect::<String>();
+        let data: serde_json::Value = client
+            .get(format!(
+                "https://edge.api.brightcove.com/playback/v1/accounts/{}/videos/{video_id}",
+                self.account
+            ))
+            .header(header::ACCEPT, format!("application/json;pk={policy}"))
+            .timeout(Duration::from_secs(8))
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|_| "playback")?
+            .json()
+            .await
+            .map_err(|_| "playback_json")?;
+        stream24_source(&data).map(str::to_owned).ok_or("no_source")
+    }
+}
+
+pub(crate) async fn fetch_article(
     url: &str,
     fallback_title: &str,
     fallback_description: &str,
     language: crate::settings::Language,
-) -> Result<String, String> {
+) -> Result<(String, Option<Stream24Video>), String> {
     let start_total = Instant::now();
     let mut url_str = normalize_url(url);
     if url_str.is_empty() {
@@ -1946,10 +2224,62 @@ pub async fn fetch_article_text(
         }
     }
 
+    // An unresolved Google News link is a redirect, not the article. Passing
+    // it to the text reader can import the consent form and repeat a 429.
+    let local = if is_google_news_article_url(&url_str) {
+        Err("google_news_unresolved".to_owned())
+    } else {
+        fetch_windows_article(&url_str, fallback_title, fallback_description, language).await
+    };
+    let fallback_reason = match &local {
+        Err(_) => Some("error"),
+        Ok((article, None)) if weak_article_text(&article.content, fallback_description) => {
+            Some("excerpt")
+        }
+        Ok(_) => None,
+    };
+    if let Some(reason) = fallback_reason
+        && let Some(target) = article_reader_target(&url_str)
+    {
+        log_debug(&format!(
+            "rss_article_fetch windows={reason} fallback=mobile"
+        ));
+        match fetch_mobile_article(&target, fallback_title).await {
+            Ok(text) => {
+                log_debug(&format!(
+                    "rss_article_fetch_done reader=mobile ms={}",
+                    start_total.elapsed().as_millis()
+                ));
+                return Ok((text, None));
+            }
+            Err(reason) => log_debug(&format!(
+                "rss_article_fetch mobile_failed reason={reason} keep_windows_result ms={}",
+                start_total.elapsed().as_millis()
+            )),
+        }
+    }
+
+    let (article, video) = local?;
     log_debug(&format!(
-        "rss_article_fetch starting via curl-impersonate url=\"{url_str}\""
+        "rss_article_fetch_done reader=windows ms={}",
+        start_total.elapsed().as_millis()
     ));
-    let url_for_curl = url_str.clone();
+    Ok((format!("{}\n\n{}", article.title, article.content), video))
+}
+
+fn weak_article_text(content: &str, description: &str) -> bool {
+    let text = content.trim();
+    text.chars().count() < 80 || text == description.trim()
+}
+
+async fn fetch_windows_article(
+    url_str: &str,
+    fallback_title: &str,
+    fallback_description: &str,
+    language: Language,
+) -> Result<(reader::ArticleContent, Option<Stream24Video>), String> {
+    log_debug("rss_article_fetch starting via curl-impersonate");
+    let url_for_curl = url_str.to_owned();
     let bytes_res = tokio::task::spawn_blocking(move || {
         crate::curl_client::CurlClient::fetch_url_impersonated(&url_for_curl)
             .map_err(|e| e.to_string())
@@ -1969,12 +2299,20 @@ pub async fn fetch_article_text(
             s
         }
         Err(err) => {
-            log_debug(&format!(
-                "rss_article_fetch curl_failed url=\"{url_str}\" error=\"{err}\""
-            ));
+            log_debug(&format!("rss_article_fetch curl_failed error=\"{err}\""));
             return Err(err);
         }
     };
+
+    if is_google_consent_page(&html) {
+        return Err("google_consent_page".into());
+    }
+
+    // A short caption is complete for a video page. Skip both text retries.
+    if let Some((article, video)) = stream24_article(url_str, &html) {
+        log_debug("rss_article_fetch video=stream24");
+        return Ok((article, Some(video)));
+    }
 
     let mut article =
         reader::reader_mode_extract(&html, language).unwrap_or(reader::ArticleContent {
@@ -1982,15 +2320,12 @@ pub async fn fetch_article_text(
             content: fallback_description.to_string(),
         });
 
-    let weak_extraction = article.content.trim().chars().count() < 80
-        || article.content.trim() == fallback_description.trim()
-        || article.content.trim().is_empty();
-    if weak_extraction {
+    if weak_article_text(&article.content, fallback_description) {
         log_debug(&format!(
-            "rss_article_fetch weak_extraction_retry_iphone url=\"{url_str}\" content_len={}",
+            "rss_article_fetch weak_extraction_retry_iphone content_len={}",
             article.content.trim().chars().count()
         ));
-        let url_for_iphone = url_str.clone();
+        let url_for_iphone = url_str.to_owned();
         let iphone_bytes_res = tokio::task::spawn_blocking(move || {
             crate::curl_client::CurlClient::fetch_url_iphone_impersonated(&url_for_iphone)
                 .map_err(|e| e.to_string())
@@ -2000,6 +2335,9 @@ pub async fn fetch_article_text(
 
         if let Ok(iphone_bytes) = iphone_bytes_res {
             let iphone_html = decode_html_bytes(&iphone_bytes);
+            if is_google_consent_page(&iphone_html) {
+                return Ok((article, None));
+            }
             let iphone_article = reader::reader_mode_extract(&iphone_html, language).unwrap_or(
                 reader::ArticleContent {
                     title: fallback_title.to_string(),
@@ -2013,12 +2351,9 @@ pub async fn fetch_article_text(
             }
         }
     }
-    log_debug(&format!(
-        "rss_article_fetch_done ms={} url=\"{url_str}\"",
-        start_total.elapsed().as_millis()
-    ));
-    Ok(format!("{}\n\n{}", article.title, article.content))
+    Ok((article, None))
 }
+
 pub fn config_from_settings(settings: &crate::settings::AppSettings) -> RssHttpConfig {
     RssHttpConfig {
         global_max_concurrency: settings.rss_global_max_concurrency,
@@ -2139,6 +2474,140 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn mobile_reader_preserves_plain_text_and_adds_rss_title_once() {
+        let body = "Un confronto: 4 < 5 e 9 > 2. Un nome_con_trattini e *asterischi*. ".repeat(3);
+        let response = serde_json::json!({
+            "ok": true, "format": "text", "title": "Editore", "markdown": body
+        });
+        assert_eq!(
+            mobile_article_text(&response, "Titolo").unwrap(),
+            format!("Titolo\n\n{}", body.trim())
+        );
+        let legacy = serde_json::json!({
+            "ok": true,
+            "markdown": format!("## Titolo\n\n**{}** [Fonte](https://example.org)", "Notizia ".repeat(18).trim())
+        });
+        let article = mobile_article_text(&legacy, "Titolo").unwrap();
+        assert!(article.starts_with("Titolo\n\nNotizia"));
+        assert!(article.ends_with("Fonte"));
+        assert_eq!(article.matches("Titolo").count(), 1);
+        assert!(!article.contains("example.org"));
+    }
+
+    #[test]
+    fn stream24_recognizes_only_the_main_video_and_keeps_short_captions() {
+        let html = r#"<title>Torino</title>
+            <div class="intro-video-container"><video-js data-account="18140046001"
+              data-player="p9a65Q1OM" data-video-id="ref:ansa_i202612122034"></video-js></div>
+            <div class="aentry"><p class="atext">Già registrati circa 500 prestiti</p></div>"#;
+        let url = "https://stream24.ilsole24ore.com/video/italia/torino/AJDFeZkC";
+        let (article, video) = stream24_article(url, html).unwrap();
+        assert_eq!(article.title, "Torino");
+        assert_eq!(article.content, "Già registrati circa 500 prestiti");
+        assert_eq!(video.video_id, "ref:ansa_i202612122034");
+        assert!(stream24_article(url, &html.replace("intro-video-container", "related")).is_none());
+        assert!(stream24_article("https://example.org/video/torino", html).is_none());
+    }
+
+    #[test]
+    fn stream24_prefers_https_mp4_and_accepts_clear_hls() {
+        let mut data = serde_json::json!({"sources": [
+            {"src":"https://example.org/master.m3u8?x=1"},
+            {"src":"http://example.org/clip.mp4","container":"MP4"},
+            {"src":"https://example.org/clip.mp4","container":"MP4"}
+        ]});
+        assert_eq!(stream24_source(&data), Some("https://example.org/clip.mp4"));
+        data["sources"][2]["key_systems"] = serde_json::json!({"drm": {}});
+        assert_eq!(
+            stream24_source(&data),
+            Some("https://example.org/master.m3u8?x=1")
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the public Stream24 video and its media CDN"]
+    async fn live_stream24_video() {
+        let (text, video) = fetch_article(
+            "https://stream24.ilsole24ore.com/video/italia/biblioteca-centrale-torino-oggi-oltre-8mila-persone-e-450-tessere/AJDFeZkC",
+            "RSS test", "", Language::Italian,
+        ).await.unwrap();
+        assert!(text.contains("Già registrati circa 500 prestiti"));
+        let url = video.unwrap().resolve().await.unwrap();
+        let response = shared_http()
+            .unwrap()
+            .client
+            .get(url)
+            .header(header::RANGE, "bytes=0-63")
+            .send()
+            .await
+            .map_err(|e| e.without_url())
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        let bytes = response.bytes().await.map_err(|e| e.without_url()).unwrap();
+        assert_eq!(bytes.get(4..8), Some(b"ftyp".as_slice()));
+    }
+
+    #[test]
+    fn windows_article_only_needs_help_for_short_text_or_rss_summary() {
+        let summary = "Riassunto della notizia. ".repeat(5);
+        assert!(weak_article_text("", &summary));
+        assert!(weak_article_text(&"à".repeat(79), &summary));
+        assert!(weak_article_text(summary.trim(), &summary));
+        assert!(!weak_article_text(&"à".repeat(80), &summary));
+        assert!(!weak_article_text(
+            &format!("{summary}Testo integrale."),
+            &summary
+        ));
+    }
+
+    #[test]
+    fn mobile_reader_rejects_errors_and_short_text() {
+        let body = "à".repeat(100);
+        for value in [
+            serde_json::json!({"ok":false, "markdown":body}),
+            serde_json::json!({"ok":true, "fallback_to_app":true, "markdown":body}),
+            serde_json::json!({"ok":true, "format":"text", "markdown":"à".repeat(99)}),
+            serde_json::json!({"ok":true, "markdown":null}),
+        ] {
+            assert!(mobile_article_text(&value, "Titolo").is_none());
+        }
+        let valid = serde_json::json!({"ok":true, "format":"text", "markdown":body});
+        assert_eq!(mobile_article_text(&valid, "").unwrap(), body);
+    }
+
+    #[test]
+    fn mobile_reader_keeps_local_and_authenticated_links_on_windows() {
+        for link in [
+            "http://localhost/article",
+            "http://127.0.0.1/story",
+            "http://[::1]/story",
+            "https://intranet.local/news",
+            "https://user:pass@example.org/article",
+            "https://example.org/news?token=private",
+        ] {
+            assert!(article_reader_target(link).is_none());
+        }
+        let link = "https://example.org/news?a=1&b=2";
+        assert_eq!(
+            article_reader_target(&format!("{link}#part"))
+                .unwrap()
+                .as_str(),
+            link
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a public SONARPAD_TEST_ARTICLE_URL and the live SonarPad reader"]
+    async fn live_mobile_article_reader() {
+        let link = std::env::var("SONARPAD_TEST_ARTICLE_URL").unwrap();
+        let target = article_reader_target(&link).unwrap();
+        let text = fetch_mobile_article(&target, "RSS test").await.unwrap();
+        assert!(text.starts_with("RSS test\n\n"));
+        assert!(text.chars().count() > 100);
+        println!("Mobile reader returned {} characters", text.chars().count());
+    }
 
     #[test]
     fn google_news_fallback_uses_the_feed_language() {
@@ -2377,11 +2846,76 @@ mod tests {
     }
 
     #[test]
+    fn google_news_retries_dropped_connection_but_not_rate_limit() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/articles/story", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            for status in [None, Some("200 OK"), Some("429 Too Many Requests")] {
+                let (mut client, _) = listener.accept().unwrap();
+                assert!(client.read(&mut [0; 4096]).unwrap() > 0);
+                // Drop the first connection before returning any headers.
+                if let Some(status) = status {
+                    write!(
+                        client,
+                        "HTTP/1.1 {status}\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnews"
+                    )
+                    .unwrap();
+                }
+            }
+        });
+        assert_eq!(fetch_google_news_canonical_html(&url).unwrap(), "news");
+        assert!(
+            fetch_google_news_canonical_html(&url)
+                .unwrap_err()
+                .contains("429")
+        );
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn google_consent_is_not_article_content() {
+        assert!(is_google_consent_page(
+            r#"<form action="https://consent.google.com/save"></form>"#
+        ));
+        assert!(!is_google_consent_page("<article>Google News</article>"));
+        for heading in [
+            "Prima di continuare su Google",
+            "Before you continue to Google",
+        ] {
+            let response = serde_json::json!({
+                "ok": true, "format": "text", "markdown": format!("{heading}\n{}", "cookies ".repeat(20))
+            });
+            assert!(mobile_article_text(&response, "Titolo").is_none());
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a live Google News link and its publisher"]
+    async fn live_google_news_article() {
+        let link = std::env::var("SONARPAD_TEST_ARTICLE_URL").unwrap();
+        let expected = std::env::var("SONARPAD_TEST_PUBLISHER_URL").unwrap();
+        let id = extract_google_news_article_id(&link).unwrap();
+        tokio::task::spawn_blocking(move || {
+            for url in [link, format!("https://news.google.com/read/{id}")] {
+                let result = resolve_google_news_article_url_blocking(&url).unwrap();
+                assert_eq!(result.as_deref(), Some(expected.as_str()));
+            }
+        })
+        .await
+        .unwrap();
+    }
+
+    #[test]
     fn extract_google_news_article_id_parses_rss_articles_path() {
         let id = extract_google_news_article_id(
             "https://news.google.com/rss/articles/CBMiQGh0dHBzOi8vZXhhbXBsZS5jb20v?oc=5",
         );
         assert_eq!(id.as_deref(), Some("CBMiQGh0dHBzOi8vZXhhbXBsZS5jb20v"));
+        assert_eq!(
+            extract_google_news_article_id("https://news.google.com/read/story?hl=it").as_deref(),
+            Some("story")
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Changelog
 
-Version 0.9.37 – 2026-12-12
+Version 0.9.37 – 2026-12-13
 
 1. Ao salvar um arquivo Markdown como HTML com «Salvar como», os títulos, o negrito, o itálico, as listas e os links agora são convertidos nos elementos HTML correspondentes.
 2. No DailyEmotion, você pode escolher “Criar audiodescrição com IA” no menu Reprodução durante a reprodução de um vídeo ou no menu de contexto de um vídeo nos resultados da pesquisa, nos vídeos recentes ou nos favoritos. Nesse menu de contexto, também é possível salvar o vídeo ou transcrever o áudio.
@@ -8,6 +8,7 @@ Version 0.9.37 – 2026-12-12
 4. Nas opções do Whisper, ative “Transcrição multilíngue” para detectar mudanças de idioma na mesma gravação. O Sonarpad salva sua escolha.
 5. Nas opções do Whisper, você pode escolher o idioma do ditado. O SonarPad mantém sua escolha após reiniciar e quando você transcreve um arquivo de áudio ou vídeo em outro idioma.
 6. Agora você pode escolher uma voz da Microsoft nas opções e ao criar audiodescrições, mesmo se a atualização do catálogo online falhar. A síntese de voz ainda exige conexão com a internet.
+7. Ao criar uma audiodescrição, você pode copiar um vídeo no Explorador de Arquivos com Ctrl+C e colá-lo no campo do vídeo com Ctrl+V. O SonarPad preenche automaticamente o caminho do arquivo de destino e mantém o destino que você já tiver escolhido.
 
 Version 0.9.36 – 2026-12-03
 

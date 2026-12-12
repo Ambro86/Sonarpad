@@ -1,6 +1,6 @@
 # Changelog
 
-Version 0.9.37 – 2026-12-12
+Version 0.9.37 – 2026-12-13
 
 1. Quando usi «Salva con nome» per salvare un file Markdown in HTML, titoli, grassetto, corsivo, elenchi e collegamenti vengono ora convertiti nei corrispondenti elementi HTML.
 2. In DailyEmotion puoi scegliere «Crea audiodescrizione con IA» dal menu Riproduzione mentre guardi un video, oppure dal menu contestuale di un video nei risultati di ricerca, nei recenti o nei preferiti. Dallo stesso menu contestuale puoi anche salvare il video o trascriverne l’audio.
@@ -8,6 +8,7 @@ Version 0.9.37 – 2026-12-12
 4. Nelle opzioni di Whisper puoi attivare «Trascrizione multilingue» per riconoscere i cambi di lingua nello stesso audio. SonarPad ricorda la scelta.
 5. Con la nuova opzione «Lingua di dettatura» puoi scegliere in quale lingua dettare. SonarPad la ricorda anche dopo il riavvio. Trascrivere un file audio o video in un’altra lingua non cambia più la lingua di dettatura.
 6. Ora puoi scegliere una voce Microsoft anche se il catalogo online non si aggiorna, sia nelle opzioni sia durante la creazione di audiodescrizioni. Per la sintesi vocale serve comunque una connessione a Internet.
+7. Quando crei un’audiodescrizione, puoi copiare un video da Esplora file con Ctrl+C e incollarlo nel campo del video con Ctrl+V. Se non hai già scelto una destinazione, SonarPad compila automaticamente il percorso del file di uscita.
 
 Version 0.9.36 – 2026-12-03
 

@@ -659,7 +659,6 @@ fn load_audio_description_character_catalog(
         return Err("Audio description: unsupported character catalog format".to_string());
     }
     catalog.name = catalog.name.trim().to_string();
-    catalog.characters = normalize_catalog_characters(&catalog.characters);
     Ok(catalog)
 }
 
@@ -682,7 +681,7 @@ pub fn load_audio_description_character_catalog_context(
             catalog.name
         },
         path,
-        characters: catalog.characters,
+        characters: normalize_catalog_characters(&catalog.characters),
     })
 }
 
