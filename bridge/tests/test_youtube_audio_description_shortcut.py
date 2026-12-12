@@ -45,14 +45,20 @@ class YouTubeAudioDescriptionShortcutTests(unittest.TestCase):
             "audio_description_window::open_with_input(parent, target_path)", YOUTUBE
         )
         self.assertIn("const WM_AD_SET_INPUT", WINDOW)
-        self.assertIn("set_path((*pointer).input, &input_path);", WINDOW)
         set_input = WINDOW[
             WINDOW.index("WM_AD_SET_INPUT =>"):
-            WINDOW.index("WM_AD_SET_INPUT =>") + 3000
+            WINDOW.index("WM_AD_RESTORE_RUNNING_FOCUS =>")
+        ]
+        self.assertIn("set_path(state.input, &input_path);", set_input)
+        self.assertIn("state.custom_output = false;", set_input)
+        self.assertIn("apply_input_defaults(state, &input_path);", set_input)
+        defaults = WINDOW[
+            WINDOW.index("fn apply_input_defaults("):
+            WINDOW.index("fn configured_output_folder(")
         ]
         self.assertRegex(
-            "".join(set_input.split()),
-            r"&default_output\(\(\*pointer\)\.parent,&input_path,checkbox_checked\(\(\*pointer\)\.create_video_checkbox\),?\)",
+            "".join(defaults.split()),
+            r"set_path\(state\.output,&default_output\(state\.parent,input,checkbox_checked\(state\.create_video_checkbox\),?\),?\)",
         )
 
     def test_local_video_prefills_window_without_downloading(self):
