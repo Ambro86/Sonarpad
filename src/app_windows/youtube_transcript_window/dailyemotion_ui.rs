@@ -28,6 +28,41 @@ impl Location {
     }
 }
 
+fn extractor_path() -> PathBuf {
+    let local = settings_dir().join(YTDLP_EXE_NAME);
+    if local.is_file() {
+        local
+    } else {
+        find_ytdlp_in_path().unwrap_or(local)
+    }
+}
+
+pub(super) fn video_actions(
+    parent: HWND,
+    language: Language,
+    entries: Arc<Vec<StreamCollectionEntry>>,
+) -> Vec<InterpreterContextAction> {
+    youtube_video_context_actions(
+        parent,
+        language,
+        Arc::new(extractor_path()),
+        entries,
+        PlaylistDownloadOptions {
+            format: StreamOutputFormat::Auto,
+            quality: StreamQualitySelection::Original,
+        },
+    )
+}
+
+pub(super) fn video_entry(url: &str, title: &str) -> StreamCollectionEntry {
+    StreamCollectionEntry {
+        url: url.into(),
+        title: title.into(),
+        label: title.into(),
+        position: 0,
+    }
+}
+
 fn play(parent: HWND, language: Language, id: &str, label: Option<&str>) -> Result<bool, String> {
     let url = format!("https://www.dailymotion.com/video/{id}");
     let options = crate::StreamMpvOptions {
@@ -82,21 +117,15 @@ fn play(parent: HWND, language: Language, id: &str, label: Option<&str>) -> Resu
             return Err(error);
         }
         crate::log_debug("DailyEmotion: direct playback unavailable, retrying with yt-dlp");
-        let local = settings_dir().join(YTDLP_EXE_NAME);
-        let installed = if local.is_file() {
-            Some(local)
+        let path = extractor_path();
+        let path = if path.is_file() {
+            path
         } else {
-            find_ytdlp_in_path()
-        };
-        let path = match installed {
-            Some(path) => path,
-            None => {
-                let Some(path) = ensure_ytdlp_available(parent, language, &labels(language), None)?
-                else {
-                    return Ok(false);
-                };
-                path
-            }
+            let Some(path) = ensure_ytdlp_available(parent, language, &labels(language), None)?
+            else {
+                return Ok(false);
+            };
+            path
         };
         if title == "DailyEmotion"
             && let Some(name) = probe_stream_media_title(&path, &url)
@@ -116,6 +145,14 @@ fn play(parent: HWND, language: Language, id: &str, label: Option<&str>) -> Resu
             false,
         )?;
     }
+    set_active_stream_save_context(youtube_selection_save_context(
+        parent,
+        &extractor_path(),
+        &video_entry(&url, &title),
+        StreamOutputFormat::Auto,
+        StreamQualitySelection::Original,
+    ));
+    crate::menu::update_playback_menu(parent, true);
     with_state(parent, |app| {
         let recent = &mut app.settings.dailyemotion_recent;
         recent.retain(|v| v.url != url);
@@ -132,6 +169,20 @@ pub(crate) fn open(parent: HWND) {
         post_focus_editor(parent);
         return;
     };
+    if let Some((favorite, index)) = input.favorite_media_action {
+        restore_stream_parent_after_selection(parent);
+        let actions = video_actions(
+            parent,
+            language,
+            Arc::new(vec![video_entry(&favorite.url, &favorite.label)]),
+        );
+        if let Some(action) = actions.get(index) {
+            (action.handler)(favorite.label);
+            take_context_transcription_unwind(parent);
+            take_context_audio_description_unwind(parent);
+        }
+        return;
+    }
     let query = input.url.trim();
     if query.is_empty() {
         post_focus_editor(parent);
@@ -219,7 +270,7 @@ fn browse(parent: HWND, language: Language, mut stack: Vec<Location>) -> Result<
         if more {
             items.push(next.clone());
         }
-        let mut actions = Vec::new();
+        let mut actions = video_actions(parent, language, entries.clone());
         for favorite in [true, false] {
             let available = entries.clone();
             let source = entries.clone();
@@ -267,6 +318,11 @@ fn browse(parent: HWND, language: Language, mut stack: Vec<Location>) -> Result<
             location.selected.clone(),
             actions,
         );
+        if take_context_transcription_unwind(parent)
+            || take_context_audio_description_unwind(parent)
+        {
+            return Ok(());
+        }
         restore_stream_parent_after_selection(parent);
         let Some(choice) = choice else {
             if location.page > 0 {
@@ -308,4 +364,32 @@ fn browse(parent: HWND, language: Language, mut stack: Vec<Location>) -> Result<
     }
     post_focus_editor(parent);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dailyemotion_media_actions_target_only_video_rows() {
+        let entries = Arc::new(vec![
+            video_entry("https://www.dailymotion.com/video/x123", "Video"),
+            video_entry("https://www.dailymotion.com/user/test", "Channel"),
+        ]);
+        let actions = video_actions(HWND(0), Language::Italian, entries);
+        for (action, key) in actions.iter().zip([
+            "playback.download_episode",
+            "playback.transcribe_current",
+            "menu.create_audio_description",
+        ]) {
+            assert_eq!(
+                action.label,
+                youtube_context_menu_label(Language::Italian, key)
+            );
+            assert!((action.enabled)("Video"));
+            assert!(!(action.enabled)("Channel"));
+            assert!(!(action.enabled)("Next page"));
+        }
+        assert_eq!(actions.len(), 3);
+    }
 }

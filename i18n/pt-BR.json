@@ -21,6 +21,7 @@
   "libra.download_progress": "Baixando e instalando as vozes Libra",
   "gemini_tts.key_required": "Para usar as vozes Gemini, configure Sonarpad AI com seu código de acesso ou sua chave API Gemini pessoal. Pressione OK para abrir Criar audiodescrições com IA e escolher o serviço.",
   "dictionary.changed_elsewhere": "Esta entrada do dicionário foi alterada em outra janela. Reabra o dicionário e tente novamente.",
+  "stream_audio.youtube_verification_retry": "O YouTube pediu uma verificação nesta tentativa. Tente novamente em instantes.",
   "stream_audio.youtube_sign_in_required": "O YouTube exige login para este vídeo. Não é possível reproduzi-lo ou baixá-lo no Sonarpad.",
   "places.new_search": "Nova busca",
   "places.open_all": "Abrir tudo",

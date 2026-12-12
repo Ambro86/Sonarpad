@@ -151,7 +151,6 @@ fn fill_engine_combo(hwnd: HWND, language: Language, selected: TtsEngine) {
         "options.engine.sapi4",
         "options.engine.google",
         "options.engine.gemini",
-        "options.engine.libra",
     ]
     .iter()
     .enumerate()

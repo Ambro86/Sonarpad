@@ -206,7 +206,7 @@ pub enum TtsEngine {
     #[serde(rename = "edge")]
     #[default]
     Edge,
-    #[serde(rename = "sapi5")]
+    #[serde(rename = "sapi5", alias = "libra")]
     Sapi5,
     #[serde(rename = "sapi4")]
     Sapi4,
@@ -214,7 +214,7 @@ pub enum TtsEngine {
     Google,
     #[serde(rename = "gemini")]
     Gemini,
-    #[serde(rename = "libra")]
+    #[serde(rename = "libra", skip_deserializing)]
     Libra,
 }
 
@@ -2337,7 +2337,38 @@ fn normalize_voice_profiles(settings: &mut AppSettings) {
 }
 
 pub(crate) fn parse_settings(data: &str) -> Result<AppSettings, serde_json::Error> {
-    let mut settings = serde_json::from_str::<AppSettings>(data)?;
+    let mut value: serde_json::Value = serde_json::from_str(data)?;
+    if let Some(favorites) = value
+        .get_mut("favorite_voices")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        favorites.retain(|favorite| favorite["engine"].as_str() != Some("libra"));
+    }
+    let reset_retired_voices = |item: &mut serde_json::Value| {
+        for (engine, voice) in [
+            ("tts_engine", "tts_voice"),
+            ("dialogue_tts_engine", "dialogue_voice"),
+            ("dialogue_secondary_tts_engine", "dialogue_secondary_voice"),
+            (
+                "audio_description_tts_engine",
+                "audio_description_tts_voice",
+            ),
+        ] {
+            if item[engine].as_str() == Some("libra") {
+                item[voice] = serde_json::Value::String("0".into());
+            }
+        }
+    };
+    reset_retired_voices(&mut value);
+    if let Some(profiles) = value
+        .get_mut("voice_profiles")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for profile in profiles {
+            reset_retired_voices(profile);
+        }
+    }
+    let mut settings = serde_json::from_value::<AppSettings>(value)?;
     log_rai_luce_event(&format!(
         "load_settings parsed settings.json raw_len={}",
         settings.rai_luce_code.len()
@@ -3787,6 +3818,40 @@ mod voice_profile_tests {
         AppSettings, DEFAULT_VOICE_PROFILE_NAME, TtsEngine, VoiceProfile, normalize_voice_profiles,
         sync_active_voice_profile_from_settings_fields,
     };
+
+    #[test]
+    fn retired_libra_preferences_fall_back_without_offering_old_favorites() {
+        let mut data = serde_json::to_value(AppSettings::default()).unwrap();
+        for (engine, voice) in [
+            ("tts_engine", "tts_voice"),
+            ("dialogue_tts_engine", "dialogue_voice"),
+            ("dialogue_secondary_tts_engine", "dialogue_secondary_voice"),
+            (
+                "audio_description_tts_engine",
+                "audio_description_tts_voice",
+            ),
+        ] {
+            data[engine] = serde_json::json!("libra");
+            data[voice] = serde_json::json!("Maya");
+        }
+        data["favorite_voices"] = serde_json::json!([
+            {"engine":"libra", "short_name":"Maya"},
+            {"engine":"edge", "short_name":"it-IT-IsabellaNeural"}
+        ]);
+        let settings = super::parse_settings(&data.to_string()).unwrap();
+        assert_eq!(settings.tts_engine, TtsEngine::Sapi5);
+        assert_eq!(settings.dialogue_tts_engine, TtsEngine::Sapi5);
+        assert_eq!(settings.dialogue_secondary_tts_engine, TtsEngine::Sapi5);
+        assert_eq!(settings.audio_description_tts_engine, TtsEngine::Sapi5);
+        assert_eq!(settings.tts_voice, "0");
+        assert_eq!(settings.audio_description_tts_voice, "0");
+        assert_eq!(settings.favorite_voices.len(), 1);
+        assert_eq!(settings.favorite_voices[0].engine, TtsEngine::Edge);
+        assert_eq!(
+            serde_json::from_str::<TtsEngine>("\"libra\"").unwrap(),
+            TtsEngine::Sapi5
+        );
+    }
 
     #[test]
     fn syncing_active_profile_preserves_google_selection_after_reload_normalization() {

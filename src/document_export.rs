@@ -35,12 +35,21 @@ pub(crate) fn as_markdown(source: &str) -> std::io::Result<String> {
         .convert(source)
 }
 
+fn html_document(title: &str, body_attributes: &str, body: &str) -> String {
+    let title = title
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title></head><body{body_attributes}>{body}</body></html>"
+    )
+}
+
+pub(crate) fn markdown_as_html(title: &str, text: &str) -> String {
+    html_document(title, "", &markdown::to_html(text))
+}
+
 pub(crate) fn as_html(title: &str, text: &str) -> String {
-    fn escaped(text: &str) -> String {
-        text.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-    }
     // Keep leading empty lines in pre-wrap text. For subsequent breaks use
     // the same explicit markup as edits so Markdown readers see them too.
     let body = text.trim_start_matches('\n');
@@ -48,11 +57,7 @@ pub(crate) fn as_html(title: &str, text: &str) -> String {
     for ch in body.chars() {
         crate::epub_editor::append_inserted_xhtml_char(&mut markup, ch);
     }
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{}</title></head><body style=\"white-space:pre-wrap\">{}</body></html>",
-        escaped(title),
-        markup
-    )
+    html_document(title, " style=\"white-space:pre-wrap\"", &markup)
 }
 
 pub(crate) fn save_markup(
@@ -82,6 +87,32 @@ pub(crate) fn save_markup(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn markdown_saved_as_html_keeps_formatting_on_subsequent_save() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("chapter.html");
+        let title = "Story & notes";
+        let md = "# Chapter one\n\nA **bold** word and an *italic* one.\n\n- [Next](chapter2.html)\n\n`**literal**`";
+        let encoding = crate::settings::TextEncoding::Utf8Bom;
+        let save = |text: &str, html| {
+            save_markup(&path, title, text.to_owned(), Some(html), encoding).unwrap();
+            let bytes = std::fs::read(&path).unwrap();
+            String::from_utf8(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap().to_vec()).unwrap()
+        };
+        let html = save(md, markdown_as_html(title, md));
+        assert!(html.contains("<title>Story &amp; notes</title>"));
+        assert!(html.contains("<h1>Chapter one</h1>"));
+        assert!(html.contains("<strong>bold</strong>") && html.contains("<em>italic</em>"));
+        assert!(html.contains("<li><a href=\"chapter2.html\">Next</a></li>"));
+        assert!(html.contains("<code>**literal**</code>"));
+        let edited = crate::file_handler::html_to_text(&html).replace("Chapter one", "Chapter two");
+        let revised =
+            crate::epub_editor::html_for_export(&html, &edited, Language::English).unwrap();
+        let saved = save(&edited, revised);
+        assert!(saved.contains("<h1>Chapter two</h1>") && saved.contains("<strong>bold</strong>"));
+        assert_eq!(crate::file_handler::html_to_text(&saved), edited);
+    }
 
     #[test]
     fn html_saved_as_markdown_includes_edits_and_links() {

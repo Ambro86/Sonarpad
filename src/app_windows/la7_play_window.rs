@@ -12,7 +12,7 @@ use crate::tools::la7_play::{self, BrowseItem, BrowsePage, ItemKind};
 use crate::{RaiAudioOrigin, show_error, with_state};
 use windows::Win32::Foundation::HWND;
 
-type La7ContextTargetCache = Arc<Mutex<HashMap<String, Result<String, String>>>>;
+type La7ContextTargetCache = Arc<Mutex<HashMap<String, Result<String, la7_play::VodError>>>>;
 
 static LA7_CONTEXT_TRANSCRIPTION_PENDING_PARENT: AtomicIsize = AtomicIsize::new(0);
 static LA7_CONTEXT_TRANSCRIPTION_EXIT_PARENT: AtomicIsize = AtomicIsize::new(0);
@@ -516,7 +516,30 @@ fn play_vod(
 ) -> bool {
     let url = match la7_play::resolve_vod(&item.target) {
         Ok(x) => x,
-        Err(e) => {
+        Err(la7_play::VodError::Protected) => {
+            use windows::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONQUESTION, MB_YESNO};
+            use windows::core::PCWSTR;
+            let prompt = crate::to_wide(&crate::i18n::tr_la7_play("la7.open_protected"));
+            let title = crate::to_wide("LA7 Play");
+            let answer = crate::message_box_modal(
+                parent,
+                PCWSTR(prompt.as_ptr()),
+                PCWSTR(title.as_ptr()),
+                MB_YESNO | MB_ICONQUESTION,
+            );
+            if answer == IDYES
+                && let Err(error) =
+                    super::concerts_window::open_la7_episode(parent, &item.target, &item.title)
+            {
+                show_error(
+                    parent,
+                    language,
+                    &crate::i18n::tr_la7_play_f("la7.open_error", &[("error", &error)]),
+                );
+            }
+            return false;
+        }
+        Err(la7_play::VodError::Other(e)) => {
             show_error(parent, language, &e);
             return false;
         }

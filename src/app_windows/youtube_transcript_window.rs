@@ -467,6 +467,7 @@ fn play_youtube_video(parent: HWND, url: &str, title: &str, trailer: bool) -> Re
         }),
         None,
         trailer,
+        true,
     )
     .map_err(|error| match (trailer, error.as_str()) {
         (true, "geo restricted") => i18n::tr(language, "cinema.trailer_region"),
@@ -532,6 +533,8 @@ pub(crate) fn sonarmusic_action(
                 Some(YOUTUBE_MPV_STREAM_FORMAT),
                 None,
                 false,
+                with_state(parent, |state| state.settings.show_video_during_playback)
+                    .unwrap_or(false),
             )?;
         }
         let context = youtube_selection_save_context(
@@ -605,6 +608,7 @@ mod ytdlp_command_tests {
 
     fn dialog(format: StreamOutputFormat) -> StreamDialogResult {
         StreamDialogResult {
+            favorite_media_action: None,
             url: String::new(),
             format,
             quality: StreamQualitySelection::Original,
@@ -730,31 +734,48 @@ mod ytdlp_command_tests {
     }
 
     #[test]
-    fn omni_port_automatic_video_save_uses_native_ytdlp_selection() {
-        assert_eq!(configured_selector(true), None);
-        let mut command = ytdlp_command(Path::new("yt-dlp.exe"));
-        configure_ytdlp_stream_download_command(
-            &mut command,
-            "https://www.dailymotion.com/video/example",
-            Path::new("output.%(ext)s"),
-            &dialog(StreamOutputFormat::Auto),
-            Some("audio-track-chosen-for-playback"),
-            true,
-            None,
+    fn automatic_video_save_joins_separate_tracks_for_youtube_and_dailyemotion() {
+        assert_eq!(
+            configured_selector(true).as_deref(),
+            Some("(bestvideo,bestaudio)/best")
         );
-        let args: Vec<_> = command
-            .get_args()
-            .map(|arg| arg.to_string_lossy().into_owned())
-            .collect();
+        let arguments = |url: &str| {
+            let mut command = ytdlp_command(Path::new("yt-dlp.exe"));
+            configure_ytdlp_stream_download_command(
+                &mut command,
+                url,
+                Path::new("output.%(ext)s"),
+                &dialog(StreamOutputFormat::Auto),
+                Some("audio-track-chosen-for-playback"),
+                true,
+                None,
+            );
+            command
+                .get_args()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        let url = "https://www.youtube.com/watch?v=BIohoYmtZXg";
+        let args = arguments(url);
+        assert!(args.contains(&url.to_string()));
         assert!(
-            !args.iter().any(|arg| arg == "-f"
-                || arg == "--merge-output-format"
-                || arg == "--extractor-args")
+            !args
+                .iter()
+                .any(|arg| matches!(arg.as_str(), "--merge-output-format" | "--extractor-args"))
         );
         assert!(
-            args.iter()
-                .any(|arg| arg == "https://www.dailymotion.com/video/example")
+            args.windows(2)
+                .any(|pair| pair == ["-f", "(bestvideo,audio-track-chosen-for-playback)/best"])
         );
+        assert!(args.iter().any(|arg| arg.ends_with("no-external-tools")));
+
+        let daily = arguments("https://www.dailymotion.com/video/example");
+        assert!(
+            daily
+                .windows(2)
+                .any(|pair| pair == ["-f", "best/(bestvideo,bestaudio)"])
+        );
+        assert!(daily.iter().any(|arg| arg == "--ffmpeg-location"));
     }
 
     #[test]
@@ -830,11 +851,7 @@ mod ytdlp_command_tests {
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
-        assert!(
-            !args
-                .iter()
-                .any(|arg| arg == "--extractor-args" || arg == "-f")
-        );
+        assert!(!args.iter().any(|arg| arg == "--extractor-args"));
     }
 
     #[test]
@@ -956,6 +973,62 @@ mod ytdlp_command_tests {
             }
             assert_eq!(args(&fallback), expected);
         }
+    }
+
+    #[test]
+    fn youtube_save_reuses_only_the_matching_playback_title() {
+        let url = "https://www.youtube.com/watch?v=BIohoYmtZXg";
+        let title = Some("Gönül Dağı 234. Bölüm @trt1");
+        assert_eq!(
+            super::youtube_playback_title_for_save(
+                url,
+                Some("https://youtu.be/BIohoYmtZXg"),
+                title
+            ),
+            title
+        );
+        assert_eq!(
+            super::youtube_playback_title_for_save(
+                url,
+                Some("https://youtu.be/d0soZ5-zzfk"),
+                title
+            ),
+            None
+        );
+        for placeholder in [
+            "",
+            url,
+            "BIohoYmtZXg",
+            "youtube_BIohoYmtZXg",
+            "yt-dlp-BIohoYmtZXg",
+        ] {
+            assert_eq!(
+                super::youtube_playback_title_for_save(url, Some(url), Some(placeholder)),
+                None
+            );
+        }
+        assert_eq!(
+            super::usable_youtube_save_title(Some("yt-dlp tutorial"), url),
+            Some("yt-dlp tutorial")
+        );
+    }
+
+    #[test]
+    fn youtube_verification_suggests_retry_without_prompting_for_credentials() {
+        let lang = crate::settings::Language::English;
+        let error = "ERROR: [youtube] d0soZ5-zzfk: Sign in to confirm you’re not a bot.";
+        let retry = crate::i18n::tr(lang, "stream_audio.youtube_verification_retry");
+        assert!(retry.contains("Try again"));
+        assert_eq!(super::stream_download_error_message(lang, error), retry);
+        assert_eq!(
+            super::youtube_mpv_playback_error_message(lang, "youtube verification"),
+            retry
+        );
+        assert!(!super::is_login_required_stream_error(error));
+        assert_eq!(
+            super::youtube_mpv_playback_error_message(lang, "login required"),
+            crate::i18n::tr(lang, "stream_audio.youtube_sign_in_required")
+        );
     }
 
     #[test]
@@ -3050,6 +3123,7 @@ fn collect_stream_collection_entries(
     filter_missing_video_views: bool,
 ) -> Vec<StreamCollectionEntry> {
     let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for (index, entry) in entries.iter().enumerate() {
         let Some(video_url) = stream_entry_url(entry) else {
             continue;
@@ -3059,6 +3133,16 @@ fn collect_stream_collection_entries(
                 "YouTube navigation: filtered video without view count: {}",
                 stream_entry_title(entry, language)
             ));
+            continue;
+        }
+        let identity = if entry["kind"] != "playlist" && is_explicit_youtube_video_url(&video_url) {
+            extract_video_id(&video_url)
+                .map(|id| format!("video:{id}"))
+                .unwrap_or_else(|| video_url.clone())
+        } else {
+            video_url.clone()
+        };
+        if !seen.insert(identity) {
             continue;
         }
         let position = entry
@@ -3125,6 +3209,35 @@ fn collect_stream_search_entries(
     collect_stream_collection_entries(&filtered, language, true)
 }
 
+fn unique_stream_results_page(
+    page: usize,
+    mut fetch: impl FnMut(usize) -> Result<Vec<serde_json::Value>, String>,
+    collect: impl Fn(&[serde_json::Value]) -> Vec<StreamCollectionEntry>,
+) -> Result<(Vec<StreamCollectionEntry>, bool), String> {
+    let skip = page * STREAM_SELECTION_PAGE_SIZE;
+    let needed = skip + STREAM_SELECTION_PAGE_SIZE + 1;
+    let mut limit = needed;
+    loop {
+        let raw = fetch(limit)?;
+        let entries = collect(&raw);
+        if entries.len() >= needed || raw.len() < limit {
+            let has_more = entries.len() > skip + STREAM_SELECTION_PAGE_SIZE;
+            return Ok((
+                entries
+                    .into_iter()
+                    .skip(skip)
+                    .take(STREAM_SELECTION_PAGE_SIZE)
+                    .collect(),
+                has_more,
+            ));
+        }
+        // Fill discarded slots before slicing pages, preserving unique-result offsets.
+        limit = limit
+            .checked_mul(2)
+            .ok_or("YouTube result limit exceeded")?;
+    }
+}
+
 fn probe_youtube_collection_entries(
     ytdlp_path: &Path,
     url: &str,
@@ -3149,53 +3262,56 @@ fn probe_youtube_collection_entries(
         ));
     }
     crate::log_debug("SonarTube navigation fallback: yt-dlp");
-    let start = page * STREAM_SELECTION_PAGE_SIZE + 1;
-    let end = start + STREAM_SELECTION_PAGE_SIZE;
     let target_url = normalize_youtube_collection_url(url).unwrap_or_else(|| url.to_string());
     let extractor_args = youtube_flat_playlist_extractor_args(language);
     crate::log_debug(&format!(
         "yt-dlp collection probe extractor args: {}",
         extractor_args
     ));
-    let output = ytdlp_command(ytdlp_path)
-        .arg("--flat-playlist")
-        .arg("--dump-single-json")
-        .arg("--playlist-start")
-        .arg(start.to_string())
-        .arg("--playlist-end")
-        .arg(end.to_string())
-        .arg("--no-warnings")
-        .arg("--skip-download")
-        .arg("--extractor-args")
-        .arg(extractor_args)
-        .arg("--")
-        .arg(&target_url)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        if channel && stderr.contains("This channel does not have a ") && stderr.contains(" tab") {
-            return Ok((Vec::new(), false));
-        }
-        return Err(if stderr.is_empty() {
-            "yt-dlp collection probe failed".to_string()
-        } else {
-            stderr
-        });
-    }
+    unique_stream_results_page(
+        page,
+        |limit| {
+            let output = ytdlp_command(ytdlp_path)
+                .arg("--flat-playlist")
+                .arg("--dump-single-json")
+                .arg("--playlist-start")
+                .arg("1")
+                .arg("--playlist-end")
+                .arg(limit.to_string())
+                .arg("--no-warnings")
+                .arg("--skip-download")
+                .arg("--extractor-args")
+                .arg(&extractor_args)
+                .arg("--")
+                .arg(&target_url)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                if channel
+                    && stderr.contains("This channel does not have a ")
+                    && stderr.contains(" tab")
+                {
+                    return Ok(Vec::new());
+                }
+                return Err(if stderr.is_empty() {
+                    "yt-dlp collection probe failed".to_string()
+                } else {
+                    stderr
+                });
+            }
 
-    let json: serde_json::Value =
-        serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
-    let Some(entries) = json.get("entries").and_then(|value| value.as_array()) else {
-        return Ok((Vec::new(), false));
-    };
-
-    let has_more = entries.len() > STREAM_SELECTION_PAGE_SIZE;
-    let page_entries = &entries[..entries.len().min(STREAM_SELECTION_PAGE_SIZE)];
-    let out = collect_stream_collection_entries(page_entries, language, !alternate_tab);
-    Ok((out, has_more))
+            let json: serde_json::Value =
+                serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
+            let Some(entries) = json.get("entries").and_then(|value| value.as_array()) else {
+                return Ok(Vec::new());
+            };
+            Ok(entries.clone())
+        },
+        |entries| collect_stream_collection_entries(entries, language, !alternate_tab),
+    )
 }
 
 fn probe_youtube_playlist_all_entries(
@@ -3594,6 +3710,7 @@ fn youtube_selection_save_context(
         url: entry.url.clone(),
         title: Some(entry.title.clone()),
         dialog_data: StreamDialogResult {
+            favorite_media_action: None,
             url: entry.url.clone(),
             format,
             quality,
@@ -3627,7 +3744,9 @@ fn youtube_video_context_actions(
                 .iter()
                 .find(|entry| entry.label == selected)
                 .map(|entry| {
-                    !is_youtube_collection_url(&entry.url) && extract_video_id(&entry.url).is_some()
+                    crate::dailyemotion::video_id(&entry.url).is_some()
+                        || (!is_youtube_collection_url(&entry.url)
+                            && extract_video_id(&entry.url).is_some())
                 })
                 .unwrap_or(false)
         }) as Arc<dyn Fn(&str) -> bool + Send + Sync>
@@ -3727,11 +3846,23 @@ fn youtube_video_context_actions(
             );
             let active_url = context.url.clone();
             with_temporary_stream_save_context(context, || {
-                download_active_youtube_for_audio_description_context(
-                    parent,
-                    &active_url,
-                    language,
-                );
+                if crate::dailyemotion::video_id(&active_url).is_some() {
+                    if let Some(context) = active_stream_save_context_for_url(&active_url) {
+                        download_stream_context_for_audio_description(
+                            parent,
+                            context,
+                            language,
+                            "dailyemotion_audio_description",
+                            true,
+                        );
+                    }
+                } else {
+                    download_active_youtube_for_audio_description_context(
+                        parent,
+                        &active_url,
+                        language,
+                    );
+                }
             });
         }),
         children: Vec::new(),
@@ -7539,7 +7670,9 @@ pub(crate) fn youtube_mpv_playback_error_message(language: Language, detail: &st
         members_only_stream_message(language)
     } else if is_drm_not_supported_stream_error(detail) {
         drm_not_supported_stream_message(language)
-    } else if detail == "login required" || is_youtube_sign_in_verification_error(detail) {
+    } else if detail == "youtube verification" || is_youtube_sign_in_verification_error(detail) {
+        i18n::tr(language, "stream_audio.youtube_verification_retry")
+    } else if detail == "login required" {
         i18n::tr(language, "stream_audio.youtube_sign_in_required")
     } else {
         i18n::tr_f(language, "stream_audio.download_failed", &[("err", detail)])
@@ -7564,7 +7697,7 @@ fn stream_download_error_message(language: Language, err: &str) -> String {
     } else if is_drm_not_supported_stream_error(err) {
         drm_not_supported_stream_message(language)
     } else if is_youtube_sign_in_verification_error(err) {
-        i18n::tr(language, "stream_audio.youtube_sign_in_required")
+        i18n::tr(language, "stream_audio.youtube_verification_retry")
     } else {
         i18n::tr_f(language, "stream_audio.download_failed", &[("err", err)])
     }
@@ -7777,6 +7910,7 @@ enum StreamQualitySelection {
 
 #[derive(Clone)]
 struct StreamDialogResult {
+    favorite_media_action: Option<(StreamFavorite, usize)>,
     url: String,
     format: StreamOutputFormat,
     quality: StreamQualitySelection,
@@ -7874,6 +8008,7 @@ fn capture_stream_dialog_result(state: &StreamDialogState) -> StreamDialogResult
         }
     });
     StreamDialogResult {
+        favorite_media_action: None,
         url: current_stream_dialog_input(state),
         format: state.default_save_format,
         quality: StreamQualitySelection::Original,
@@ -9651,6 +9786,14 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                         PCWSTR(to_wide(&i18n::tr(state.language, "favorites.sort_alphabetically")).as_ptr()),
                     ));
                     if state.dailyemotion {
+                        let favorite = &state.favorites[selected as usize];
+                        if crate::dailyemotion::video_id(&favorite.url).is_some() {
+                            let entry = dailyemotion_ui::video_entry(&favorite.url, &favorite.label);
+                            let actions = dailyemotion_ui::video_actions(state.parent, state.language, Arc::new(vec![entry]));
+                            for (index, action) in actions.iter().enumerate() {
+                                crate::log_if_err!(AppendMenuW(menu, MF_STRING, 5 + index, PCWSTR(to_wide(&action.label).as_ptr())));
+                            }
+                        }
                         for (command,key,enabled) in [
                             (3,"rss.reorder.move_up",selected > 0),
                             (4,"rss.reorder.move_down",(selected as usize)+1 < state.favorites.len()),
@@ -9689,6 +9832,13 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                         None,
                     );
                     crate::log_if_err!(DestroyMenu(menu));
+                    if state.dailyemotion && command.0 >= 5 {
+                        let mut result = capture_stream_dialog_result(state);
+                        result.favorite_media_action = Some((state.favorites[selected as usize].clone(), command.0 as usize - 5));
+                        *state.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+                        crate::log_if_err!(PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0)));
+                        return true;
+                    }
                     if state.dailyemotion && matches!(command.0,3|4) {
                         let from=selected as usize;
                         let to=if command.0==3 {from.checked_sub(1)} else {from.checked_add(1)};
@@ -9978,6 +10128,7 @@ fn show_provider_dialog(
             input, context.collection_page
         ));
         return Some(StreamDialogResult {
+            favorite_media_action: None,
             url: input,
             format: default_format,
             quality: StreamQualitySelection::Original,
@@ -10659,6 +10810,7 @@ fn remux_stream_media_responsive(
     output: &Path,
     language: Language,
     external_audio: Option<&Path>,
+    audio_only: bool,
 ) -> Result<(), String> {
     let external_audio = external_audio.map(Path::to_path_buf);
     let input = input.to_path_buf();
@@ -10674,9 +10826,17 @@ fn remux_stream_media_responsive(
         .spawn(move || {
             lower_current_stream_worker_priority("Stream FFmpeg remux");
             let mut progress_cb = |pct: u32| {
-                worker_progress_for_thread.store((pct / 100).min(100), Ordering::Relaxed);
+                // Remux and packet-copy callbacks already report percentages.
+                worker_progress_for_thread.store(pct.min(100), Ordering::Relaxed);
             };
-            if let Some(audio) = external_audio {
+            if audio_only {
+                crate::ffmpeg_export::copy_conversion_audio(
+                    &input,
+                    &worker_output,
+                    &worker_cancel,
+                    &mut progress_cb,
+                )
+            } else if let Some(audio) = external_audio {
                 crate::ffmpeg_export::remux_media_file_to_mp4_with_external_audio_stream(
                     &input,
                     &audio,
@@ -11015,8 +11175,8 @@ fn configure_ytdlp_stream_download_command_with_client(
     credentials: Option<&YtdlpAuthCredentials>,
     automatic_youtube_client: bool,
 ) {
-    // In automatic video mode, leave format selection and extractor profile
-    // to yt-dlp, just like running yt-dlp URL from a console.
+    // Keep automatic video on yt-dlp's default extractor client. YouTube
+    // downloads separate tracks below for merging with the bundled DLLs.
     let native_video_selection = dialog_data.format == StreamOutputFormat::Auto && prefer_video;
     // Native video initially uses yt-dlp's default client. On a verification
     // failure, use Android for a single genuinely different fallback attempt.
@@ -11048,7 +11208,51 @@ fn configure_ytdlp_stream_download_command_with_client(
             .arg(&credentials.password);
     }
 
-    if native_video_selection {
+    let dailyemotion = crate::dailyemotion::video_id(url).is_some();
+    let dailyemotion_video =
+        dailyemotion && (native_video_selection || dialog_data.format == StreamOutputFormat::Mp4);
+    let youtube_video = is_youtube_stream_url(url)
+        && (native_video_selection || dialog_data.format == StreamOutputFormat::Mp4);
+    if dailyemotion || is_youtube_stream_url(url) {
+        cmd.args([
+            "--ignore-config",
+            "--downloader",
+            "native",
+            "--fixup",
+            "never",
+        ]);
+        // Restrict yt-dlp to fetching tracks. SonarPad's DLLs handle the container.
+        let no_external_tools = Path::new(cmd.get_program()).join("no-external-tools");
+        cmd.arg("--ffmpeg-location").arg(no_external_tools);
+    }
+    if dailyemotion_video {
+        // Prefer a complete rendition where available; otherwise fetch both tracks separately.
+        let selector = match dialog_data.quality {
+            StreamQualitySelection::Mp4Medium => {
+                "best[height<=720]/(bestvideo[height<=720],bestaudio)/best"
+            }
+            StreamQualitySelection::Mp4Low => {
+                "best[height<=480]/(bestvideo[height<=480],bestaudio)/worst"
+            }
+            _ => "best/(bestvideo,bestaudio)",
+        };
+        cmd.arg("-f").arg(selector);
+    } else if youtube_video {
+        // Fetch separate tracks and reuse the DLL muxer below; yt-dlp never merges.
+        let selector = if dialog_data.format == StreamOutputFormat::Mp4 {
+            let video = match dialog_data.quality {
+                StreamQualitySelection::Mp4Medium => "bestvideo[ext=mp4][height<=720]",
+                StreamQualitySelection::Mp4Low => "bestvideo[ext=mp4][height<=480]",
+                _ => "bestvideo[ext=mp4]",
+            };
+            let audio = selected_audio_format.unwrap_or("bestaudio[ext=m4a]");
+            format!("({video},{audio})/best[ext=mp4]")
+        } else {
+            let audio = selected_audio_format.unwrap_or("bestaudio");
+            format!("(bestvideo,{audio})/best")
+        };
+        cmd.arg("-f").arg(selector);
+    } else if native_video_selection {
         // No forced -f, container or audio track; yt-dlp chooses the original
         // available source format on Dailymotion, TikTok, YouTube and others.
     } else if dialog_data.format == StreamOutputFormat::Webm {
@@ -11122,11 +11326,12 @@ fn configure_ytdlp_stream_download_command_with_client(
         }
     }
 
-    let output_template = if dialog_data.format == StreamOutputFormat::Webm {
-        output_template.with_extension("f%(format_id)s.%(ext)s")
-    } else {
-        output_template.to_path_buf()
-    };
+    let output_template =
+        if dialog_data.format == StreamOutputFormat::Webm || dailyemotion_video || youtube_video {
+            output_template.with_extension("f%(format_id)s.%(ext)s")
+        } else {
+            output_template.to_path_buf()
+        };
     cmd.arg("-o")
         .arg(output_template.to_string_lossy().to_string())
         .arg("--")
@@ -11209,6 +11414,67 @@ fn spawn_ytdlp_output_reader<R: Read + Send + 'static>(
     })
 }
 
+fn download_native_youtube(req: &YtdlpDownloadRequest<'_>) -> Result<YtdlpDownloadAttempt, String> {
+    let watch = crate::sonartube::direct_watch_url(req.url, req.credentials.is_some())
+        .ok_or("Native YouTube download unavailable")?;
+    if req.selected_audio_format.is_some() {
+        return Err("Use the existing extractor for an explicitly selected format".into());
+    }
+    let video = matches!(
+        req.dialog_data.format,
+        StreamOutputFormat::Mp4 | StreamOutputFormat::Webm
+    ) || (req.dialog_data.format == StreamOutputFormat::Auto && req.prefer_video);
+    let height = match req.dialog_data.quality {
+        StreamQualitySelection::Mp4Medium => Some(720),
+        StreamQualitySelection::Mp4Low => Some(480),
+        _ => None,
+    };
+    let webm = req.dialog_data.format == StreamOutputFormat::Webm;
+    let started = std::time::Instant::now();
+    let (input, audio) = crate::sonarmusic::resolve_download(&watch, video, height, webm)?;
+    let extension = if webm {
+        "webm"
+    } else if video {
+        "mp4"
+    } else {
+        "m4a"
+    };
+    let output = req
+        .cache_dir
+        .join(format!("{}.native.{extension}", req.prefix));
+    crate::log_debug(&format!(
+        "Native YouTube download [{}]: video={video} external_audio={} resolver_ms={}",
+        req.prefix,
+        audio.is_some(),
+        started.elapsed().as_millis()
+    ));
+    let result = remux_stream_media_responsive(
+        req.parent,
+        req.progress,
+        Path::new(&input),
+        &output,
+        req.language,
+        audio.as_deref().map(Path::new),
+        !video,
+    );
+    if let Err(error) = result {
+        if output.exists() {
+            crate::log_if_err!(std::fs::remove_file(&output));
+        }
+        return Err(error);
+    }
+    crate::log_debug(&format!(
+        "Native YouTube download [{}] complete: elapsed_ms={}",
+        req.prefix,
+        started.elapsed().as_millis()
+    ));
+    Ok(YtdlpDownloadAttempt {
+        primary_path: Some(output),
+        stderr_capture: String::new(),
+        stalled: false,
+    })
+}
+
 fn run_ytdlp_stream_download_attempt(
     req: YtdlpDownloadRequest<'_>,
 ) -> Result<YtdlpDownloadAttempt, String> {
@@ -11219,13 +11485,41 @@ fn run_ytdlp_stream_download_attempt_with_client(
     req: YtdlpDownloadRequest<'_>,
     automatic_youtube_client: bool,
 ) -> Result<YtdlpDownloadAttempt, String> {
+    if !automatic_youtube_client && is_youtube_stream_url(req.url) && req.credentials.is_none() {
+        match download_native_youtube(&req) {
+            Ok(attempt) => return Ok(attempt),
+            Err(error)
+                if error.is_empty() || crate::sonarmusic::is_youtube_copyright_block(&error) =>
+            {
+                return Err(error);
+            }
+            Err(error) => crate::log_debug(&format!(
+                "Native YouTube download [{}] failed; falling back to yt-dlp: {error}",
+                req.prefix
+            )),
+        }
+    }
     let _power_awake = crate::power_awake::acquire("download");
     let started_at = std::time::Instant::now();
     crate::log_debug(&format!(
         "Stream download [{}] start: output_format={:?} quality={:?} prefer_video={}",
         req.prefix, req.dialog_data.format, req.dialog_data.quality, req.prefer_video
     ));
-    let mut cmd = ytdlp_command(req.ytdlp_path);
+    let dailyemotion = crate::dailyemotion::video_id(req.url).is_some();
+    let installed;
+    let extractor = if dailyemotion && !req.ytdlp_path.is_file() {
+        let Some(path) =
+            ensure_ytdlp_available(req.parent, req.language, &labels(req.language), None)?
+        else {
+            close_progress_dialog(req.progress);
+            return Err(String::new());
+        };
+        installed = path;
+        installed.as_path()
+    } else {
+        req.ytdlp_path
+    };
+    let mut cmd = ytdlp_command(extractor);
     if automatic_youtube_client {
         configure_ytdlp_stream_download_command_with_client(
             &mut cmd,
@@ -11425,11 +11719,36 @@ fn run_ytdlp_stream_download_attempt_with_client(
         .map(|s| s.clone())
         .unwrap_or_else(|_| String::new());
 
-    let primary_path = if req.dialog_data.format == StreamOutputFormat::Webm {
+    let dailyemotion_video = dailyemotion
+        && (req.dialog_data.format == StreamOutputFormat::Mp4
+            || (req.dialog_data.format == StreamOutputFormat::Auto && req.prefer_video));
+    let youtube_video = is_youtube_stream_url(req.url)
+        && (req.dialog_data.format == StreamOutputFormat::Mp4
+            || (req.dialog_data.format == StreamOutputFormat::Auto && req.prefer_video));
+    let primary_path = if dailyemotion_video
+        || youtube_video
+        || req.dialog_data.format == StreamOutputFormat::Webm
+    {
         if status.is_some_and(|s| s.success()) && !stalled {
-            let (video, audio) = webm_download_tracks(req.cache_dir, req.prefix)?;
-            let output = req.cache_dir.join(format!("{}.webm", req.prefix));
-            if video == audio {
+            let (video, audio) = if dailyemotion_video || youtube_video {
+                completed_download_tracks(
+                    req.cache_dir,
+                    req.prefix,
+                    &["mp4", "m4a", "webm", "ts", "aac", "mkv", "opus"],
+                )
+                .inspect_err(|_| remove_stream_cache_files_for_prefix(req.cache_dir, req.prefix))?
+            } else {
+                webm_download_tracks(req.cache_dir, req.prefix)?
+            };
+            let extension = if youtube_video && req.dialog_data.format == StreamOutputFormat::Auto {
+                "mkv"
+            } else if dailyemotion_video || youtube_video {
+                "mp4"
+            } else {
+                "webm"
+            };
+            let output = req.cache_dir.join(format!("{}.{extension}", req.prefix));
+            if video == audio && !dailyemotion_video {
                 std::fs::rename(&video, &output).map_err(|e| e.to_string())?;
             } else {
                 report_progress_status(
@@ -11442,13 +11761,19 @@ fn run_ytdlp_stream_download_attempt_with_client(
                     &video,
                     &output,
                     req.language,
-                    Some(&audio),
+                    (video != audio).then_some(audio.as_path()),
+                    false,
                 ) {
-                    crate::log_if_err!(std::fs::remove_file(&output));
+                    remove_stream_cache_files_for_prefix(req.cache_dir, req.prefix);
+                    if error.is_empty() {
+                        close_progress_dialog(req.progress);
+                    }
                     return Err(error);
                 }
+                if video != audio {
+                    crate::log_if_err!(std::fs::remove_file(audio));
+                }
                 crate::log_if_err!(std::fs::remove_file(video));
-                crate::log_if_err!(std::fs::remove_file(audio));
             }
             Some(output)
         } else {
@@ -11486,6 +11811,7 @@ fn run_ytdlp_stream_download_attempt_with_client(
                 &output,
                 req.language,
                 (video != audio).then_some(audio.as_path()),
+                false,
             ) {
                 crate::log_if_err!(std::fs::remove_file(&output));
                 return Err(error);
@@ -12626,25 +12952,57 @@ fn ensure_stream_save_extension(mut path: PathBuf, ext: &str) -> PathBuf {
     path
 }
 
-fn refresh_missing_stream_save_title(context: &mut StreamSaveContext) {
-    // A direct YouTube URL can reach Save media without a title in the cached
-    // stream context (for example after a playback/preview transition).  Do not
-    // expose the generic `stream_media` fallback to the user in that case: ask
-    // yt-dlp for the real video title again immediately before building the
-    // suggested file name.  This is intentionally limited to YouTube so generic
-    // streams keep their existing fast save path.
-    let missing_title = context
-        .title
-        .as_deref()
-        .map(str::trim)
-        .unwrap_or_default()
-        .is_empty();
-    if missing_title && is_youtube_stream_url(&context.url) {
-        crate::log_debug(
-            "YouTube save context has no title; probing title again before saving media",
-        );
-        context.title = probe_stream_media_title(&context.ytdlp_path, &context.url);
+fn usable_youtube_save_title<'a>(title: Option<&'a str>, url: &str) -> Option<&'a str> {
+    let title = title?.trim();
+    if title.is_empty() || title.starts_with("ytdl://") || title == url {
+        return None;
     }
+    if let Some(id) = extract_video_id(url)
+        && (title == id
+            || ["youtube_", "yt-dlp-", "yt-dlp_", "yt-dlp "]
+                .iter()
+                .any(|prefix| title.strip_prefix(prefix) == Some(id.as_str())))
+    {
+        return None;
+    }
+    Some(title)
+}
+
+fn youtube_playback_title_for_save<'a>(
+    url: &str,
+    playing_url: Option<&str>,
+    playing_title: Option<&'a str>,
+) -> Option<&'a str> {
+    if !crate::same_bookmark_stream_url(playing_url?, url) {
+        return None;
+    }
+    usable_youtube_save_title(playing_title, url)
+}
+
+fn refresh_missing_stream_save_title(parent: HWND, context: &mut StreamSaveContext) {
+    let url = &context.url;
+    if !is_youtube_stream_url(url) {
+        return;
+    }
+    // A pasted URL may have acquired its title in the player.
+    let playback_title = with_state(parent, |state| {
+        youtube_playback_title_for_save(
+            url,
+            state.active_podcast_episode_url.as_deref(),
+            state.active_podcast_episode_title.as_deref(),
+        )
+        .map(str::to_owned)
+    })
+    .flatten();
+    if let Some(title) = playback_title {
+        context.title = Some(title);
+        return;
+    }
+    if usable_youtube_save_title(context.title.as_deref(), url).is_some() {
+        return;
+    }
+    context.title = probe_stream_media_title(&context.ytdlp_path, url)
+        .and_then(|title| usable_youtube_save_title(Some(&title), url).map(str::to_owned));
 }
 
 fn suggested_stream_save_name(context: &StreamSaveContext) -> String {
@@ -12838,6 +13196,7 @@ fn finalize_playlist_downloaded_file(
                     &target,
                     language,
                     None,
+                    false,
                 ) {
                     crate::log_if_err!(std::fs::remove_file(&target));
                     return Err(err);
@@ -13211,6 +13570,7 @@ fn download_selected_youtube_playlist_entries(
         );
         let output_template = cache_dir.join(format!("{prefix}.%(ext)s"));
         let dialog_data = StreamDialogResult {
+            favorite_media_action: None,
             url: entry.url.clone(),
             format: options.format,
             quality: options.quality,
@@ -13428,7 +13788,7 @@ pub(crate) fn download_active_streaming_audio_media(
     context.dialog_data.quality = selected_options.quality;
     persist_stream_save_format(parent, selected_options.format);
 
-    refresh_missing_stream_save_title(&mut context);
+    refresh_missing_stream_save_title(parent, &mut context);
 
     set_active_stream_save_context(context.clone());
     let target_ext = stream_save_target_ext(context.dialog_data.format);
@@ -13497,6 +13857,47 @@ pub(crate) fn download_active_streaming_audio_media(
         }
     };
     let mut downloaded_path = attempt.primary_path.take();
+    if downloaded_path.is_none()
+        && is_youtube_stream_url(&context.url)
+        && should_retry_youtube_download_failure(&attempt.stderr_capture, attempt.stalled)
+    {
+        crate::log_debug(&format!(
+            "Stream save [{}]: retrying with alternate YouTube client",
+            prefix
+        ));
+        remove_stream_cache_files_for_prefix(&cache_dir, &prefix);
+        report_progress(progress, 0);
+        attempt = match run_ytdlp_stream_download_attempt_with_client(
+            YtdlpDownloadRequest {
+                parent,
+                progress,
+                language,
+                ytdlp_path: &context.ytdlp_path,
+                url: &context.url,
+                cache_dir: &cache_dir,
+                prefix: &prefix,
+                output_template: &output_template,
+                dialog_data: &context.dialog_data,
+                selected_audio_format: context.selected_audio_format.as_deref(),
+                prefer_video: context.prefer_video
+                    || context.dialog_data.format == StreamOutputFormat::Auto,
+                ytdlp_debug: ytdlp_debug_enabled(),
+                credentials: active_credentials.as_ref(),
+            },
+            true,
+        ) {
+            Ok(attempt) => attempt,
+            Err(message) => {
+                if !message.is_empty() {
+                    close_progress_dialog(progress);
+                    show_error(parent, language, &message);
+                }
+                return true;
+            }
+        };
+        downloaded_path = attempt.primary_path.take();
+    }
+
     if downloaded_path.is_none() {
         let err = if attempt.stderr_capture.trim().is_empty() {
             "yt-dlp failed".to_string()
@@ -13892,7 +14293,7 @@ fn download_stream_context_for_audio_description(
         .and_then(|extension| extension.to_str())
         .filter(|extension| !extension.trim().is_empty())
         .unwrap_or("webm");
-    refresh_missing_stream_save_title(&mut context);
+    refresh_missing_stream_save_title(parent, &mut context);
     set_active_stream_save_context(context.clone());
     let target_path = unique_stream_media_path(
         &target_dir,
@@ -13973,8 +14374,9 @@ fn download_active_youtube_for_audio_description_with_mode(
             .and_then(|site| load_saved_stream_site_credentials(parent, site));
         StreamSaveContext {
             url: normalized_url.clone(),
-            title: probe_stream_media_title(&ytdlp_path, &normalized_url),
+            title: None,
             dialog_data: StreamDialogResult {
+                favorite_media_action: None,
                 url: normalized_url,
                 format: StreamOutputFormat::Auto,
                 quality: StreamQualitySelection::Original,
@@ -16670,6 +17072,56 @@ mod media_result_tests {
         }));
     }
     #[test]
+    fn repeated_video_results_are_deduplicated_without_dropping_distinct_playlists() {
+        let entries = vec![
+            json!({"title":"Italia","kind":"video","url":"https://www.youtube.com/watch?v=4K6cvc27_CE","duration":42,"view_count":100}),
+            json!({"title":"Italia","kind":"video","url":"https://www.youtube.com/watch?v=4K6cvc27_CE&list=PLabc","duration":42,"view_count":100}),
+            json!({"title":"Other","kind":"video","url":"https://www.youtube.com/watch?v=abcdefghijk","view_count":100}),
+            json!({"title":"Mix","kind":"playlist","url":"https://www.youtube.com/watch?v=4K6cvc27_CE&list=RD4K6cvc27_CE"}),
+        ];
+        let results = collect_stream_collection_entries(&entries, Language::Italian, false);
+        assert_eq!(results.len(), 3);
+        assert_eq!(
+            results
+                .iter()
+                .map(|entry| entry.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Italia", "Other", "Mix"]
+        );
+        assert_eq!(results[1].position, 3);
+    }
+
+    #[test]
+    fn duplicate_results_do_not_consume_page_slots_or_skip_next_page() {
+        let mut raw = Vec::new();
+        for number in 0..45 {
+            raw.push(json!({"title":format!("Episode {number}"),"kind":"video","url":format!("https://www.youtube.com/watch?v={number:011}"),"view_count":100}));
+            raw.push(json!({"title":"Playlist Italia","kind":"video","url":"https://www.youtube.com/watch?v=Ol5SaA-d16Q","duration":42,"view_count":100}));
+        }
+        let mut visited = Vec::new();
+        for (page, count, has_more) in [(0, 20, true), (1, 20, true), (2, 6, false), (3, 0, false)]
+        {
+            let (entries, more) = unique_stream_results_page(
+                page,
+                |limit| Ok(raw.iter().take(limit).cloned().collect()),
+                |entries| collect_stream_collection_entries(entries, Language::Italian, false),
+            )
+            .unwrap();
+            assert_eq!(entries.len(), count);
+            assert_eq!(more, has_more);
+            visited.extend(entries.into_iter().map(|entry| entry.url));
+        }
+        let expected = collect_stream_collection_entries(&raw, Language::Italian, false);
+        assert_eq!(
+            visited,
+            expected
+                .into_iter()
+                .map(|entry| entry.url)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn native_video_keeps_text_views_and_expands_duration() {
         let label = format_stream_entry_label(
             &json!({"title":"Example", "kind":"video", "url":"https://www.youtube.com/watch?v=4K6cvc27_CE", "duration_string":"1:02:03", "published":"4 ore fa", "view_count":"1,2 M di visualizzazioni"}),
@@ -16810,6 +17262,7 @@ mod webm_download_tests {
 
     fn options() -> StreamDialogResult {
         StreamDialogResult {
+            favorite_media_action: None,
             url: String::new(),
             format: StreamOutputFormat::Webm,
             quality: StreamQualitySelection::Original,
@@ -16898,6 +17351,64 @@ mod webm_download_tests {
     }
 
     #[test]
+    fn youtube_video_downloads_use_separate_tracks_for_dll_muxing() {
+        for (format, quality, selected_audio, expected) in [
+            (
+                StreamOutputFormat::Mp4,
+                StreamQualitySelection::Mp4High,
+                None,
+                "(bestvideo[ext=mp4],bestaudio[ext=m4a])/best[ext=mp4]",
+            ),
+            (
+                StreamOutputFormat::Mp4,
+                StreamQualitySelection::Mp4Medium,
+                Some("140-1"),
+                "(bestvideo[ext=mp4][height<=720],140-1)/best[ext=mp4]",
+            ),
+            (
+                StreamOutputFormat::Mp4,
+                StreamQualitySelection::Mp4Low,
+                None,
+                "(bestvideo[ext=mp4][height<=480],bestaudio[ext=m4a])/best[ext=mp4]",
+            ),
+            (
+                StreamOutputFormat::Auto,
+                StreamQualitySelection::Original,
+                None,
+                "(bestvideo,bestaudio)/best",
+            ),
+        ] {
+            let mut options = options();
+            options.format = format;
+            options.quality = quality;
+            let mut cmd = Command::new("yt-dlp.exe");
+            configure_ytdlp_stream_download_command(
+                &mut cmd,
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                Path::new("test.%(ext)s"),
+                &options,
+                selected_audio,
+                true,
+                None,
+            );
+            let args: Vec<_> = cmd
+                .get_args()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair[0] == "-f" && pair[1] == expected)
+            );
+            assert!(args.iter().any(|arg| arg == "test.f%(format_id)s.%(ext)s"));
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair[0] == "--fixup" && pair[1] == "never")
+            );
+            assert!(args.iter().any(|arg| arg.ends_with("no-external-tools")));
+            assert!(!args.iter().any(|arg| arg == "--merge-output-format"));
+        }
+    }
+    #[test]
     fn selected_audio_is_not_silently_replaced_and_parts_are_not_complete() {
         let mut cmd = Command::new("yt-dlp.exe");
         configure_ytdlp_stream_download_command(
@@ -16919,6 +17430,135 @@ mod webm_download_tests {
         std::fs::write(dir.join("other.f248.webm"), b"other job").unwrap();
         assert!(webm_download_tracks(&dir, "test").is_err());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    #[ignore = "Downloads audio/video natively with no yt-dlp executable, using FFmpeg DLLs"]
+    fn real_native_youtube_download_before_ytdlp() -> Result<(), Box<dyn std::error::Error>> {
+        let directory =
+            std::env::temp_dir().join(format!("sonarpad-native-download-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory)?;
+        let missing_ytdlp = directory.join("no-yt-dlp.exe");
+        let url = std::env::var("SONARPAD_TEST_NATIVE_URL")
+            .unwrap_or_else(|_| "https://www.youtube.com/watch?v=qV4exXbKOsQ".into());
+        for (format, video) in [
+            (StreamOutputFormat::Mp3, false),
+            (StreamOutputFormat::Mp4, true),
+        ] {
+            let mut options = options();
+            options.format = format;
+            options.quality = StreamQualitySelection::Original;
+            let prefix = if video { "video" } else { "audio" };
+            let template = directory.join(format!("{prefix}.%(ext)s"));
+            let attempt = run_ytdlp_stream_download_attempt(YtdlpDownloadRequest {
+                parent: HWND(0),
+                progress: HWND(0),
+                language: Language::English,
+                ytdlp_path: &missing_ytdlp,
+                url: &url,
+                cache_dir: &directory,
+                prefix,
+                output_template: &template,
+                dialog_data: &options,
+                selected_audio_format: None,
+                prefer_video: video,
+                ytdlp_debug: false,
+                credentials: None,
+            })?;
+            let output = attempt.primary_path.ok_or("Missing native download")?;
+            assert!(
+                output
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .contains(".native.")
+            );
+            assert!(!crate::ffmpeg_source::list_audio_streams(&output)?.is_empty());
+            if video {
+                assert!(crate::ffmpeg_source::has_real_video_stream(&output)?);
+            } else {
+                let mp3 = directory.join("audio.mp3");
+                let settings = options
+                    .format
+                    .as_audio_convert_settings(options.quality)
+                    .ok_or("Missing MP3 settings")?;
+                crate::ffmpeg_export::convert_audio_file(&output, &mp3, &settings, None, None)?;
+                assert!(!crate::ffmpeg_source::list_audio_streams(&mp3)?.is_empty());
+            }
+            println!(
+                "Native download without yt-dlp video={video}: {}",
+                output.display()
+            );
+        }
+        Ok(())
+    }
+    #[test]
+    #[ignore = "Downloads the reported YouTube audio with yt-dlp and checks both client attempts"]
+    fn real_youtube_audio_save_client_fallback() -> Result<(), Box<dyn std::error::Error>> {
+        let directory =
+            std::env::temp_dir().join(format!("sonarpad-save-retry-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory)?;
+        let ytdlp = PathBuf::from(std::env::var("SONARPAD_TEST_YTDLP")?);
+        let mut options = options();
+        options.format = StreamOutputFormat::Mp3;
+        options.quality = StreamQualitySelection::Original;
+        let template = directory.join("test.%(ext)s");
+        let mut attempt = run_ytdlp_stream_download_attempt(YtdlpDownloadRequest {
+            parent: HWND(0),
+            progress: HWND(0),
+            language: Language::English,
+            ytdlp_path: &ytdlp,
+            url: "https://www.youtube.com/watch?v=FRHIrtaCauI",
+            cache_dir: &directory,
+            prefix: "test",
+            output_template: &template,
+            dialog_data: &options,
+            selected_audio_format: None,
+            prefer_video: true,
+            ytdlp_debug: false,
+            credentials: None,
+        })?;
+        if attempt.primary_path.is_none() {
+            assert!(
+                should_retry_youtube_download_failure(&attempt.stderr_capture, attempt.stalled),
+                "Unexpected first client error: {}",
+                attempt.stderr_capture
+            );
+            remove_stream_cache_files_for_prefix(&directory, "test");
+            attempt = run_ytdlp_stream_download_attempt_with_client(
+                YtdlpDownloadRequest {
+                    parent: HWND(0),
+                    progress: HWND(0),
+                    language: Language::English,
+                    ytdlp_path: &ytdlp,
+                    url: "https://www.youtube.com/watch?v=FRHIrtaCauI",
+                    cache_dir: &directory,
+                    prefix: "test",
+                    output_template: &template,
+                    dialog_data: &options,
+                    selected_audio_format: None,
+                    prefer_video: true,
+                    ytdlp_debug: false,
+                    credentials: None,
+                },
+                true,
+            )?;
+        }
+        let output = attempt
+            .primary_path
+            .ok_or_else(|| format!("No audio downloaded: {}", attempt.stderr_capture))?;
+        assert!(!crate::ffmpeg_source::list_audio_streams(&output)?.is_empty());
+        let mp3 = directory.join("result.mp3");
+        let settings = options
+            .format
+            .as_audio_convert_settings(options.quality)
+            .ok_or("Missing MP3 conversion settings")?;
+        crate::ffmpeg_export::convert_audio_file(&output, &mp3, &settings, None, None)?;
+        assert!(!crate::ffmpeg_source::list_audio_streams(&mp3)?.is_empty());
+        println!(
+            "Reported video downloaded and converted to MP3 using DLLs: {}",
+            mp3.display()
+        );
+        Ok(())
     }
     #[test]
     #[ignore = "Downloads the user-provided video and uses the installed Sonarpad FFmpeg DLLs"]

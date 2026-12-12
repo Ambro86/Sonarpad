@@ -3738,6 +3738,25 @@ fn youtube_mpv_log_has_failure(log: &str) -> Option<String> {
         .into_iter()
         .filter_map(|marker| lower.rfind(marker))
         .max();
+    // Keep an explicit rights-holder block instead of the generic extractor error.
+    for line in log.lines().rev() {
+        if line.contains("json-subprocess-result=") {
+            continue;
+        }
+        let Some((_, error)) = line.split_once("ERROR: [youtube] ") else {
+            continue;
+        };
+        let Some((_, reason)) = error.split_once(": ") else {
+            continue;
+        };
+        if sonarmusic::is_youtube_copyright_block(reason)
+            && log
+                .rfind(line)
+                .is_some_and(|position| last_success.is_none_or(|success| position > success))
+        {
+            return Some(reason.trim().to_owned());
+        }
+    }
     let semantic_groups: &[(&str, &[&str])] = &[
         (
             "geo restricted",
@@ -3764,6 +3783,14 @@ fn youtube_mpv_log_has_failure(log: &str) -> Option<String> {
                 "this video is drm protected",
                 "uses drm protection",
                 "known to use drm protection",
+            ],
+        ),
+        (
+            "youtube verification",
+            &[
+                "sign in to confirm you're not a bot",
+                "sign in to confirm you’re not a bot",
+                "please sign in.",
             ],
         ),
         (
@@ -3906,25 +3933,30 @@ fn switch_youtube_audio_track(
                 .as_str()
                 .is_some_and(|url| url == track.url || Some(url) == track.hls_url.as_deref())
     });
+    let primary_url = track.hls_url.as_deref().unwrap_or(&track.url);
     let command = if let Some(id) = existing.and_then(|t| t["id"].as_i64()) {
         serde_json::json!(["set_property", "aid", id])
     } else {
         serde_json::json!([
             "audio-add",
-            track.url,
+            primary_url,
             "select",
             track.title,
             track.language
         ])
     };
     let mut response = send(&mut pipe, command)?;
-    if response["error"] != "success"
-        && let Some(hls) = &track.hls_url
-    {
-        log_debug("YouTube audio: retrying selected track via HLS");
+    if response["error"] != "success" && track.hls_url.is_some() {
+        log_debug("YouTube audio: HLS selection failed; retrying the direct track URL");
         response = send(
             &mut pipe,
-            serde_json::json!(["audio-add", hls, "select", track.title, track.language]),
+            serde_json::json!([
+                "audio-add",
+                track.url,
+                "select",
+                track.title,
+                track.language
+            ]),
         )?;
     }
     if response["error"] == "success" {
@@ -4118,6 +4150,16 @@ fn wait_for_youtube_mpv_file_loaded(
                     return Err(detail);
                 }
                 log.contains("audio=playing")
+                    || (has_audio
+                        && send_mpv_ipc_request_with_id(
+                            ipc_path,
+                            &mut pipe,
+                            r#"{"command":["get_property","audio-pts"]}"#,
+                            800_000 + attempt,
+                        )
+                        .ok()
+                        .and_then(|response| response["data"].as_f64())
+                        .is_some_and(|position| position.is_finite() && position >= 0.0))
             } else {
                 true
             };
@@ -5599,8 +5641,10 @@ pub(crate) fn launch_stream_url_in_mpv(
     };
     if let Some(watch_url) = sonartube::direct_watch_url(url, ytdlp_credentials.is_some()) {
         let started = std::time::Instant::now();
-        match sonarmusic::resolve_playback_with_title(&watch_url) {
-            Ok((direct, resolved_title)) => {
+        let video =
+            with_state(hwnd, |state| state.settings.show_video_during_playback).unwrap_or(false);
+        match sonarmusic::resolve_playback_with_title(&watch_url, video) {
+            Ok((direct, audio, resolved_title)) => {
                 log_debug(&format!(
                     "SonarTube direct resolution: {} ms",
                     started.elapsed().as_millis()
@@ -5609,11 +5653,12 @@ pub(crate) fn launch_stream_url_in_mpv(
                     title: title.or(Some(&resolved_title)),
                     ..options
                 };
-                match launch_stream_url_in_mpv_with_input(
+                match launch_stream_with_tracks(
                     hwnd,
                     url,
                     direct_options,
                     Some(&direct),
+                    audio.as_deref(),
                     false,
                 ) {
                     Ok(()) => return Ok(()),
@@ -5627,6 +5672,7 @@ pub(crate) fn launch_stream_url_in_mpv(
                     Err(_) => log_debug("SonarTube direct playback failed; fallback to yt-dlp"),
                 }
             }
+            Err(err) if sonarmusic::is_youtube_copyright_block(&err) => return Err(err),
             Err(err) => log_debug(&format!("SonarTube direct resolver fallback: {err}")),
         }
     }
@@ -5698,6 +5744,8 @@ pub(crate) fn launch_tv_stream_for_recording_in_mpv(
     )
 }
 
+// Keep the existing playback wrapper while allowing callers to force video output.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn launch_video_stream_in_mpv(
     hwnd: HWND,
     url: &str,
@@ -5706,6 +5754,7 @@ pub(crate) fn launch_video_stream_in_mpv(
     ytdl_format: Option<&str>,
     ytdlp_credentials: Option<(&str, &str)>,
     automatic_youtube_client: bool,
+    force_video: bool,
 ) -> Result<(), String> {
     launch_stream_url_in_mpv_with_client(
         hwnd,
@@ -5718,7 +5767,7 @@ pub(crate) fn launch_video_stream_in_mpv(
             user_agent: None,
             prefer_audio_description: false,
             allow_bookmark_resume: pending_stream_bookmark_matches(hwnd, url),
-            force_video: true,
+            force_video,
             live_tv: false,
             configure_tv_tracks_async: true,
         },
@@ -5740,19 +5789,26 @@ pub(crate) fn try_launch_sonarmusic_direct_in_mpv(
         user_agent: None,
         prefer_audio_description: false,
         allow_bookmark_resume: pending_stream_bookmark_matches(hwnd, url),
-        force_video: true,
+        force_video: with_state(hwnd, |state| state.settings.show_video_during_playback)
+            .unwrap_or(false),
         live_tv: false,
         configure_tv_tracks_async: true,
     };
     let started = std::time::Instant::now();
-    match sonarmusic::resolve_playback(url) {
-        Ok(direct) => {
+    match sonarmusic::resolve_playback(url, options.force_video) {
+        Ok((direct, audio)) => {
             log_debug(&format!(
                 "SonarMusic direct resolution: {} ms",
                 started.elapsed().as_millis()
             ));
-            let result =
-                launch_stream_url_in_mpv_with_input(hwnd, url, options, Some(&direct), false);
+            let result = launch_stream_with_tracks(
+                hwnd,
+                url,
+                options,
+                Some(&direct),
+                audio.as_deref(),
+                false,
+            );
             if result.is_ok() {
                 return result.map(|()| true);
             }
@@ -5776,6 +5832,7 @@ pub(crate) fn try_launch_sonarmusic_direct_in_mpv(
             }
             log_debug("SonarMusic direct player failed; retrying yt-dlp");
         }
+        Err(err) if sonarmusic::is_youtube_copyright_block(&err) => return Err(err),
         Err(err) => log_debug(&format!("SonarMusic direct resolver fallback: {err}")),
     }
     Ok(false)
@@ -6146,8 +6203,16 @@ fn launch_youtube_hls_with_startup_retry(
     url: &str,
     options: StreamMpvOptions<'_>,
 ) -> Result<(), String> {
+    let video = options.force_video
+        || with_state(hwnd, |state| state.settings.show_video_during_playback).unwrap_or(false);
     let options = StreamMpvOptions {
-        ytdl_format: Some(YOUTUBE_HTTP_500_HLS_FORMAT),
+        // Audio-only playback must not open a second video playlist through
+        // yt-dlp's EDL: its network reads can delay or interrupt the audio.
+        ytdl_format: Some(if video {
+            YOUTUBE_HTTP_500_HLS_FORMAT
+        } else {
+            "bestaudio[protocol^=m3u8]/best[protocol^=m3u8]"
+        }),
         ..options
     };
     let language = with_state(hwnd, |state| state.settings.language).unwrap_or_default();
@@ -6301,6 +6366,17 @@ fn launch_stream_with_tracks(
         } else {
             "--ytdl=yes"
         });
+        if direct_input
+            .is_some_and(|input| input.contains("/hls_playlist/") || input.contains(".m3u8"))
+        {
+            // A stalled HLS segment otherwise delayed bookmark resume by 19s.
+            // Bound each network wait and retry the segment before skipping it.
+            command.args([
+                "--network-timeout=4",
+                "--demuxer-lavf-o-add=seg_max_retry=2",
+            ]);
+            log_debug("Managed mpv native YouTube HLS: network timeout=4s segment retries=2");
+        }
         if let Some(log_path) = youtube_log_path.as_ref() {
             command
                 .arg(format!("--log-file={}", log_path.display()))
@@ -6470,15 +6546,17 @@ fn launch_stream_with_tracks(
                         "Riproduzione mpv annullata da una richiesta più recente.".to_string()
                     );
                 }
-                return Err(if detail == "login required" {
-                    let language =
-                        with_state(hwnd, |state| state.settings.language).unwrap_or_default();
-                    app_windows::youtube_transcript_window::youtube_mpv_playback_error_message(
-                        language, &detail,
-                    )
-                } else {
-                    detail
-                });
+                return Err(
+                    if matches!(detail.as_str(), "login required" | "youtube verification") {
+                        let language =
+                            with_state(hwnd, |state| state.settings.language).unwrap_or_default();
+                        app_windows::youtube_transcript_window::youtube_mpv_playback_error_message(
+                            language, &detail,
+                        )
+                    } else {
+                        detail
+                    },
+                );
             }
             if stop_obsolete_mpv_child(hwnd, mpv_generation, &mut child, "stream tracks ready") {
                 set_local_mpv_video_mode(hwnd, false);
@@ -18061,12 +18139,14 @@ pub(crate) fn refresh_voice_panel(hwnd: HWND) {
                 WPARAM(0),
                 LPARAM(to_wide(&labels.engine_gemini).as_ptr() as isize),
             );
-            SendMessageW(
-                combo_engine,
-                CB_ADDSTRING,
-                WPARAM(0),
-                LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
-            );
+            if crate::libra_tts::ENABLED {
+                SendMessageW(
+                    combo_engine,
+                    CB_ADDSTRING,
+                    WPARAM(0),
+                    LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
+                );
+            }
             let engine_index = match settings.tts_engine {
                 TtsEngine::Edge => 0,
                 TtsEngine::Sapi5 => 1,
@@ -24619,6 +24699,22 @@ mod tests {
     }
 
     #[test]
+    fn youtube_mpv_preserves_the_claimant_instead_of_generic_extractor_failure() {
+        let reason = "It was blocked due to the claimed content by Outnow 1.";
+        let log = format!(
+            "[ytdl_hook] ERROR: [youtube] 4_2vlCnrrQs: {reason}\n[ytdl_hook] youtube-dl failed: unexpected error occurred\n"
+        );
+        assert_eq!(
+            super::youtube_mpv_log_has_failure(&log).as_deref(),
+            Some(reason)
+        );
+        assert_eq!(
+            super::youtube_mpv_log_has_failure(&format!("{log}Starting playback\n")),
+            None
+        );
+    }
+
+    #[test]
     fn youtube_mpv_recognizes_sign_in_instead_of_generic_extractor_failure() {
         let log = concat!(
             "[ytdl_hook] ERROR: [youtube] RBtFQkG1nog: Please sign in. Use --cookies-from-browser or --cookies for the authentication.\n",
@@ -24628,7 +24724,7 @@ mod tests {
         );
         assert_eq!(
             super::youtube_mpv_log_has_failure(log).as_deref(),
-            Some("login required")
+            Some("youtube verification")
         );
         assert_eq!(
             super::youtube_mpv_log_has_failure(&format!("{log}Starting playback\n")),

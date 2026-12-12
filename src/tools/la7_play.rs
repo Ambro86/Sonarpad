@@ -99,14 +99,29 @@ pub(crate) fn search(query: &str) -> Result<BrowsePage, String> {
     programs_page(Some(query))
 }
 
-pub(crate) fn resolve_vod(page_url: &str) -> Result<String, String> {
-    let html = get(page_url)?;
-    if let Some(result) = structured_vod(&html) {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum VodError {
+    Protected,
+    Other(String),
+}
+
+impl From<String> for VodError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+pub(crate) fn resolve_vod(page_url: &str) -> Result<String, VodError> {
+    resolve_vod_html(&get(page_url)?)
+}
+
+fn resolve_vod_html(html: &str) -> Result<String, VodError> {
+    if let Some(result) = structured_vod(html) {
         return result;
     }
     let content =
         Regex::new(r#"\.net/i/.*?content/(.*?)(?:\.mp4)"#).map_err(|err| err.to_string())?;
-    if let Some(captures) = content.captures(&html).map_err(|err| err.to_string())?
+    if let Some(captures) = content.captures(html).map_err(|err| err.to_string())?
         && let Some(value) = captures.get(1)
     {
         return Ok(format!(
@@ -116,7 +131,7 @@ pub(crate) fn resolve_vod(page_url: &str) -> Result<String, String> {
     }
 
     let m3u8 = Regex::new(r#"m3u8:\s*[\"'](.*?)[\"']"#).map_err(|err| err.to_string())?;
-    if let Some(captures) = m3u8.captures(&html).map_err(|err| err.to_string())?
+    if let Some(captures) = m3u8.captures(html).map_err(|err| err.to_string())?
         && let Some(value) = captures.get(1)
     {
         return Ok(value.as_str().replace("\\/", "/"));
@@ -124,9 +139,9 @@ pub(crate) fn resolve_vod(page_url: &str) -> Result<String, String> {
 
     let lower = html.to_ascii_lowercase();
     if lower.contains("widevine") || lower.contains("license") && lower.contains("dash") {
-        return Err(tr("la7.drm"));
+        return Err(VodError::Protected);
     }
-    Err(tr("la7.no_media"))
+    Err(VodError::Other(tr("la7.no_media")))
 }
 
 // The new site renders its catalogue and player configuration as JSON in HTML.
@@ -232,12 +247,12 @@ fn playable_guide_entry(entry: &serde_json::Value) -> bool {
             .is_some_and(|t| t <= now)
 }
 
-fn structured_vod(html: &str) -> Option<Result<String, String>> {
+fn structured_vod(html: &str) -> Option<Result<String, VodError>> {
     let data = site_data(html);
     let video = data.iter().find_map(|v| find_field(v, "videoData"))?;
     let settings = data.iter().find_map(|v| find_field(v, "playerSettings"))?;
     if video["drm"] == true && settings["abilitaDrm"] == true {
-        return Some(Err(tr("la7.drm")));
+        return Some(Err(VodError::Protected));
     }
     let remote = video["uploadVideo"]["cf_remote_url"].as_str()?;
     let host = settings["hostnameCdn"].as_str()?;
@@ -1000,7 +1015,15 @@ mod new_site_tests {
         assert!(url.starts_with("https://awsvodpkg.iltrovatore.it/local/hls/,/nk/content/"));
         assert!(url.ends_with(",.mp4.urlset/master.m3u8"));
         assert!(!url.contains("/nk/nk/"));
-        assert!(structured_vod(DRM).unwrap().is_err());
+        assert_eq!(resolve_vod_html(DRM), Err(VodError::Protected));
+        assert_eq!(
+            resolve_vod_html("legacy player: widevine"),
+            Err(VodError::Protected)
+        );
+        assert!(matches!(
+            resolve_vod_html("<html/>"),
+            Err(VodError::Other(_))
+        ));
         assert!(
             structured_vod("<script>var player={m3u8:'https://example.test/a.m3u8'}</script>")
                 .is_none()
@@ -1027,8 +1050,8 @@ mod new_site_tests {
                     free_stream = Some(stream);
                     break;
                 }
-                Err(error) if error == tr("la7.drm") => continue,
-                Err(error) => panic!("VOD resolution failed: {error}"),
+                Err(VodError::Protected) => continue,
+                Err(error) => panic!("VOD resolution failed: {error:?}"),
             }
         }
         let stream = free_stream.expect("No free episode in the sampled catalogue");

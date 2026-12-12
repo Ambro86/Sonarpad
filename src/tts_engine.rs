@@ -20,7 +20,7 @@ use std::io::{BufWriter, Cursor, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
@@ -280,7 +280,63 @@ pub struct TtsChunk {
     pub pause_ms: Option<u32>,
 }
 
-type TtsAudioPacket = (Vec<u8>, usize, String, Option<u32>);
+enum PlaybackAudio {
+    Encoded(Vec<u8>),
+    Libra(LibraPlaybackSource),
+}
+
+#[derive(Default)]
+struct LibraPlaybackClock {
+    total: AtomicU64,
+    padding: AtomicU64,
+}
+
+struct LibraPlaybackSource {
+    blocks: std::sync::mpsc::Receiver<Vec<i16>>,
+    current: std::vec::IntoIter<i16>,
+    clock: Arc<LibraPlaybackClock>,
+}
+
+impl Iterator for LibraPlaybackSource {
+    type Item = f32;
+
+    fn next(&mut self) -> Option<f32> {
+        if let Some(sample) = self.current.next() {
+            return Some(f32::from(sample) / 32768.0);
+        }
+        match self.blocks.try_recv() {
+            Ok(block) => {
+                self.current = block.into_iter();
+                self.current
+                    .next()
+                    .map(|sample| f32::from(sample) / 32768.0)
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                // Never block the audio callback if the machine temporarily slows down.
+                self.clock.padding.fetch_add(1, Ordering::Relaxed);
+                Some(0.0)
+            }
+        }
+    }
+}
+
+impl Source for LibraPlaybackSource {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> u16 {
+        1
+    }
+    fn sample_rate(&self) -> u32 {
+        24_000
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+type TtsAudioPacket = (PlaybackAudio, usize, String, Option<u32>);
 type EdgeAudioTx<'a> = Option<&'a mpsc::Sender<Result<TtsAudioPacket, String>>>;
 
 #[derive(Clone)]
@@ -318,7 +374,7 @@ fn parse_voice_tag_override(tag: &str, default_engine: TtsEngine) -> Option<Voic
                 "sapi5" => Some(TtsEngine::Sapi5),
                 "google" => Some(TtsEngine::Google),
                 "gemini" => Some(TtsEngine::Gemini),
-                "libra" => Some(TtsEngine::Libra),
+                "libra" => Some(TtsEngine::Sapi5),
                 _ => None,
             };
         }
@@ -384,7 +440,7 @@ fn parse_voice_tag_override(tag: &str, default_engine: TtsEngine) -> Option<Voic
                 "sapi5" => Some(TtsEngine::Sapi5),
                 "google" => Some(TtsEngine::Google),
                 "gemini" => Some(TtsEngine::Gemini),
-                "libra" => Some(TtsEngine::Libra),
+                "libra" => Some(TtsEngine::Sapi5),
                 _ => None,
             };
             if engine.is_some() {
@@ -1308,6 +1364,61 @@ struct SynthesisConfig {
     cancel: Arc<AtomicBool>,
 }
 
+async fn stream_libra_playback(
+    chunk: TtsChunk,
+    config: SynthesisConfig,
+    packets: mpsc::Sender<Result<TtsAudioPacket, String>>,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let (blocks, receiver) = std::sync::mpsc::channel();
+        let clock = Arc::new(LibraPlaybackClock::default());
+        let mut source = Some(LibraPlaybackSource {
+            blocks: receiver,
+            current: Vec::new().into_iter(),
+            clock: clock.clone(),
+        });
+        let mut produced = 0u64;
+        let mut receive = |bytes: Vec<u8>, expected: u64| {
+            let samples: Vec<i16> = bytes
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .copied()
+                .map(i16::from_le_bytes)
+                .collect();
+            produced += samples.len() as u64;
+            clock.total.store(expected.max(produced), Ordering::Relaxed);
+            blocks
+                .send(samples)
+                .map_err(|_| "Libra playback stopped".to_string())?;
+            if let Some(source) = source.take() {
+                packets
+                    .blocking_send(Ok((
+                        PlaybackAudio::Libra(source),
+                        chunk.original_len,
+                        chunk.text_to_read.clone(),
+                        None,
+                    )))
+                    .map_err(|_| "Libra playback stopped".to_string())?;
+            }
+            Ok(())
+        };
+        crate::libra_tts::synthesize_with_output(
+            &chunk.text_to_read,
+            &config.voice,
+            crate::settings::TtsTuning::new(config.rate, config.pitch, config.volume),
+            config.language,
+            config.libra_language.as_deref(),
+            &config.cancel,
+            Some(&mut receive),
+        )?;
+        clock.total.store(produced, Ordering::Relaxed);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 async fn synthesize_segment_bytes(text: &str, config: &SynthesisConfig) -> Result<Vec<u8>, String> {
     match config.engine {
         TtsEngine::Libra => {
@@ -1450,7 +1561,6 @@ async fn synthesize_segment_to_wav(
     config: &SynthesisConfig,
     target: TargetAudio,
 ) -> Result<PathBuf, String> {
-    let wav_path = temp_wav_path("mix");
     let bytes = if config.engine == TtsEngine::Sapi5 {
         let text = text.to_string();
         let config = config.clone();
@@ -1460,10 +1570,19 @@ async fn synthesize_segment_to_wav(
     } else {
         synthesize_segment_bytes(text, config).await?
     };
-    let (samples, src_rate, src_channels) = if config.engine == TtsEngine::Edge {
-        match decode_mp3_to_pcm(&bytes) {
+    segment_bytes_to_wav(&bytes, config.engine, target)
+}
+
+fn segment_bytes_to_wav(
+    bytes: &[u8],
+    engine: TtsEngine,
+    target: TargetAudio,
+) -> Result<PathBuf, String> {
+    let wav_path = temp_wav_path("mix");
+    let (samples, src_rate, src_channels) = if engine == TtsEngine::Edge {
+        match decode_mp3_to_pcm(bytes) {
             Ok(v) => v,
-            Err(mp3_err) => match decode_wav_to_pcm(&bytes) {
+            Err(mp3_err) => match decode_wav_to_pcm(bytes) {
                 Ok(v) => v,
                 Err(wav_err) => {
                     return Err(format!(
@@ -1474,7 +1593,7 @@ async fn synthesize_segment_to_wav(
             },
         }
     } else {
-        decode_wav_to_pcm(&bytes)?
+        decode_wav_to_pcm(bytes)?
     };
     if samples.is_empty() {
         return Err("Segment decode failed: decoded audio contains no samples".to_string());
@@ -1671,6 +1790,7 @@ struct TtsPlaybackProgressSource<S> {
     chunk_start_offset: usize,
     chunk_len: usize,
     total_samples: Option<u64>,
+    libra_clock: Option<Arc<LibraPlaybackClock>>,
     emitted_samples: u64,
     next_report_sample: u64,
     report_interval_samples: u64,
@@ -1711,6 +1831,7 @@ where
             chunk_start_offset,
             chunk_len,
             total_samples: total_samples.filter(|samples| *samples > 0),
+            libra_clock: None,
             emitted_samples: 0,
             next_report_sample: report_interval_samples,
             report_interval_samples,
@@ -1726,7 +1847,7 @@ where
             .chunk_start_offset
             .saturating_add(self.chunk_len)
             .min(absolute_offset);
-        if self.last_reported_offset != Some(clamped) {
+        if self.last_reported_offset.is_none_or(|last| clamped > last) {
             post_tts_chunk_offset(self.hwnd, self.session_id, clamped);
             self.last_reported_offset = Some(clamped);
         }
@@ -1736,13 +1857,22 @@ where
         if self.last_reported_offset.is_none() {
             self.report_absolute_offset(self.chunk_start_offset);
         }
-        let Some(total_samples) = self.total_samples else {
-            return;
-        };
         if self.chunk_len == 0 || self.emitted_samples < self.next_report_sample {
             return;
         }
-        let current = self.emitted_samples.min(total_samples);
+        let (current, total_samples) = if let Some(clock) = &self.libra_clock {
+            let current = self
+                .emitted_samples
+                .saturating_sub(clock.padding.load(Ordering::Relaxed));
+            (
+                current,
+                clock.total.load(Ordering::Relaxed).max(current + 1),
+            )
+        } else if let Some(total) = self.total_samples {
+            (self.emitted_samples.min(total), total)
+        } else {
+            return;
+        };
         let offset_in_chunk = self.weighted_offset_in_chunk(current, total_samples);
         self.report_absolute_offset(self.chunk_start_offset.saturating_add(offset_in_chunk));
         while self.next_report_sample <= self.emitted_samples {
@@ -1976,7 +2106,7 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
                                 if let Some(ms) = chunk_obj.pause_ms {
                                     if audio_tx
                                         .send(Ok((
-                                            Vec::new(),
+                                            PlaybackAudio::Encoded(Vec::new()),
                                             chunk_obj.original_len,
                                             String::new(),
                                             Some(ms),
@@ -2021,7 +2151,7 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
                                         let len = chunk_obj.original_len;
                                         if audio_tx
                                             .send(Ok((
-                                                audio,
+                                                PlaybackAudio::Encoded(audio),
                                                 len,
                                                 chunk_obj.text_to_read.clone(),
                                                 None,
@@ -2085,7 +2215,7 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
             if let Some(ms) = chunk_obj.pause_ms {
                 if audio_tx
                     .send(Ok((
-                        Vec::new(),
+                        PlaybackAudio::Encoded(Vec::new()),
                         chunk_obj.original_len,
                         String::new(),
                         Some(ms),
@@ -2119,12 +2249,26 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
                 language,
                 cancel: cancel_downloader.clone(),
             };
+            // The time/pitch processor needs the complete waveform. Keep its exact
+            // output for adjusted voices instead of stretching each block separately.
+            if engine == TtsEngine::Libra && chunk_rate == 0 && chunk_pitch == 0 {
+                match stream_libra_playback(chunk_obj.clone(), config, audio_tx.clone()).await {
+                    Ok(()) => continue,
+                    Err(_) if cancel_downloader.load(Ordering::Acquire) => break,
+                    Err(error) => {
+                        if let Err(send_error) = audio_tx.send(Err(error)).await {
+                            crate::log_debug(&format!("Libra playback stopped: {send_error}"));
+                        }
+                        break;
+                    }
+                }
+            }
             let result = synthesize_segment_bytes(&chunk_obj.text_to_read, &config).await;
             match result {
                 Ok(data) => {
                     if audio_tx
                         .send(Ok((
-                            data,
+                            PlaybackAudio::Encoded(data),
                             chunk_obj.original_len,
                             chunk_obj.text_to_read.clone(),
                             None,
@@ -2236,12 +2380,13 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
             continue;
         }
 
-        if audio.is_empty() {
-            current_offset = current_offset.saturating_add(orig_len.max(1));
-            continue;
+        if let PlaybackAudio::Encoded(bytes) = &audio {
+            if bytes.is_empty() {
+                current_offset = current_offset.saturating_add(orig_len.max(1));
+                continue;
+            }
+            total_audio_bytes = total_audio_bytes.saturating_add(bytes.len());
         }
-
-        total_audio_bytes = total_audio_bytes.saturating_add(audio.len());
         if first_audio_at.is_none() {
             first_audio_at = Some(Instant::now());
             let first_ms = first_audio_at
@@ -2251,52 +2396,80 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
             log_debug(&format!("TTS first audio: elapsed_ms={}", first_ms));
         }
 
-        let wav_samples = wav_interleaved_sample_count(&audio);
-        if wav_samples.is_none() {
-            // Decode the complete Edge MP3 segment before playback.  Using the
-            // exact PCM sample count avoids the small MP3 duration rounding
-            // errors that made cursor progress less precise than SAPI/Google.
-            let (samples, sample_rate, channels) = match decode_mp3_to_pcm(&audio) {
-                Ok(decoded) => decoded,
-                Err(_) => {
-                    post_tts_error(hwnd_copy, session_id, "Failed to decode audio.".to_string());
-                    end_reason = "decode_error";
-                    break;
+        let mut live_clock = None;
+        match audio {
+            PlaybackAudio::Libra(source) => {
+                let clock = source.clock.clone();
+                let mut progress = TtsPlaybackProgressSource::new(
+                    source,
+                    hwnd_copy,
+                    session_id,
+                    current_offset,
+                    orig_len,
+                    progress_text,
+                    None,
+                );
+                progress.libra_clock = Some(clock.clone());
+                sink.append(progress);
+                live_clock = Some(clock);
+            }
+            PlaybackAudio::Encoded(audio) => {
+                let wav_samples = wav_interleaved_sample_count(&audio);
+                if wav_samples.is_none() {
+                    // Decode the complete Edge MP3 segment before playback.  Using the
+                    // exact PCM sample count avoids the small MP3 duration rounding
+                    // errors that made cursor progress less precise than SAPI/Google.
+                    let (samples, sample_rate, channels) = match decode_mp3_to_pcm(&audio) {
+                        Ok(decoded) => decoded,
+                        Err(_) => {
+                            post_tts_error(
+                                hwnd_copy,
+                                session_id,
+                                "Failed to decode audio.".to_string(),
+                            );
+                            end_reason = "decode_error";
+                            break;
+                        }
+                    };
+                    let known_total_samples = u64::try_from(samples.len()).ok();
+                    let source = SamplesBuffer::new(channels, sample_rate, samples);
+                    let progress_source = TtsPlaybackProgressSource::new(
+                        source,
+                        hwnd_copy,
+                        session_id,
+                        current_offset,
+                        orig_len,
+                        progress_text,
+                        known_total_samples,
+                    );
+                    sink.append(progress_source);
+                } else {
+                    let known_total_samples = wav_samples;
+                    let cursor = std::io::Cursor::new(audio);
+                    let source = match Decoder::new(cursor) {
+                        Ok(source) => source,
+                        Err(_) => {
+                            post_tts_error(
+                                hwnd_copy,
+                                session_id,
+                                "Failed to decode audio.".to_string(),
+                            );
+                            end_reason = "decode_error";
+                            break;
+                        }
+                    };
+                    let progress_source = TtsPlaybackProgressSource::new(
+                        source,
+                        hwnd_copy,
+                        session_id,
+                        current_offset,
+                        orig_len,
+                        progress_text,
+                        known_total_samples,
+                    );
+                    sink.append(progress_source);
                 }
-            };
-            let known_total_samples = u64::try_from(samples.len()).ok();
-            let source = SamplesBuffer::new(channels, sample_rate, samples);
-            let progress_source = TtsPlaybackProgressSource::new(
-                source,
-                hwnd_copy,
-                session_id,
-                current_offset,
-                orig_len,
-                progress_text,
-                known_total_samples,
-            );
-            sink.append(progress_source);
-        } else {
-            let known_total_samples = wav_samples;
-            let cursor = std::io::Cursor::new(audio);
-            let source = match Decoder::new(cursor) {
-                Ok(source) => source,
-                Err(_) => {
-                    post_tts_error(hwnd_copy, session_id, "Failed to decode audio.".to_string());
-                    end_reason = "decode_error";
-                    break;
-                }
-            };
-            let progress_source = TtsPlaybackProgressSource::new(
-                source,
-                hwnd_copy,
-                session_id,
-                current_offset,
-                orig_len,
-                progress_text,
-                known_total_samples,
-            );
-            sink.append(progress_source);
+            }
         }
         appended_any = true;
         while !sink.empty() {
@@ -2317,6 +2490,17 @@ fn tts_playback_inner(req: TtsPlaybackRequest) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(50));
+        }
+        if let Some(clock) = live_clock {
+            let padding = clock.padding.load(Ordering::Relaxed);
+            if padding > 0 {
+                crate::log_debug(&format!(
+                    "Libra playback waited for audio: {} ms",
+                    padding / 24
+                ));
+            }
+            total_audio_bytes =
+                total_audio_bytes.saturating_add(clock.total.load(Ordering::Relaxed) as usize * 2);
         }
         if cancel_flag.load(Ordering::SeqCst) {
             end_reason = "cancelled";
@@ -2767,7 +2951,7 @@ async fn download_edge_chunks_ws(
             if let Some(tx) = audio_tx
                 && tx
                     .send(Ok((
-                        Vec::new(),
+                        PlaybackAudio::Encoded(Vec::new()),
                         chunk.original_len,
                         String::new(),
                         Some(ms),
@@ -2913,7 +3097,12 @@ async fn download_edge_chunks_ws(
         if let Some(tx) = audio_tx {
             let len = chunk.original_len;
             if tx
-                .send(Ok((audio, len, chunk.text_to_read.clone(), None)))
+                .send(Ok((
+                    PlaybackAudio::Encoded(audio),
+                    len,
+                    chunk.text_to_read.clone(),
+                    None,
+                )))
                 .await
                 .is_err()
             {
@@ -7629,6 +7818,59 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires an installed Libra model and a Windows audio device"]
+    fn libra_playback_can_pause_before_audio_and_stop_during_synthesis() {
+        assert!(
+            std::env::var_os("SONARPAD_FOLDER_TEST_ROOT").is_some(),
+            "use an isolated installed test profile"
+        );
+        use super::{
+            PlaybackAudio, SynthesisConfig, TtsCommand, handle_tts_command, stream_libra_playback,
+        };
+        use crate::settings::Language;
+        use std::{
+            sync::{
+                Arc,
+                atomic::{AtomicBool, Ordering},
+            },
+            time::Duration,
+        };
+
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let device = rodio::OutputStreamBuilder::open_default_stream().unwrap();
+            let sink = rodio::Sink::connect_new(device.mixer());
+            let text = "Stamattina, attraversando la piazza della stazione, ho incontrato una vecchia amica che mi ha raccontato del suo viaggio in Sicilia.";
+            let cancel = Arc::new(AtomicBool::new(false));
+            let config = SynthesisConfig {
+                engine: TtsEngine::Libra, libra_language: Some("it".into()), voice: "Maya".into(),
+                rate: 0, pitch: 0, volume: 75, language: Language::Italian, cancel: cancel.clone(),
+            };
+            let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+            let mut chunks = split_tts_text(text, false, &[], TtsEngine::Libra, true);
+            let synthesis = tokio::spawn(stream_libra_playback(chunks.remove(0), config, tx));
+            let mut paused = false;
+            assert!(!handle_tts_command(TtsCommand::Pause, &sink, &cancel, &mut paused));
+            let packet = tokio::time::timeout(Duration::from_secs(90), rx.recv()).await.unwrap().unwrap().unwrap();
+            let PlaybackAudio::Libra(source) = packet.0 else { panic!("expected streaming audio") };
+            sink.append(source);
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert!(sink.is_paused());
+            assert_eq!(sink.get_pos(), Duration::ZERO);
+            assert!(!handle_tts_command(TtsCommand::Resume, &sink, &cancel, &mut paused));
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            assert!(sink.get_pos() > Duration::ZERO);
+            assert!(handle_tts_command(TtsCommand::Stop, &sink, &cancel, &mut paused));
+            assert!(cancel.load(Ordering::Acquire));
+            let result = tokio::time::timeout(Duration::from_secs(10), synthesis).await.unwrap().unwrap();
+            assert!(result.is_ok() || result.unwrap_err() == "cancelled");
+        });
+    }
+
+    #[test]
     fn startup_optimization_does_not_change_edge_playback() {
         let text = "Una frase iniziale molto lunga senza una conclusione ".repeat(5);
         let mut chunks = vec![TtsChunk {
@@ -11669,8 +11911,13 @@ pub(crate) fn render_mixed_audiobook_part_in_language(
                 target,
             )?;
         } else {
-            for unit in units {
+            let mut libra_wavs = std::collections::VecDeque::new();
+            let mut allow_libra_batch = true;
+            for (index, unit) in units.iter().enumerate() {
                 if options.cancel.load(Ordering::Relaxed) {
+                    for path in temp_wavs.drain(..) {
+                        crate::log_if_err!(std::fs::remove_file(path));
+                    }
                     return Err(cancelled_message(options.language));
                 }
                 let chunk = &unit.chunk;
@@ -11687,12 +11934,58 @@ pub(crate) fn render_mixed_audiobook_part_in_language(
                     cancel: options.cancel.clone(),
                 };
                 let unit_started = Instant::now();
-                let wav_result = rt.block_on(synthesize_mixed_chunk_with_retry(
-                    unit.first_chunk_index,
-                    chunk,
-                    &synth,
-                    target,
-                ));
+                if allow_libra_batch && engine == TtsEngine::Libra && libra_wavs.is_empty() {
+                    let mut batch = Vec::new();
+                    for next in units[index..].iter().take(8) {
+                        let chunk = &next.chunk;
+                        let (engine, voice, rate, pitch, volume) =
+                            resolve_mixed_chunk_synth(chunk, options, config);
+                        if engine != TtsEngine::Libra
+                            || chunk.pause_ms.is_some()
+                            || !mixed_chunk_has_usable_content(&chunk.text_to_read)
+                        {
+                            break;
+                        }
+                        batch.push((
+                            chunk.text_to_read.as_str(),
+                            voice,
+                            crate::settings::TtsTuning::new(rate, pitch, volume),
+                        ));
+                    }
+                    if batch.len() > 1 {
+                        match crate::libra_tts::synthesize_batch(
+                            &batch,
+                            options.language,
+                            libra_language,
+                            &options.cancel,
+                        ) {
+                            Ok(wavs) => {
+                                crate::log_debug(&format!(
+                                    "Libra audiobook: {} ordered segments generated in {} ms",
+                                    wavs.len(),
+                                    unit_started.elapsed().as_millis()
+                                ));
+                                libra_wavs = wavs.into();
+                            }
+                            Err(error) => {
+                                allow_libra_batch = false;
+                                crate::log_debug(&format!(
+                                    "Libra audiobook batch stopped: {error}; resuming per segment"
+                                ));
+                            }
+                        }
+                    }
+                }
+                let wav_result = if let Some(bytes) = libra_wavs.pop_front() {
+                    segment_bytes_to_wav(&bytes, engine, target).map(Some)
+                } else {
+                    rt.block_on(synthesize_mixed_chunk_with_retry(
+                        unit.first_chunk_index,
+                        chunk,
+                        &synth,
+                        target,
+                    ))
+                };
                 let produced = matches!(&wav_result, Ok(Some(_)));
                 crate::log_debug(&format!(
                     "Mixed audiobook unit complete: first_chunk={} source_chunks={} engine={} text_chars={} elapsed_ms={} produced={} failed={}",

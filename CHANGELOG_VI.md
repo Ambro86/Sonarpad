@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+Version 0.9.37 – 2026-12-04
+
+1. Khi bạn dùng lệnh “Lưu thành” để lưu tệp Markdown dưới dạng HTML, các tiêu đề, chữ đậm, chữ nghiêng, danh sách và liên kết giờ đây được chuyển thành các phần tử HTML tương ứng.
+2. Trong DailyEmotion, bạn có thể chọn “Tạo thuyết minh hình ảnh bằng AI” từ trình đơn Phát lại khi đang phát video, hoặc từ trình đơn ngữ cảnh của video trong kết quả tìm kiếm, danh sách video gần đây hay mục yêu thích. Từ trình đơn ngữ cảnh này, bạn cũng có thể lưu video hoặc chuyển âm thanh của video thành văn bản.
+3. Đã sửa lỗi và cập nhật SonarTube và SonarMusic để khôi phục tính năng phát và tải xuống âm thanh, video.
+
 Version 0.9.36 – 2026-12-03
 
 1. Trong SonarTube, nếu lần đầu chuyển bản âm thanh của video YouTube không thành công, SonarPad sẽ tự động thử lại bằng một liên kết khác đến cùng bản âm thanh. Điều này giúp bạn chuyển giữa âm thanh gốc tiếng Anh và bản mô tả âm thanh tiếng Anh, chẳng hạn.

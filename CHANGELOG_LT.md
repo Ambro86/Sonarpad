@@ -1,5 +1,11 @@
 # Pakeitimų žurnalas
 
+Version 0.9.37 – 2026-12-04
+
+1. Kai naudodami komandą „Įrašyti kaip“ įrašote „Markdown“ failą HTML formatu, antraštės, pusjuodis ir pasvirasis tekstas, sąrašai ir nuorodos dabar paverčiami atitinkamais HTML elementais.
+2. Kai „DailyEmotion“ leidžiamas vaizdo įrašas, meniu „Atkūrimas“ galite pasirinkti „Kurti garsinį vaizdavimą naudojant DI“. Šią komandą taip pat rasite vaizdo įrašo kontekstiniame meniu paieškos rezultatuose, naujausių ar mėgstamų įrašų sąraše. Iš to paties meniu galite išsaugoti vaizdo įrašą arba perrašyti jo garso takelį į tekstą.
+3. Pataisyti ir atnaujinti „SonarTube“ ir „SonarMusic“, kad vėl veiktų garso ir vaizdo atkūrimas bei atsisiuntimas.
+
 Version 0.9.36 – 2026-12-03
 
 1. Jei „SonarTube“ nepavyksta iš pirmo karto perjungti „YouTube“ garso takelio, „SonarPad“ automatiškai išbando kitą to paties takelio nuorodą. Tai padeda, pavyzdžiui, perjungiant originalų anglišką garsą į garsinį vaizdavimą anglų kalba ir atvirkščiai.

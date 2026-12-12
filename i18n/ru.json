@@ -21,6 +21,7 @@
   "libra.download_progress": "Загрузка и установка голосов Libra",
   "gemini_tts.key_required": "Для голосов Gemini настройте Sonarpad AI со своим кодом доступа или личный ключ API Gemini. Нажмите OK, чтобы открыть создание аудиоописаний с ИИ и выбрать сервис.",
   "dictionary.changed_elsewhere": "Эта запись словаря была изменена в другом окне. Откройте словарь заново и повторите попытку.",
+  "stream_audio.youtube_verification_retry": "При этой попытке YouTube запросил проверку. Попробуйте ещё раз чуть позже.",
   "stream_audio.youtube_sign_in_required": "Для доступа к этому видео YouTube требует входа в аккаунт. Его нельзя воспроизвести или скачать в Sonarpad.",
   "places.new_search": "Новый поиск",
   "places.open_all": "Открыть всё",

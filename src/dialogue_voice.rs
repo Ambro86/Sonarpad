@@ -32,7 +32,7 @@ pub fn parse_engine_input(input: &str) -> Option<TtsEngine> {
         "sapi4" | "sapi 4" => Some(TtsEngine::Sapi4),
         "google" | "google tts" => Some(TtsEngine::Google),
         "gemini" => Some(TtsEngine::Gemini),
-        "libra" => Some(TtsEngine::Libra),
+        "libra" => Some(TtsEngine::Sapi5),
         _ => None,
     }
 }

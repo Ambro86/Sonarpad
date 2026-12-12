@@ -21,6 +21,7 @@
   "libra.download_progress": "Pobieranie i instalowanie głosów Libra",
   "gemini_tts.key_required": "Aby używać głosów Gemini, skonfiguruj Sonarpad AI ze swoim kodem dostępu lub osobisty klucz API Gemini. Naciśnij OK, aby otworzyć tworzenie audiodeskrypcji z AI i wybrać usługę.",
   "dictionary.changed_elsewhere": "Ten wpis słownika został zmieniony w innym oknie. Otwórz słownik ponownie i spróbuj jeszcze raz.",
+  "stream_audio.youtube_verification_retry": "YouTube poprosił tym razem o weryfikację. Spróbuj ponownie za chwilę.",
   "stream_audio.youtube_sign_in_required": "YouTube wymaga zalogowania, aby uzyskać dostęp do tego filmu. Nie można go odtworzyć ani pobrać w Sonarpad.",
   "places.new_search": "Nowe wyszukiwanie",
   "places.open_all": "Otwórz wszystko",

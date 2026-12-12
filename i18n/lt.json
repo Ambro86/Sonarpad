@@ -21,6 +21,7 @@
   "libra.download_progress": "Atsiunčiami ir diegiami „Libra“ balsai",
   "gemini_tts.key_required": "Norėdami naudoti Gemini balsus, nustatykite Sonarpad AI su savo prieigos kodu arba asmeninį Gemini API raktą. Paspauskite OK, kad atidarytumėte garsinių aprašymų kūrimą su DI ir pasirinktumėte paslaugą.",
   "dictionary.changed_elsewhere": "Šis žodyno įrašas buvo pakeistas kitame lange. Iš naujo atverkite žodyną ir bandykite dar kartą.",
+  "stream_audio.youtube_verification_retry": "Šį kartą „YouTube“ paprašė patvirtinimo. Netrukus bandykite dar kartą.",
   "stream_audio.youtube_sign_in_required": "Norint žiūrėti šį vaizdo įrašą, „YouTube“ reikalauja prisijungti. Jo negalima paleisti ar atsisiųsti naudojant „Sonarpad“.",
   "places.new_search": "Nauja paieška",
   "places.open_all": "Atverti viską",

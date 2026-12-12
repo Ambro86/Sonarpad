@@ -1,5 +1,11 @@
 # Catatan perubahan
 
+Version 0.9.37 – 2026-12-04
+
+1. Saat Anda menyimpan file Markdown sebagai HTML melalui «Simpan sebagai», judul, teks tebal dan miring, daftar, serta tautan kini diubah menjadi elemen HTML yang sesuai.
+2. Di DailyEmotion, Anda dapat memilih “Buat deskripsi audio dengan AI” dari menu Pemutaran saat video diputar, atau dari menu konteks video di hasil pencarian, daftar video terbaru, atau favorit. Dari menu konteks itu Anda juga dapat menyimpan video atau membuat transkrip audionya.
+3. SonarTube dan SonarMusic telah diperbaiki dan diperbarui agar pemutaran serta pengunduhan audio dan video kembali berfungsi.
+
 Version 0.9.36 – 2026-12-03
 
 1. Jika pergantian trek audio YouTube di SonarTube gagal pada percobaan pertama, SonarPad otomatis mencoba tautan lain untuk trek yang sama. Ini membantu saat beralih antara audio asli berbahasa Inggris dan deskripsi audio berbahasa Inggris, misalnya.

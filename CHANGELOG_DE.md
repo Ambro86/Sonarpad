@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+Version 0.9.37 – 2026-12-04
+
+1. Wenn du eine Markdown-Datei über „Speichern unter“ als HTML speicherst, werden Überschriften, Fettdruck, Kursivschrift, Listen und Links jetzt in die entsprechenden HTML-Elemente umgewandelt.
+2. In DailyEmotion kannst du während der Wiedergabe im Menü „Wiedergabe“ den Befehl „Audiodeskription mit KI erstellen“ wählen. Du findest ihn auch im Kontextmenü eines Videos in den Suchergebnissen, unter den zuletzt angesehenen Videos und in den Favoriten. Dort kannst du das Video auch speichern oder die Tonspur transkribieren.
+3. SonarTube und SonarMusic wurden korrigiert und aktualisiert, damit die Wiedergabe und der Download von Audio und Video wieder funktionieren.
+
 Version 0.9.36 – 2026-12-03
 
 1. Wenn der Wechsel der YouTube-Tonspur in SonarTube beim ersten Versuch fehlschlägt, versucht es SonarPad automatisch über einen anderen Stream derselben Tonspur. Das hilft zum Beispiel beim Wechsel zwischen englischem Originalton und englischer Audiodeskription.

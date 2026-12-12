@@ -21,6 +21,7 @@
   "libra.download_progress": "Libra की आवाज़ें डाउनलोड और इंस्टॉल की जा रही हैं",
   "gemini_tts.key_required": "Gemini आवाज़ों के लिए अपने एक्सेस कोड से Sonarpad AI या अपनी व्यक्तिगत Gemini API कुंजी कॉन्फ़िगर करें। OK दबाकर AI से ऑडियो विवरण बनाएँ खोलें और सेवा चुनें।",
   "dictionary.changed_elsewhere": "शब्दकोश की यह प्रविष्टि किसी दूसरी विंडो में बदल दी गई है। शब्दकोश फिर से खोलें और दोबारा कोशिश करें।",
+  "stream_audio.youtube_verification_retry": "YouTube ने इस बार सत्यापन माँगा है। थोड़ी देर बाद फिर कोशिश करें।",
   "stream_audio.youtube_sign_in_required": "इस वीडियो के लिए YouTube में साइन इन करना ज़रूरी है। इसे Sonarpad में चलाया या डाउनलोड नहीं किया जा सकता।",
   "places.new_search": "नई खोज",
   "places.open_all": "सभी खोलें",

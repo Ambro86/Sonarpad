@@ -1,5 +1,11 @@
 # Dnevnik izmena
 
+Version 0.9.37 – 2026-12-04
+
+1. Kada pomoću opcije „Sačuvaj kao“ sačuvate Markdown datoteku u HTML formatu, naslovi, podebljani i kurzivni tekst, liste i veze sada se pretvaraju u odgovarajuće HTML elemente.
+2. U odeljku DailyEmotion tokom reprodukcije videa možete izabrati „Направи аудиодескрипцију помоћу ВИ“ iz menija „Reprodukcija“. Ista komanda dostupna je i u kontekstnom meniju videa u rezultatima pretrage, među nedavno gledanim ili omiljenim video-snimcima. Iz tog menija možete i sačuvati video ili pretvoriti njegov zvučni zapis u tekst.
+3. Ispravljeni su i ažurirani SonarTube i SonarMusic kako bi ponovo radili reprodukcija i preuzimanje zvuka i videa.
+
 Version 0.9.36 – 2026-12-03
 
 1. Ako promena zvučnog zapisa na YouTube-u u programu SonarTube ne uspe iz prvog pokušaja, SonarPad automatski pokušava ponovo preko druge veze do istog zapisa. To pomaže, na primer, pri prelasku sa originalnog zvuka na engleskom na engleski audio-opis i obrnuto.

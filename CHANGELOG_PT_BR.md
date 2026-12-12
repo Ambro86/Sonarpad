@@ -1,5 +1,11 @@
 # Changelog
 
+Version 0.9.37 – 2026-12-04
+
+1. Ao salvar um arquivo Markdown como HTML com «Salvar como», os títulos, o negrito, o itálico, as listas e os links agora são convertidos nos elementos HTML correspondentes.
+2. No DailyEmotion, você pode escolher “Criar audiodescrição com IA” no menu Reprodução durante a reprodução de um vídeo ou no menu de contexto de um vídeo nos resultados da pesquisa, nos vídeos recentes ou nos favoritos. Nesse menu de contexto, também é possível salvar o vídeo ou transcrever o áudio.
+3. Corrigidos e atualizados o SonarTube e o SonarMusic para restaurar a reprodução e o download de áudio e vídeo.
+
 Version 0.9.36 – 2026-12-03
 
 1. Se a troca de faixa de áudio do YouTube no SonarTube falhar na primeira tentativa, o SonarPad tenta de novo automaticamente com um link alternativo para a mesma faixa. Isso facilita, por exemplo, alternar entre o áudio original em inglês e a audiodescrição em inglês.

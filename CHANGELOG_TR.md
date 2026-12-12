@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+Sürüm 0.9.37 – 2026-12-04
+
+1. Bir Markdown dosyasını “Farklı kaydet” ile HTML olarak kaydettiğinizde başlıklar, kalın ve italik metinler, listeler ve bağlantılar artık karşılık gelen HTML öğelerine dönüştürülür.
+2. DailyEmotion’da bir video oynatılırken “Oynatma” menüsünden “IA ile sesli açıklama oluşturun” komutunu seçebilirsiniz. Bu komut arama sonuçlarındaki, son izlenenlerdeki ve favorilerdeki videoların bağlam menüsünde de bulunur. Aynı menüden videoyu kaydedebilir veya sesini metne dönüştürebilirsiniz.
+3. Ses ve video oynatma ve indirme işlevlerinin yeniden çalışması için SonarTube ve SonarMusic düzeltildi ve güncellendi.
+
 Sürüm 0.9.36 – 2026-12-03
 
 1. SonarTube’da bir YouTube videosunun ses parçası ilk denemede değiştirilemezse SonarPad aynı parçaya ait başka bir bağlantıyla otomatik olarak yeniden dener. Bu, örneğin özgün İngilizce ses ile İngilizce sesli betimleme arasında geçişi kolaylaştırır.

@@ -7,6 +7,7 @@ use std::sync::mpsc;
 use windows::Win32::Foundation::HWND;
 mod contacts;
 mod session;
+pub(super) use session::open_la7_episode;
 mod ticket;
 use session::Session;
 #[derive(Deserialize)]

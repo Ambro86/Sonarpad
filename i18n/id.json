@@ -21,6 +21,7 @@
   "libra.download_progress": "Mengunduh dan memasang suara Libra",
   "gemini_tts.key_required": "Untuk menggunakan suara Gemini, atur Sonarpad AI dengan kode akses Anda atau kunci API Gemini pribadi. Tekan OK untuk membuka Buat deskripsi audio dengan AI dan memilih layanan.",
   "dictionary.changed_elsewhere": "Entri kamus ini telah diubah di jendela lain. Buka kembali kamus dan coba lagi.",
+  "stream_audio.youtube_verification_retry": "YouTube meminta verifikasi pada percobaan ini. Coba lagi sebentar lagi.",
   "stream_audio.youtube_sign_in_required": "YouTube mengharuskan Anda masuk untuk video ini. Video tidak dapat diputar atau diunduh di Sonarpad.",
   "places.new_search": "Pencarian baru",
   "places.open_all": "Buka semua",

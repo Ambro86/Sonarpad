@@ -21,6 +21,7 @@
   "libra.download_progress": "Laddar ner och installerar Libra-röster",
   "gemini_tts.key_required": "För Gemini-röster, konfigurera Sonarpad AI med din åtkomstkod eller din personliga Gemini API-nyckel. Tryck på OK för att öppna Skapa syntolkningar med AI och välja tjänst.",
   "dictionary.changed_elsewhere": "Den här ordboksposten ändrades i ett annat fönster. Öppna ordboken igen och försök på nytt.",
+  "stream_audio.youtube_verification_retry": "YouTube begärde en verifiering vid det här försöket. Försök igen om en stund.",
   "stream_audio.youtube_sign_in_required": "YouTube kräver inloggning för den här videon. Den kan inte spelas upp eller laddas ned i Sonarpad.",
   "places.new_search": "Ny sökning",
   "places.open_all": "Öppna alla",

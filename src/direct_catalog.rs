@@ -948,6 +948,28 @@ mod tests {
 mod channel_badge_tests {
     use super::*;
     #[test]
+    #[ignore = "Live YouTube playlist request"]
+    fn live_reported_playlist() {
+        let started = std::time::Instant::now();
+        let result = youtube(
+            &[
+                ("browse".into(), "PL4Rv2Fmq8w80I5Vk50XE9Ju88xTgE_kfc".into()),
+                ("kind".into(), "playlist".into()),
+            ],
+            None,
+            "it",
+        );
+        eprintln!(
+            "Native playlist request: {:?}, error={:?}",
+            started.elapsed(),
+            result.as_ref().err()
+        );
+        let data = result.unwrap();
+        let items = data["items"].as_array().unwrap();
+        assert!(items.iter().any(|item| item["id"] == "FgTNt2xjX6g"));
+        eprintln!("Native playlist entries: {}", items.len());
+    }
+    #[test]
     #[ignore = "Live YouTube channel request"]
     fn live_reported_channel() {
         let data = youtube(

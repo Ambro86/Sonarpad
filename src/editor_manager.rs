@@ -5138,20 +5138,26 @@ pub fn save_document_at(hwnd: HWND, index: usize, force_dialog: bool) -> bool {
                 }
             } else if is_html_path(&path)
                 || (state.docs[index].html_source.is_some()
-                    && path
-                        .extension()
-                        .and_then(|s| s.to_str())
-                        .is_some_and(|ext| {
-                            ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
-                        }))
+                    && crate::file_handler::is_markdown_path(&path))
             {
                 let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-                let markup = crate::document_export::editable_markup(
-                    hwnd,
-                    language,
-                    &normalized,
-                    state.docs[index].html_source.as_deref(),
-                )?;
+                let converting_markdown = is_html_path(&path)
+                    && original_path
+                        .as_deref()
+                        .is_some_and(crate::file_handler::is_markdown_path);
+                let markup = if converting_markdown {
+                    Some(crate::document_export::markdown_as_html(
+                        &state.docs[index].title,
+                        &normalized,
+                    ))
+                } else {
+                    crate::document_export::editable_markup(
+                        hwnd,
+                        language,
+                        &normalized,
+                        state.docs[index].html_source.as_deref(),
+                    )?
+                };
                 let encoding = if is_html_path(&path) {
                     TextEncoding::Utf8Bom
                 } else {
@@ -5176,6 +5182,9 @@ pub fn save_document_at(hwnd: HWND, index: usize, force_dialog: bool) -> bool {
                 };
                 if !exporting_epub_copy {
                     if is_html_path(&path) {
+                        if converting_markdown {
+                            set_edit_text(state.docs[index].hwnd_edit, &html_to_text(&content));
+                        }
                         state.docs[index].html_source = Some(content);
                         state.docs[index].format = FileFormat::Html;
                     } else {

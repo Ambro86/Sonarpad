@@ -110,6 +110,12 @@ pub fn is_html_path(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+pub(crate) fn is_markdown_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
+}
+
 pub fn is_audio_path(path: &Path) -> bool {
     path.extension()
         .and_then(|s| s.to_str())

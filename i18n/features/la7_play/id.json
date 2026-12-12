@@ -14,6 +14,7 @@
   "la7.load_error": "Tidak dapat memuat La Sette Play: {error}",
   "la7.open_error": "Tidak dapat membuka konten: {error}",
   "la7.no_media": "Konten yang dipilih tidak memiliki stream yang dapat diputar.",
+  "la7.open_protected": "Konten ini dilindungi. Putar episode ini di peramban internal Sonarpad? Jika LA7 menampilkan pilihan kuki, Sonarpad akan melanjutkan tanpa menerima kuki opsional.",
   "la7.drm": "Konten ini memerlukan Widevine dan tidak dapat diputar oleh Sonarpad.",
   "la7.copy_url": "Salin alamat konten",
   "la7.page_error": "Bagian yang dipilih tidak tersedia.",

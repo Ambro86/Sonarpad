@@ -2964,7 +2964,6 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     "options.engine.sapi4",
                     "options.engine.google",
                     "options.engine.gemini",
-                    "options.engine.libra",
                 ] {
                     add_combo_item(engine_combo, &i18n::tr(language, key));
                 }

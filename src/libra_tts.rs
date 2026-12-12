@@ -17,6 +17,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PCWSTR;
 
+pub const ENABLED: bool = false;
+
 const NAMES: &[&str] = &[
     "Nina", "Sofia", "Aliya", "Omar", "Jon", "Bob", "Maya", "Sam",
 ];
@@ -46,6 +48,9 @@ pub const LANGUAGES: &[(&str, &str)] = &[
 ];
 
 pub fn voices() -> Vec<VoiceInfo> {
+    if !ENABLED {
+        return Vec::new();
+    }
     NAMES
         .iter()
         .map(|name| VoiceInfo {
@@ -334,6 +339,9 @@ static INSTALLING: AtomicBool = AtomicBool::new(false);
 static INSTALL_ERROR: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn request_install(owner: HWND, language: Language) -> bool {
+    if !ENABLED {
+        return false;
+    }
     if directory().is_dir() {
         preload(crate::settings::load_settings().libra_cuda_enabled);
         return true;
@@ -401,6 +409,21 @@ impl Worker {
         command.args(["-u", "-c", WORKER]).arg(dir.join("model"));
         if let Some((provider, shared)) = gpu {
             command.arg(provider).arg(shared);
+            // External initializers are read from the pinned predictor in this directory.
+            let graphs = dir.join("model/onnx");
+            let batch = graphs.join("predictor_batch_v1.onnx");
+            let metadata = include_bytes!("../bridge/libra/predictor_batch_v1.onnx");
+            if fs::read(&batch).ok().as_deref() != Some(metadata.as_slice()) {
+                let result = (|| -> std::io::Result<()> {
+                    let mut file = tempfile::NamedTempFile::new_in(&graphs)?;
+                    file.write_all(metadata)?;
+                    file.persist(&batch)?;
+                    Ok(())
+                })();
+                if let Err(error) = result {
+                    crate::log_debug(&format!("Libra batch graph unavailable: {error}"));
+                }
+            }
         }
         let mut child = command
             .creation_flags(0x08000000)
@@ -472,7 +495,7 @@ fn ensure_worker(
 }
 
 pub fn preload_if_selected(settings: &crate::settings::AppSettings) {
-    if settings.tts_engine != crate::settings::TtsEngine::Libra {
+    if !ENABLED || settings.tts_engine != crate::settings::TtsEngine::Libra {
         return;
     }
     preload(settings.libra_cuda_enabled);
@@ -517,8 +540,61 @@ pub fn synthesize(
     selected_language: Option<&str>,
     cancel: &std::sync::Arc<AtomicBool>,
 ) -> Result<Vec<u8>, String> {
-    if !NAMES.iter().any(|name| name.eq_ignore_ascii_case(voice)) {
-        return Err(format!("Libra: unknown voice {voice}"));
+    synthesize_with_output(
+        text,
+        voice,
+        tuning,
+        language,
+        selected_language,
+        cancel,
+        None,
+    )
+}
+
+type PcmCallback<'a> = dyn FnMut(Vec<u8>, u64) -> Result<(), String> + 'a;
+
+pub(crate) fn synthesize_with_output(
+    text: &str,
+    voice: &str,
+    tuning: crate::settings::TtsTuning,
+    language: Language,
+    selected_language: Option<&str>,
+    cancel: &Arc<AtomicBool>,
+    on_pcm: Option<&mut PcmCallback<'_>>,
+) -> Result<Vec<u8>, String> {
+    let mut wavs = synthesize_jobs(
+        &[(text, voice, tuning)],
+        language,
+        selected_language,
+        cancel,
+        on_pcm,
+    )?;
+    Ok(wavs.pop().unwrap_or_default())
+}
+
+pub(crate) fn synthesize_batch(
+    items: &[(&str, &str, crate::settings::TtsTuning)],
+    language: Language,
+    selected_language: Option<&str>,
+    cancel: &Arc<AtomicBool>,
+) -> Result<Vec<Vec<u8>>, String> {
+    synthesize_jobs(items, language, selected_language, cancel, None)
+}
+
+fn synthesize_jobs(
+    items: &[(&str, &str, crate::settings::TtsTuning)],
+    language: Language,
+    selected_language: Option<&str>,
+    cancel: &Arc<AtomicBool>,
+    mut on_pcm: Option<&mut PcmCallback<'_>>,
+) -> Result<Vec<Vec<u8>>, String> {
+    if !ENABLED {
+        return Err("Libra TTS is not available".into());
+    }
+    for &(_, voice, _) in items {
+        if !NAMES.iter().any(|name| name.eq_ignore_ascii_case(voice)) {
+            return Err(format!("Libra: unknown voice {voice}"));
+        }
     }
     let mut slot = loop {
         if cancel.load(Ordering::Acquire) {
@@ -568,9 +644,30 @@ pub fn synthesize(
     } else {
         &preference
     };
-    let job = serde_json::json!({"text": text, "voice": voice, "rate": tuning.rate, "pitch": tuning.pitch, "volume": tuning.volume, "language":language_code, "output":path});
-    render_job(&mut slot, &dir, requested_gpu, &job, cancel)?;
-    fs::read(path).map_err(|e| e.to_string())
+    let streaming = on_pcm.is_some();
+    let paths: Vec<_> = (0..items.len())
+        .map(|i| temp.path().join(format!("speech{i}.wav")))
+        .collect();
+    let mut jobs: Vec<_> = items.iter().zip(&paths)
+        .map(|((text, voice, tuning), output)| serde_json::json!({
+            "text": text, "voice": voice, "rate": tuning.rate, "pitch": tuning.pitch,
+            "volume": tuning.volume, "language": language_code, "output": output, "stream": streaming
+        }))
+        .collect();
+    let job = if jobs.len() == 1 {
+        jobs.remove(0)
+    } else {
+        serde_json::json!({"items": jobs, "output": path})
+    };
+    render_job(&mut slot, &dir, requested_gpu, &job, cancel, &mut on_pcm)?;
+    if streaming {
+        return Ok(Vec::new());
+    }
+    paths
+        .iter()
+        .map(fs::read)
+        .collect::<std::io::Result<_>>()
+        .map_err(|e| e.to_string())
 }
 
 fn render_job(
@@ -579,14 +676,16 @@ fn render_job(
     requested_gpu: bool,
     job: &serde_json::Value,
     cancel: &AtomicBool,
+    on_pcm: &mut Option<&mut PcmCallback<'_>>,
 ) -> Result<(), String> {
     let worker = slot.as_mut().ok_or("Libra worker unavailable")?;
-    let result = worker.render(job, cancel);
+    let mut emitted = false;
+    let result = worker.render(job, cancel, on_pcm, &mut emitted);
     if result.is_ok() && cancel.load(Ordering::Acquire) {
         return Err("cancelled".into());
     }
     if let Err(error) = result {
-        let retry_cpu = worker.using_gpu && !cancel.load(Ordering::Acquire);
+        let retry_cpu = worker.using_gpu && !emitted && !cancel.load(Ordering::Acquire);
         *slot = None;
         if !retry_cpu {
             return Err(error);
@@ -595,14 +694,23 @@ fn render_job(
             "Libra CUDA synthesis failed: {error}; retrying this segment on CPU"
         ));
         let mut cpu = Worker::start(dir, requested_gpu, None).map_err(|e| e.to_string())?;
-        cpu.render(job, cancel)?;
+        cpu.render(job, cancel, on_pcm, &mut emitted)?;
+        if cancel.load(Ordering::Acquire) {
+            return Err("cancelled".into());
+        }
         *slot = Some(cpu);
     }
     Ok(())
 }
 
 impl Worker {
-    fn render(&mut self, job: &serde_json::Value, cancel: &AtomicBool) -> Result<(), String> {
+    fn render(
+        &mut self,
+        job: &serde_json::Value,
+        cancel: &AtomicBool,
+        on_pcm: &mut Option<&mut PcmCallback<'_>>,
+        emitted: &mut bool,
+    ) -> Result<(), String> {
         writeln!(self.input, "{job}").map_err(|e| e.to_string())?;
         let mut stop_requested = None;
         loop {
@@ -630,6 +738,31 @@ impl Worker {
                     if let Some(error) = reply["error"].as_str() {
                         return Err(error.into());
                     }
+                    if let Some(encoded) = reply["pcm"].as_str() {
+                        if stop_requested.is_none() {
+                            use base64::Engine;
+                            let bytes = base64::engine::general_purpose::STANDARD
+                                .decode(encoded)
+                                .map_err(|e| e.to_string())?;
+                            let expected = reply["expected_samples"]
+                                .as_u64()
+                                .ok_or("Missing Libra duration")?;
+                            if bytes.is_empty() || !bytes.len().is_multiple_of(2) {
+                                return Err("Invalid Libra PCM block".into());
+                            }
+                            *emitted = true;
+                            on_pcm.as_mut().ok_or("Unexpected Libra audio block")?(
+                                bytes, expected,
+                            )?;
+                        }
+                        continue;
+                    }
+                    if reply["ok"] != true {
+                        return Err("Unexpected Libra synthesis reply".into());
+                    }
+                    if let Some(mode) = reply["batch_mode"].as_str() {
+                        crate::log_debug(&format!("Libra batch synthesis mode: {mode}"));
+                    }
                     return Ok(());
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -647,6 +780,26 @@ mod tests {
     use crate::settings::TtsEngine;
     use crate::tts_engine::*;
     use std::sync::Arc;
+
+    #[test]
+    fn retired_libra_is_not_offered_or_started() {
+        assert!(!ENABLED);
+        assert!(voices().is_empty());
+        assert!(!request_install(HWND(0), Language::English));
+        let cancel = Arc::new(AtomicBool::new(false));
+        assert!(
+            synthesize(
+                "Test",
+                "Maya",
+                Default::default(),
+                Language::English,
+                Some("it"),
+                &cancel
+            )
+            .is_err()
+        );
+        assert!(WORKER_SLOT.lock().unwrap().is_none());
+    }
 
     #[test]
     fn libra_dialogue_voices_and_cursor_offsets_survive_profile_round_trip() {
@@ -681,7 +834,7 @@ mod tests {
                 chunks
                     .iter()
                     .filter_map(|c| c.override_voice.as_ref())
-                    .any(|v| v.engine == TtsEngine::Libra && v.voice == expected)
+                    .any(|v| v.engine == TtsEngine::Sapi5 && v.voice == expected)
             );
         }
     }
@@ -697,16 +850,72 @@ mod tests {
         let job = serde_json::json!({"text":"Oggi splende il sole.", "voice":"Nina",
             "volume":100, "rate":0, "pitch":0, "language":"it", "output":output});
         let mut slot = Some(Worker::start(&dir, true, Some(paths)).unwrap());
-        render_job(&mut slot, &dir, true, &job, &cancel).unwrap();
+        render_job(&mut slot, &dir, true, &job, &cancel, &mut None).unwrap();
         assert!(slot.as_ref().unwrap().using_gpu);
         assert!(fs::metadata(&output).unwrap().len() > 24000);
         fs::remove_file(&output).unwrap();
         // Simulate a provider exiting between two segments of a book.
         slot.as_mut().unwrap().child.kill().unwrap();
         slot.as_mut().unwrap().child.wait().unwrap();
-        render_job(&mut slot, &dir, true, &job, &cancel).unwrap();
+        render_job(&mut slot, &dir, true, &job, &cancel, &mut None).unwrap();
         assert!(!slot.as_ref().unwrap().using_gpu);
         assert!(fs::metadata(&output).unwrap().len() > 24000);
+    }
+
+    #[test]
+    #[ignore = "requires an installed Libra model in the isolated test profile"]
+    fn libra_batched_book_preserves_voice_order_and_explicit_pauses() {
+        assert!(std::env::var_os("SONARPAD_FOLDER_TEST_ROOT").is_some());
+        let text = r#"Il sole sorge. <voice engine="libra" voice="Omar" rate="15" pitch="2" volume="75">Sono pronto.</voice> <pause ms="375"/> La porta si apre. Arriva il treno."#;
+        let chunks = split_into_tts_chunks(text, false, &[], TtsEngine::Libra);
+        assert!(chunks.iter().any(|chunk| chunk.pause_ms == Some(375)));
+        let temp = tempfile::tempdir().unwrap();
+        let render = |selected: &[TtsChunk], path: &Path| {
+            let options = AudiobookCommonOptions {
+                voice: "Nina",
+                output: path,
+                progress_hwnd: HWND(0),
+                cancel: Arc::new(AtomicBool::new(false)),
+                language: Language::Italian,
+                part_naming_mode: Default::default(),
+                part_announcement_mode: Default::default(),
+                audiobook_title: "",
+                audiobook_bitrate_kbps: 96,
+                rate: 0,
+                pitch: 0,
+                volume: 100,
+                sapi4_threads: None,
+            };
+            let mut progress = 0;
+            render_mixed_audiobook_part(
+                selected,
+                &mut progress,
+                path,
+                &options,
+                &MixedAudiobookConfig {
+                    main_engine: TtsEngine::Libra,
+                },
+            )
+            .unwrap();
+            assert_eq!(progress, selected.len());
+        };
+        let batched = temp.path().join("batch.wav");
+        render(&chunks, &batched);
+        let parts: Vec<_> = chunks
+            .iter()
+            .enumerate()
+            .map(|(i, chunk)| {
+                let path = temp.path().join(format!("part{i}.wav"));
+                render(std::slice::from_ref(chunk), &path);
+                path
+            })
+            .collect();
+        let reference = temp.path().join("reference.wav");
+        crate::audio_utils::join_wav_files(&parts, &reference).unwrap();
+        assert!(
+            fs::read(batched).unwrap() == fs::read(reference).unwrap(),
+            "The assembled audiobook must preserve each segment and pause in order"
+        );
     }
 
     #[test]

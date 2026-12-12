@@ -1,5 +1,11 @@
 # Ändringslogg
 
+Version 0.9.37 – 2026-12-04
+
+1. När du sparar en Markdown-fil som HTML med ”Spara som” omvandlas nu rubriker, fetstil, kursiv stil, listor och länkar till motsvarande HTML-element.
+2. I DailyEmotion kan du välja ”Skapa syntolkning med AI” i menyn Uppspelning medan en video spelas upp. Kommandot finns också i snabbmenyn för en video i sökresultaten, bland de senast visade videorna eller i favoriterna. Där kan du även spara videon eller transkribera ljudet.
+3. SonarTube och SonarMusic har rättats och uppdaterats så att uppspelning och nedladdning av ljud och video fungerar igen.
+
 Version 0.9.36 – 2026-12-03
 
 1. Om det första försöket att byta ljudspår på YouTube i SonarTube misslyckas försöker SonarPad automatiskt igen med en annan länk till samma spår. Det underlättar till exempel byte mellan engelskt originalljud och engelsk syntolkning.

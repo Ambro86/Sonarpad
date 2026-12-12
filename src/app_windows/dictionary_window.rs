@@ -817,12 +817,14 @@ fn dictionary_entry_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     WPARAM(0),
                     LPARAM(to_wide(&labels.engine_gemini).as_ptr() as isize),
                 );
-                SendMessageW(
-                    combo_engine,
-                    CB_ADDSTRING,
-                    WPARAM(0),
-                    LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
-                );
+                if crate::libra_tts::ENABLED {
+                    SendMessageW(
+                        combo_engine,
+                        CB_ADDSTRING,
+                        WPARAM(0),
+                        LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
+                    );
+                }
                 SendMessageW(combo_engine, CB_SETCURSEL, WPARAM(0), LPARAM(0));
 
                 let ok_button = CreateWindowExW(

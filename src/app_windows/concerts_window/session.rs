@@ -24,7 +24,7 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         DefWindowProcW(hwnd, msg, wp, lp)
     }
 }
-fn host() -> Result<Host, String> {
+fn host(owner: HWND, title: &str) -> Result<Host, String> {
     let instance = HINSTANCE(crate::get_module_handle_raw_default());
     let name = w!("SonarpadConcertSession");
     unsafe {
@@ -38,13 +38,13 @@ fn host() -> Result<Host, String> {
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             name,
-            w!("TicketOne"),
+            windows::core::PCWSTR(crate::to_wide(title).as_ptr()),
             WS_OVERLAPPEDWINDOW,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             1100,
             800,
-            HWND(0),
+            owner,
             None,
             instance,
             None,
@@ -103,13 +103,13 @@ pub(super) fn receive<T>(rx: &mpsc::Receiver<T>, limit: Option<Duration>) -> Res
     }
 }
 impl Session {
-    pub fn new() -> Result<Self, String> {
+    fn create(owner: HWND, title: &str, profile: &str) -> Result<Self, String> {
         let com = ComGuard::new_sta().map_err(err)?;
-        let host = host()?;
+        let host = host(owner, title)?;
         let hwnd = host.0.0 as winapi::shared::windef::HWND;
         let (tx, rx) = mpsc::channel();
         webview2::Environment::builder()
-            .with_user_data_folder(&crate::settings::settings_dir().join("concerts_session"))
+            .with_user_data_folder(&crate::settings::settings_dir().join(profile))
             .build(move |env| match env {
                 Ok(env) => env.create_controller(hwnd, move |res| {
                     let _sent = tx.send(res.map_err(err));
@@ -132,28 +132,6 @@ impl Session {
             .map_err(err)?;
         controller.put_is_visible(true).map_err(err)?;
         let web = controller.get_webview().map_err(err)?;
-        let loaded = Rc::new(Cell::new(None));
-        let flag = loaded.clone();
-        let ticket_flow = Rc::new(Cell::new(false));
-        let interactive = ticket_flow.clone();
-        web.add_navigation_starting(move |_, a| {
-            flag.set(None);
-            let uri = a.get_uri()?;
-            // TicketOne may hand the user to a different HTTPS provider. The
-            // native projection and all account scripts remain origin-scoped.
-            let provider = interactive.get()
-                && Url::parse(&uri).is_ok_and(|u| {
-                    u.scheme() == "https" && u.username().is_empty() && u.password().is_none()
-                });
-            a.put_cancel(!(allowed(&uri) || provider))
-        })
-        .map_err(err)?;
-        let flag = loaded.clone();
-        web.add_navigation_completed(move |_, a| {
-            flag.set(Some(a.get_is_success()?));
-            Ok(())
-        })
-        .map_err(err)?;
         let browser_host = host.0;
         web.add_new_window_requested(move |_, a| {
             let from_visible_page =
@@ -167,11 +145,39 @@ impl Session {
         Ok(Self {
             web,
             controller,
-            loaded,
-            ticket_flow,
+            loaded: Rc::new(Cell::new(None)),
+            ticket_flow: Rc::new(Cell::new(false)),
             host,
             _com: com,
         })
+    }
+    pub fn new() -> Result<Self, String> {
+        let session = Self::create(HWND(0), "TicketOne", "concerts_session")?;
+        let flag = session.loaded.clone();
+        let interactive = session.ticket_flow.clone();
+        session
+            .web
+            .add_navigation_starting(move |_, a| {
+                flag.set(None);
+                let uri = a.get_uri()?;
+                // TicketOne may hand the user to a different HTTPS provider. The
+                // native projection and all account scripts remain origin-scoped.
+                let provider = interactive.get()
+                    && Url::parse(&uri).is_ok_and(|u| {
+                        u.scheme() == "https" && u.username().is_empty() && u.password().is_none()
+                    });
+                a.put_cancel(!(allowed(&uri) || provider))
+            })
+            .map_err(err)?;
+        let flag = session.loaded.clone();
+        session
+            .web
+            .add_navigation_completed(move |_, a| {
+                flag.set(Some(a.get_is_success()?));
+                Ok(())
+            })
+            .map_err(err)?;
+        Ok(session)
     }
     /// Optional, one-shot observation of the official page for a diagnostic run.
     pub fn observe_security_check(&self) {
@@ -201,6 +207,27 @@ impl Session {
         if let Err(e) = result {
             crate::log_debug(&format!("TicketOne: capture failed: {e}"));
         }
+    }
+    fn navigate_la7_episode(&self, url: &Url) -> Result<(), String> {
+        let episode = url.clone();
+        let script = format!(
+            "({})({})",
+            include_str!("../la7_autoplay.js"),
+            serde_json::json!(url.as_str())
+        );
+        self.web
+            .add_navigation_completed(move |web, args| {
+                if args.get_is_success()?
+                    && Url::parse(&web.get_source()?).is_ok_and(|current| {
+                        current.origin() == episode.origin() && current.path() == episode.path()
+                    })
+                {
+                    web.execute_script(&script, |_| Ok(()))?;
+                }
+                Ok(())
+            })
+            .map_err(err)?;
+        self.web.navigate(url.as_str()).map_err(err)
     }
     pub fn website(&self) -> Result<(), String> {
         let hwnd = self.host.0;
@@ -274,5 +301,124 @@ impl Session {
         )?;
         serde_json::from_str(data.as_str().unwrap_or(""))
             .map_err(|_| "Eventim: catalog unavailable".into())
+    }
+}
+
+pub(crate) fn open_la7_episode(owner: HWND, page: &str, title: &str) -> Result<(), String> {
+    let url = Url::parse(page).map_err(err)?;
+    if url.scheme() != "https"
+        || !matches!(
+            url.host_str(),
+            Some("www.la7play.it" | "la7play.it" | "www.la7.it" | "la7.it")
+        )
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+    {
+        return Err(crate::i18n::tr_la7_play("la7.page_error"));
+    }
+    let was_disabled = crate::enable_window_safe(owner, false).as_bool();
+    let result = (|| {
+        let session = Session::create(owner, &format!("LA7 Play – {title}"), "la7_browser")?;
+        session.navigate_la7_episode(&url)?;
+        session.website()
+    })();
+    if !was_disabled {
+        crate::enable_window_safe(owner, true);
+        crate::set_foreground_window_safe(owner);
+    }
+    result
+}
+
+#[cfg(test)]
+mod la7_playback_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "Opens the official LA7 episode in a real WebView2 window"]
+    fn official_episode_autoplays_in_webview() {
+        let profile = tempfile::tempdir().unwrap();
+
+        let url = Url::parse(
+            "https://www.la7play.it/p2-lombra-sulle-stragi/puntate/st-1-episodio-2-401319",
+        )
+        .unwrap();
+        for visit in 1..=2 {
+            let session = Session::create(
+                HWND(0),
+                "Sonarpad - LA7 playback test",
+                profile.path().to_str().unwrap(),
+            )
+            .unwrap();
+            let verified = Rc::new(Cell::new(false));
+            let finished = verified.clone();
+            let host = session.host.0;
+            session
+                .web
+                .add_web_message_received(move |_, args| {
+                    if args
+                        .try_get_web_message_as_string()
+                        .is_ok_and(|msg| msg == "la7-test-played-and-paused")
+                    {
+                        finished.set(true);
+                        unsafe {
+                            ShowWindow(host, SW_HIDE);
+                        }
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            session.web.add_navigation_completed(|web, args| {
+                if args.get_is_success()? && web.get_source()?.starts_with("https://www.la7play.it/p2-lombra-sulle-stragi/puntate/") {
+                    // Observe the actual episode in the normal browser window. The observer never
+                    // dismisses consent or starts playback, even in a brand-new profile.
+                    web.execute_script(r#"(() => {
+                        let playingFrom;
+                        const timer = setInterval(() => {
+                            const v = document.querySelector('main video');
+                            if (!v || !(v.duration > 5000 && v.duration < 6000) || v.paused ||
+                                v.muted || v.volume === 0 || v.readyState < 3 ||
+                                document.querySelector('#btn_donotaccept')?.offsetWidth) {
+                                playingFrom = undefined;
+                                return;
+                            }
+                            playingFrom ??= v.currentTime;
+                            if (v.currentTime - playingFrom < 12) return;
+                            clearInterval(timer);
+                            v.pause();
+                            setTimeout(() => {
+                                if (v.paused) chrome.webview.postMessage('la7-test-played-and-paused');
+                            }, 1500);
+                        }, 500);
+                    })()"#, |_| Ok(()))?;
+                }
+                Ok(())
+            }).unwrap();
+            session.navigate_la7_episode(&url).unwrap();
+            let (done, wait) = mpsc::channel::<()>();
+            let hwnd = host.0;
+            let timeout = std::thread::spawn(move || {
+                if matches!(
+                    wait.recv_timeout(Duration::from_secs(75)),
+                    Err(mpsc::RecvTimeoutError::Timeout)
+                ) {
+                    unsafe {
+                        let _result = PostMessageW(HWND(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+                    }
+                }
+            });
+            session.website().unwrap();
+            if let Err(error) = done.send(()) {
+                eprintln!("Test timeout notification failed: {error}");
+            }
+            timeout.join().unwrap();
+            assert!(
+                verified.get(),
+                "Visit {visit}: the episode did not play audibly for 12 seconds and remain paused"
+            );
+            println!(
+                "Visit {visit}: the full episode advanced for 12 seconds with sound enabled; pause held."
+            );
+        }
     }
 }

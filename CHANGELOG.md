@@ -1,5 +1,11 @@
 # Changelog
 
+Version 0.9.37 – 2026-12-04
+
+1. When you use Save As to save a Markdown file as HTML, headings, bold and italic text, lists and links are now converted to their HTML equivalents.
+2. In DailyEmotion, you can now choose “Create audio description with AI” from the Playback menu while a video is playing, or from the context menu of a video in search results, recent videos or favorites. The context menu also lets you save the video or transcribe its audio.
+3. Fixed and updated SonarTube and SonarMusic to restore audio and video playback and downloads.
+
 Version 0.9.36 – 2026-12-03
 
 1. In SonarTube, if switching audio tracks on YouTube fails on the first attempt, SonarPad automatically retries with an alternative stream for the same track. This helps when switching between the original English audio and the English audio description, for example.

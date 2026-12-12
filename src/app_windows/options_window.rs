@@ -5835,26 +5835,31 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                 );
                 y += 24;
 
-                let download_mb = crate::libra_tts::cuda_download_mb();
-                let mut libra_cuda_label = format!("Libra TTS - {}", labels.label_whisper_cuda);
-                if download_mb > 0 {
-                    libra_cuda_label.push_str(&format!(" ({download_mb} MB)"));
-                }
-                let checkbox_libra_cuda = CreateWindowExW(
-                    Default::default(),
-                    WC_BUTTON,
-                    PCWSTR(to_wide(&libra_cuda_label).as_ptr()),
-                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
-                    170,
-                    y,
-                    300,
-                    20,
-                    hwnd,
-                    HMENU(OPTIONS_ID_LIBRA_CUDA as isize),
-                    HINSTANCE(0),
-                    None,
-                );
-                y += 24;
+                let checkbox_libra_cuda = if crate::libra_tts::ENABLED {
+                    let download_mb = crate::libra_tts::cuda_download_mb();
+                    let mut libra_cuda_label = format!("Libra TTS - {}", labels.label_whisper_cuda);
+                    if download_mb > 0 {
+                        libra_cuda_label.push_str(&format!(" ({download_mb} MB)"));
+                    }
+                    let checkbox_libra_cuda = CreateWindowExW(
+                        Default::default(),
+                        WC_BUTTON,
+                        PCWSTR(to_wide(&libra_cuda_label).as_ptr()),
+                        WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
+                        170,
+                        y,
+                        300,
+                        20,
+                        hwnd,
+                        HMENU(OPTIONS_ID_LIBRA_CUDA as isize),
+                        HINSTANCE(0),
+                        None,
+                    );
+                    y += 24;
+                    checkbox_libra_cuda
+                } else {
+                    HWND(0)
+                };
 
                 let checkbox_split_on_newline = CreateWindowExW(
                     Default::default(),
@@ -8348,12 +8353,14 @@ fn initialize_options_dialog(hwnd: HWND) {
             WPARAM(0),
             LPARAM(to_wide(&labels.engine_gemini).as_ptr() as isize),
         );
-        SendMessageW(
-            combo_tts_engine,
-            CB_ADDSTRING,
-            WPARAM(0),
-            LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
-        );
+        if crate::libra_tts::ENABLED {
+            SendMessageW(
+                combo_tts_engine,
+                CB_ADDSTRING,
+                WPARAM(0),
+                LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
+            );
+        }
 
         let engine_index = match settings.tts_engine {
             TtsEngine::Edge => 0,
@@ -8401,12 +8408,14 @@ fn initialize_options_dialog(hwnd: HWND) {
             WPARAM(0),
             LPARAM(to_wide(&labels.engine_gemini).as_ptr() as isize),
         );
-        SendMessageW(
-            combo_dialogue_engine,
-            CB_ADDSTRING,
-            WPARAM(0),
-            LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
-        );
+        if crate::libra_tts::ENABLED {
+            SendMessageW(
+                combo_dialogue_engine,
+                CB_ADDSTRING,
+                WPARAM(0),
+                LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
+            );
+        }
         let dialogue_engine_index = match settings.dialogue_tts_engine {
             TtsEngine::Edge => 0,
             TtsEngine::Sapi5 => 1,
@@ -8457,12 +8466,14 @@ fn initialize_options_dialog(hwnd: HWND) {
             WPARAM(0),
             LPARAM(to_wide(&labels.engine_gemini).as_ptr() as isize),
         );
-        SendMessageW(
-            combo_dialogue_secondary_engine,
-            CB_ADDSTRING,
-            WPARAM(0),
-            LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
-        );
+        if crate::libra_tts::ENABLED {
+            SendMessageW(
+                combo_dialogue_secondary_engine,
+                CB_ADDSTRING,
+                WPARAM(0),
+                LPARAM(to_wide(&labels.engine_libra).as_ptr() as isize),
+            );
+        }
         let dialogue_secondary_engine_index = match settings.dialogue_secondary_tts_engine {
             TtsEngine::Edge => 0,
             TtsEngine::Sapi5 => 1,
@@ -14437,7 +14448,7 @@ fn layout_voice_tab(state: &OptionsDialogState, scroll_offset: i32) -> i32 {
         OPTIONS_EDIT_HEIGHT,
     );
     y = layout_checkbox("checkbox_tts_manual", state.checkbox_tts_manual, y);
-    y = layout_checkbox("checkbox_libra_cuda", state.checkbox_libra_cuda, y);
+
     y = layout_button_compact("button_tts_preview", state.button_tts_preview, y);
     y = layout_button_compact("button_tts_insert_tag", state.button_tts_insert_tag, y);
     y = layout_button_compact("button_tts_insert_pause", state.button_tts_insert_pause, y);

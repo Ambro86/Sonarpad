@@ -715,6 +715,42 @@ pub(crate) fn copy_conversion_video(
     std::fs::rename(part, output).map_err(|e| e.to_string())
 }
 
+/// Copy one complete audio stream through the existing packet-copy segmenter.
+pub(crate) fn copy_conversion_audio(
+    input: &Path,
+    output: &Path,
+    cancel: &Arc<AtomicBool>,
+    progress: &mut dyn FnMut(u32),
+) -> Result<(), String> {
+    let duration = media_duration_seconds(input);
+    let dir = tempfile::tempdir_in(output.parent().unwrap_or(Path::new(".")))
+        .map_err(|e| e.to_string())?;
+    let ext = output
+        .extension()
+        .and_then(|v| v.to_str())
+        .ok_or("Missing audio format")?;
+    segment_media_file_inner(
+        input,
+        &dir.path().join(format!("part%d.{ext}")),
+        u32::MAX,
+        1,
+        SegmentMediaOptions {
+            audio_only: true,
+            ..Default::default()
+        },
+        Some(cancel),
+        Some(progress),
+    )?;
+    let part = dir.path().join(format!("part1.{ext}"));
+    if duration.is_some_and(|expected| {
+        !media_duration_seconds(&part).is_some_and(|actual| (actual - expected).abs() <= 1.0)
+    }) || list_audio_streams(&part)?.is_empty()
+    {
+        return Err("Incomplete audio copy".into());
+    }
+    std::fs::rename(part, output).map_err(|e| e.to_string())
+}
+
 pub(crate) fn segment_media_file_for_analysis(
     input_path: &Path,
     output_pattern: &Path,

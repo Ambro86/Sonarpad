@@ -1,5 +1,11 @@
 # Dziennik zmian
 
+Version 0.9.37 – 2026-12-04
+
+1. Podczas zapisywania pliku Markdown w formacie HTML za pomocą polecenia „Zapisz jako” nagłówki, pogrubienie, kursywa, listy i odnośniki są teraz zamieniane na odpowiednie elementy HTML.
+2. W DailyEmotion podczas odtwarzania filmu możesz wybrać polecenie „Utwórz audiodeskrypcję z pomocą AI” z menu „Odtwarzanie”. Znajdziesz je również w menu kontekstowym filmu w wynikach wyszukiwania, wśród ostatnio oglądanych filmów oraz w ulubionych. Z tego samego menu możesz też zapisać film lub utworzyć transkrypcję ścieżki dźwiękowej.
+3. Poprawiono i zaktualizowano SonarTube i SonarMusic, przywracając odtwarzanie oraz pobieranie plików audio i wideo.
+
 Version 0.9.36 – 2026-12-03
 
 1. Jeśli zmiana ścieżki dźwiękowej YouTube w SonarTube nie powiedzie się za pierwszym razem, SonarPad automatycznie wypróbuje inne łącze do tej samej ścieżki. Ułatwia to na przykład przełączanie między oryginalnym angielskim dźwiękiem a angielską audiodeskrypcją.

@@ -21,6 +21,7 @@
   "libra.download_progress": "Libra sesleri indiriliyor ve kuruluyor",
   "gemini_tts.key_required": "Gemini seslerini kullanmak için Sonarpad AI'yi erişim kodunuzla veya kişisel Gemini API anahtarınızla kurun. AI Sesli Açıklamaları Oluştur'u açmak için Tamam'a basın ve kullanılacak hizmeti seçin.",
   "dictionary.changed_elsewhere": "Bu sözlük girdisi başka bir pencerede düzenlendi. Sözlüğü yeniden açın ve tekrar deneyin.",
+  "stream_audio.youtube_verification_retry": "YouTube bu denemede doğrulama istedi. Biraz sonra tekrar deneyin.",
   "stream_audio.youtube_sign_in_required": "YouTube bu video için giriş yapmayı gerektiriyor. Sonarpad'de oynatılamaz veya indirilemez.",
   "places.new_search": "Yeni arama",
   "places.open_all": "Her şeyi aç",
