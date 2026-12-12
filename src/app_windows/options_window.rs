@@ -150,6 +150,8 @@ const OPTIONS_ID_WHISPER_MODEL: usize = 6111;
 const OPTIONS_ID_LIBRA_CUDA: usize = 6160;
 const OPTIONS_ID_WHISPER_CUDA: usize = 6112;
 const OPTIONS_ID_WHISPER_AUDIO_LANGUAGE: usize = 6113;
+const OPTIONS_ID_WHISPER_MULTILINGUAL: usize = 6123;
+const OPTIONS_ID_DICTATION_LANGUAGE: usize = 6124;
 const OPTIONS_ID_WHISPER_INCLUDE_TIMESTAMPS: usize = 6114;
 const OPTIONS_ID_GEMINI_API_KEY: usize = 6146;
 const OPTIONS_ID_GEMINI_GET_KEY: usize = 6147;
@@ -1183,6 +1185,7 @@ struct OptionsDialogState {
     checkbox_libra_cuda: HWND,
     label_whisper_audio_language: HWND,
     combo_whisper_audio_language: HWND,
+    checkbox_whisper_multilingual: HWND,
     checkbox_whisper_include_timestamps: HWND,
     label_gemini_api_key: HWND,
     edit_gemini_api_key: HWND,
@@ -1190,6 +1193,8 @@ struct OptionsDialogState {
     label_gemini_model: HWND,
     combo_gemini_model: HWND,
     button_gemini_refresh_models: HWND,
+    label_dictation_language: HWND,
+    combo_dictation_language: HWND,
     label_dictation_microphone: HWND,
     combo_dictation_microphone: HWND,
     button_podcastindex_signup: HWND,
@@ -1465,11 +1470,13 @@ struct OptionsLabels {
     label_whisper_model: String,
     label_whisper_cuda: String,
     label_whisper_audio_language: String,
+    label_whisper_multilingual: String,
     label_whisper_include_timestamps: String,
     label_gemini_api_key: String,
     button_gemini_get_key: String,
     label_gemini_model: String,
     button_gemini_refresh_models: String,
+    label_dictation_language: String,
     label_dictation_microphone: String,
     option_podcast_device_default: String,
     whisper_model_small: String,
@@ -1863,6 +1870,7 @@ fn options_labels(language: Language) -> OptionsLabels {
         label_whisper_model: i18n::tr(language, "options.label.whisper_model"),
         label_whisper_cuda: i18n::tr(language, "options.label.whisper_cuda"),
         label_whisper_audio_language: i18n::tr(language, "options.label.whisper_audio_language"),
+        label_whisper_multilingual: i18n::tr(language, "options.label.whisper_multilingual"),
         label_whisper_include_timestamps: i18n::tr(
             language,
             "options.label.whisper_include_timestamps",
@@ -1871,6 +1879,7 @@ fn options_labels(language: Language) -> OptionsLabels {
         button_gemini_get_key: i18n::tr(language, "options.gemini_get_key"),
         label_gemini_model: i18n::tr(language, "options.gemini_model"),
         button_gemini_refresh_models: i18n::tr(language, "options.gemini_refresh_models"),
+        label_dictation_language: i18n::tr(language, "options.label.dictation_language"),
         label_dictation_microphone: i18n::tr(language, "podcast.mic_device"),
         option_podcast_device_default: i18n::tr(language, "podcast.device.default"),
         whisper_model_small: i18n::tr(language, "options.whisper_model.small"),
@@ -5551,43 +5560,67 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     None,
                 );
                 y += 30;
-                let label_whisper_audio_language = CreateWindowExW(
-                    Default::default(),
-                    WC_STATIC,
-                    PCWSTR(to_wide(&labels.label_whisper_audio_language).as_ptr()),
-                    WS_CHILD | WS_VISIBLE,
-                    20,
-                    y,
-                    140,
-                    20,
-                    hwnd,
-                    HMENU(0),
-                    HINSTANCE(0),
-                    None,
-                );
-                let combo_whisper_audio_language = CreateWindowExW(
-                    WS_EX_CLIENTEDGE,
-                    WC_COMBOBOXW,
-                    PCWSTR::null(),
-                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
-                    170,
-                    y - 2,
-                    300,
-                    220,
-                    hwnd,
-                    HMENU(OPTIONS_ID_WHISPER_AUDIO_LANGUAGE as isize),
-                    HINSTANCE(0),
-                    None,
-                );
-                for code in TRANSCRIPTION_LANGUAGES {
-                    let language_label = i18n::tr(language, &format!("voice.lang.{code}"));
-                    SendMessageW(
-                        combo_whisper_audio_language,
-                        CB_ADDSTRING,
-                        WPARAM(0),
-                        LPARAM(to_wide(&language_label).as_ptr() as isize),
+                let create_language_combo = |text: &str, id: usize, y: i32| {
+                    let label = CreateWindowExW(
+                        Default::default(),
+                        WC_STATIC,
+                        PCWSTR(to_wide(text).as_ptr()),
+                        WS_CHILD | WS_VISIBLE,
+                        20,
+                        y,
+                        140,
+                        20,
+                        hwnd,
+                        HMENU(0),
+                        HINSTANCE(0),
+                        None,
                     );
-                }
+                    let combo = CreateWindowExW(
+                        WS_EX_CLIENTEDGE,
+                        WC_COMBOBOXW,
+                        PCWSTR::null(),
+                        WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
+                        170,
+                        y - 2,
+                        300,
+                        220,
+                        hwnd,
+                        HMENU(id as isize),
+                        HINSTANCE(0),
+                        None,
+                    );
+                    for code in TRANSCRIPTION_LANGUAGES {
+                        let language_label = i18n::tr(language, &format!("voice.lang.{code}"));
+                        SendMessageW(
+                            combo,
+                            CB_ADDSTRING,
+                            WPARAM(0),
+                            LPARAM(to_wide(&language_label).as_ptr() as isize),
+                        );
+                    }
+                    (label, combo)
+                };
+                let (label_whisper_audio_language, combo_whisper_audio_language) =
+                    create_language_combo(
+                        &labels.label_whisper_audio_language,
+                        OPTIONS_ID_WHISPER_AUDIO_LANGUAGE,
+                        y,
+                    );
+                y += 30;
+                let checkbox_whisper_multilingual = CreateWindowExW(
+                    Default::default(),
+                    WC_BUTTON,
+                    PCWSTR(to_wide(&labels.label_whisper_multilingual).as_ptr()),
+                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
+                    170,
+                    y,
+                    420,
+                    20,
+                    hwnd,
+                    HMENU(OPTIONS_ID_WHISPER_MULTILINGUAL as isize),
+                    HINSTANCE(0),
+                    None,
+                );
                 y += 30;
                 let checkbox_whisper_include_timestamps = CreateWindowExW(
                     Default::default(),
@@ -5605,6 +5638,12 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                 );
                 y += 30;
 
+                let (label_dictation_language, combo_dictation_language) = create_language_combo(
+                    &labels.label_dictation_language,
+                    OPTIONS_ID_DICTATION_LANGUAGE,
+                    y,
+                );
+                y += 30;
                 let label_dictation_microphone = CreateWindowExW(
                     Default::default(),
                     WC_STATIC,
@@ -6777,6 +6816,7 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     checkbox_libra_cuda,
                     label_whisper_audio_language,
                     combo_whisper_audio_language,
+                    checkbox_whisper_multilingual,
                     checkbox_whisper_include_timestamps,
                     label_gemini_api_key,
                     edit_gemini_api_key,
@@ -6784,6 +6824,8 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     label_gemini_model,
                     combo_gemini_model,
                     button_gemini_refresh_models,
+                    label_dictation_language,
+                    combo_dictation_language,
                     label_dictation_microphone,
                     combo_dictation_microphone,
                     button_podcastindex_signup,
@@ -6997,6 +7039,7 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     checkbox_libra_cuda,
                     label_whisper_audio_language,
                     combo_whisper_audio_language,
+                    checkbox_whisper_multilingual,
                     checkbox_whisper_include_timestamps,
                     label_gemini_api_key,
                     edit_gemini_api_key,
@@ -7004,6 +7047,8 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     label_gemini_model,
                     combo_gemini_model,
                     button_gemini_refresh_models,
+                    label_dictation_language,
+                    combo_dictation_language,
                     label_dictation_microphone,
                     combo_dictation_microphone,
                     button_podcastindex_signup,
@@ -7463,6 +7508,10 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                         }
                         LRESULT(0)
                     }
+                    OPTIONS_ID_WHISPER_MULTILINGUAL => {
+                        update_whisper_language_enabled(hwnd);
+                        LRESULT(0)
+                    }
                     OPTIONS_ID_SPELLCHECK_ENABLED => {
                         update_spellcheck_language_visibility(hwnd);
                         relayout_active_tab_content(hwnd);
@@ -7816,6 +7865,7 @@ fn initialize_options_dialog(hwnd: HWND) {
             _checkbox_whisper_cuda,
             _label_whisper_audio_language,
             combo_whisper_audio_language,
+            checkbox_whisper_multilingual,
             _checkbox_whisper_include_timestamps,
             _label_gemini_api_key,
             _edit_gemini_api_key,
@@ -7823,6 +7873,7 @@ fn initialize_options_dialog(hwnd: HWND) {
             _label_gemini_model,
             _combo_gemini_model,
             _button_gemini_refresh_models,
+            combo_dictation_language,
             _label_dictation_microphone,
             _combo_dictation_microphone,
             _button_podcastindex_signup,
@@ -7972,6 +8023,7 @@ fn initialize_options_dialog(hwnd: HWND) {
                 state.checkbox_whisper_cuda,
                 state.label_whisper_audio_language,
                 state.combo_whisper_audio_language,
+                state.checkbox_whisper_multilingual,
                 state.checkbox_whisper_include_timestamps,
                 state.label_gemini_api_key,
                 state.edit_gemini_api_key,
@@ -7979,6 +8031,7 @@ fn initialize_options_dialog(hwnd: HWND) {
                 state.label_gemini_model,
                 state.combo_gemini_model,
                 state.button_gemini_refresh_models,
+                state.combo_dictation_language,
                 state.label_dictation_microphone,
                 state.combo_dictation_microphone,
                 state.button_podcastindex_signup,
@@ -10119,18 +10172,32 @@ fn initialize_options_dialog(hwnd: HWND) {
                 LPARAM(0),
             );
         }
-        let code = selected_whisper_language(&settings.whisper_audio_language, settings.language);
-        if let Some(index) = TRANSCRIPTION_LANGUAGES
-            .iter()
-            .position(|&item| item == code)
-        {
-            SendMessageW(
+        for (combo, saved) in [
+            (
                 combo_whisper_audio_language,
-                CB_SETCURSEL,
-                WPARAM(index),
-                LPARAM(0),
-            );
+                &settings.whisper_audio_language,
+            ),
+            (combo_dictation_language, &settings.dictation_language),
+        ] {
+            let code = selected_whisper_language(saved, settings.language);
+            if let Some(index) = TRANSCRIPTION_LANGUAGES
+                .iter()
+                .position(|&item| item == code)
+            {
+                SendMessageW(combo, CB_SETCURSEL, WPARAM(index), LPARAM(0));
+            }
         }
+        SendMessageW(
+            checkbox_whisper_multilingual,
+            BM_SETCHECK,
+            WPARAM(if settings.whisper_multilingual {
+                BST_CHECKED.0 as usize
+            } else {
+                0
+            }),
+            LPARAM(0),
+        );
+        update_whisper_language_enabled(hwnd);
         if let Some(checkbox_whisper_include_timestamps) =
             with_options_state(hwnd, |state| state.checkbox_whisper_include_timestamps)
         {
@@ -10314,6 +10381,44 @@ mod voice_selection_refresh_tests {
     use super::*;
 
     #[test]
+    fn bundled_edge_catalog_has_locales_and_multilingual_voices() {
+        let voices = bundled_edge_voices();
+        assert!(voices.len() >= 300);
+        assert!(
+            voices
+                .windows(2)
+                .all(|pair| pair[0].short_name < pair[1].short_name)
+        );
+        assert!(
+            voices
+                .iter()
+                .all(|voice| voice.short_name.starts_with(&voice.locale))
+        );
+        for name in [
+            "en-US-AriaNeural",
+            "it-IT-IsabellaNeural",
+            "tr-TR-EmelNeural",
+        ] {
+            assert!(voices.iter().any(|voice| voice.short_name == name));
+        }
+        assert!(
+            voices
+                .iter()
+                .any(|voice| voice.is_multilingual && voice.locale == "it-IT")
+        );
+    }
+
+    #[test]
+    fn edge_refresh_rejects_unusable_catalogs() {
+        for invalid in ["", "<html>", "{}", "[]", r#"[{"ShortName":"bad"}]"#] {
+            assert!(parse_edge_voices(invalid.as_bytes()).is_err());
+        }
+        let json = br#"[{"ShortName":"en-US-TestNeural","Locale":"en-US"}]"#;
+        let voices = parse_edge_voices(json).expect("valid online catalog");
+        assert_eq!(voices[0].short_name, "en-US-TestNeural");
+    }
+
+    #[test]
     fn refresh_preserves_unsaved_voice_and_explicit_profile_selection() {
         unsafe {
             let combo = CreateWindowExW(
@@ -10386,6 +10491,16 @@ mod voice_selection_refresh_tests {
                 &labels,
             );
             assert_eq!(window_text(combo), "Monika (cs-CZ)");
+            populate_voice_combo(
+                combo,
+                TtsEngine::Edge,
+                &bundled_edge_voices(),
+                "en-US-AvaNeural",
+                false,
+                Some("en"),
+                &labels,
+            );
+            assert_eq!(window_text(combo), "en-US-AvaNeural (en-US)");
             crate::destroy_window_safe(combo).unwrap();
         }
     }
@@ -13663,18 +13778,27 @@ fn apply_options_dialog(hwnd: HWND) {
                 SendMessageW(checkbox_libra_cuda, BM_GETCHECK, WPARAM(0), LPARAM(0)).0 as u32
                     == BST_CHECKED.0;
         }
-        if let Some(combo_whisper_audio_language) =
-            with_options_state(hwnd, |state| state.combo_whisper_audio_language)
+        if let Some(checkbox) =
+            with_options_state(hwnd, |state| state.checkbox_whisper_multilingual)
         {
-            let selection = SendMessageW(
-                combo_whisper_audio_language,
-                CB_GETCURSEL,
-                WPARAM(0),
-                LPARAM(0),
+            settings.whisper_multilingual =
+                SendMessageW(checkbox, BM_GETCHECK, WPARAM(0), LPARAM(0)).0 as u32 == BST_CHECKED.0;
+        }
+        if let Some((audio, dictation)) = with_options_state(hwnd, |state| {
+            (
+                state.combo_whisper_audio_language,
+                state.combo_dictation_language,
             )
-            .0;
-            if let Some(&code) = TRANSCRIPTION_LANGUAGES.get(selection as usize) {
+        }) {
+            let read_language = |combo| {
+                let selection = SendMessageW(combo, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
+                TRANSCRIPTION_LANGUAGES.get(selection as usize).copied()
+            };
+            if let Some(code) = read_language(audio) {
                 settings.whisper_audio_language = code.to_string();
+            }
+            if let Some(code) = read_language(dictation) {
+                settings.dictation_language = code.to_string();
             }
         }
         if let Some(checkbox_whisper_include_timestamps) =
@@ -14048,6 +14172,24 @@ fn update_subtitle_ducking_visibility(hwnd: HWND) {
             if show { SW_SHOW } else { SW_HIDE },
         );
         EnableWindow(checkbox_subtitle_ducking, show);
+    }
+}
+
+fn update_whisper_language_enabled(hwnd: HWND) {
+    let Some((checkbox, label, combo)) = with_options_state(hwnd, |state| {
+        (
+            state.checkbox_whisper_multilingual,
+            state.label_whisper_audio_language,
+            state.combo_whisper_audio_language,
+        )
+    }) else {
+        return;
+    };
+    let manual = crate::send_message_w_safe(checkbox, BM_GETCHECK, WPARAM(0), LPARAM(0)).0 as u32
+        != BST_CHECKED.0;
+    unsafe {
+        EnableWindow(label, manual);
+        EnableWindow(combo, manual);
     }
 }
 
@@ -15107,11 +15249,24 @@ fn layout_ai_transcription_tab(state: &OptionsDialogState, scroll_offset: i32) -
         OPTIONS_COMBO_HEIGHT,
     );
     y = layout_checkbox(
+        "checkbox_whisper_multilingual",
+        state.checkbox_whisper_multilingual,
+        y,
+    );
+    y = layout_checkbox(
         "checkbox_whisper_include_timestamps",
         state.checkbox_whisper_include_timestamps,
         y,
     );
     y += OPTIONS_SECTION_GAP;
+    y = layout_label_control(
+        "label_dictation_language",
+        state.label_dictation_language,
+        "combo_dictation_language",
+        state.combo_dictation_language,
+        y,
+        OPTIONS_COMBO_HEIGHT,
+    );
     y = layout_label_control(
         "label_dictation_microphone",
         state.label_dictation_microphone,
@@ -15645,7 +15800,10 @@ fn set_active_tab(hwnd: HWND, index: i32) {
             state.checkbox_whisper_cuda,
             state.label_whisper_audio_language,
             state.combo_whisper_audio_language,
+            state.checkbox_whisper_multilingual,
             state.checkbox_whisper_include_timestamps,
+            state.label_dictation_language,
+            state.combo_dictation_language,
             state.label_dictation_microphone,
             state.combo_dictation_microphone,
             state.label_gemini_api_key,
@@ -15752,43 +15910,45 @@ fn focus_tab_first(hwnd: HWND, index: i32) {
 }
 
 pub(crate) fn ensure_voice_lists_loaded(hwnd: HWND, language: Language) {
-    let (has_edge, has_sapi) = {
-        with_state(hwnd, |state| {
-            (!state.edge_voices.is_empty(), !state.sapi_voices.is_empty())
-        })
-        .unwrap_or((false, false))
-    };
+    ensure_edge_voice_refresh(hwnd);
+    if with_state(hwnd, |state| state.sapi_voices.is_empty()).unwrap_or(true) {
+        ensure_sapi_voices_loaded(hwnd, language);
+    }
+}
 
-    if !has_edge {
-        thread::spawn(move || {
-            match fetch_voice_list() {
-                Ok(list) => {
-                    let payload = Box::new(list);
-                    unsafe {
-                        if let Err(e) = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
-                            hwnd,
-                            WM_TTS_VOICES_LOADED,
-                            WPARAM(0),
-                            LPARAM(Box::into_raw(payload) as isize),
-                        ) {
-                            crate::log_debug(&format!(
-                                "Failed to post WM_TTS_VOICES_LOADED: {}",
-                                e
-                            ));
-                        }
-                    };
-                }
-                Err(err) => {
-                    // Log error but don't show message box for background load unless critical
-                    // For now keeping it to avoid spamming user if offline
-                    crate::log_debug(&format!("Failed to load Edge voices: {}", err));
-                }
+pub(super) fn edge_voices_for_selection(parent: HWND) -> Vec<VoiceInfo> {
+    ensure_edge_voice_refresh(parent);
+    with_state(parent, |state| state.edge_voices.clone())
+        .filter(|voices| !voices.is_empty())
+        .unwrap_or_else(bundled_edge_voices)
+}
+
+fn ensure_edge_voice_refresh(hwnd: HWND) {
+    // All selectors can use the bundled list before the first network response.
+    let start = with_state(hwnd, |state| {
+        !std::mem::replace(&mut state.edge_voice_refresh_started, true)
+    });
+    if start == Some(true) {
+        thread::spawn(move || match fetch_voice_list() {
+            Ok(list) => {
+                let payload = Box::new(list);
+                unsafe {
+                    if let Err(e) = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                        hwnd,
+                        WM_TTS_VOICES_LOADED,
+                        WPARAM(0),
+                        LPARAM(Box::into_raw(payload) as isize),
+                    ) {
+                        crate::log_debug(&format!("Failed to post WM_TTS_VOICES_LOADED: {}", e));
+                    }
+                };
+            }
+            Err(err) => {
+                crate::log_debug(&format!(
+                    "Edge voices: refresh failed, keeping local catalog ({err})"
+                ));
             }
         });
-    }
-
-    if !has_sapi {
-        ensure_sapi_voices_loaded(hwnd, language);
     }
 }
 
@@ -15813,30 +15973,57 @@ fn ensure_sapi_voices_loaded(hwnd: HWND, _language: Language) {
     });
 }
 
+pub(crate) fn bundled_edge_voices() -> Vec<VoiceInfo> {
+    // Same ShortName and Locale fields as the catalog shipped by SonarPad Mobile.
+    static CATALOG: OnceLock<Vec<VoiceInfo>> = OnceLock::new();
+    CATALOG
+        .get_or_init(|| {
+            parse_edge_voices(include_bytes!("../../assets/edge_voices.json")).unwrap_or_else(
+                |err| {
+                    crate::log_debug(&format!("Edge voices: invalid bundled catalog ({err})"));
+                    Vec::new()
+                },
+            )
+        })
+        .clone()
+}
+
 pub(crate) fn fetch_voice_list() -> Result<Vec<VoiceInfo>, String> {
     let url = format!(
         "{}?trustedclienttoken={}",
         VOICE_LIST_URL, TRUSTED_CLIENT_TOKEN
     );
-    let resp = reqwest::blocking::get(url).map_err(|err| err.to_string())?;
-    let value: serde_json::Value = resp.json().map_err(|err| err.to_string())?;
+    let body = Client::builder()
+        .timeout(Duration::from_secs(8))
+        .build()
+        .and_then(|client| client.get(url).send())
+        .and_then(|response| response.error_for_status()?.bytes())
+        .map_err(|err| err.without_url().to_string())?;
+    parse_edge_voices(&body)
+}
+
+fn parse_edge_voices(body: &[u8]) -> Result<Vec<VoiceInfo>, String> {
+    let value: serde_json::Value = serde_json::from_slice(body).map_err(|err| err.to_string())?;
     let Some(voices) = value.as_array() else {
         return Err("Risposta non valida".to_string());
     };
 
     let mut results = Vec::new();
     for voice in voices {
-        let short_name = voice["ShortName"].as_str().unwrap_or("").to_string();
-        if short_name.is_empty() {
+        let short_name = voice["ShortName"].as_str().unwrap_or("").trim();
+        let locale = voice["Locale"].as_str().unwrap_or("").trim();
+        if short_name.is_empty() || locale.is_empty() {
             continue;
         }
-        let locale = voice["Locale"].as_str().unwrap_or("").to_string();
         let is_multilingual = short_name.contains("Multilingual");
         results.push(VoiceInfo {
-            short_name,
-            locale,
+            short_name: short_name.to_string(),
+            locale: locale.to_string(),
             is_multilingual,
         });
+    }
+    if results.is_empty() {
+        return Err("Empty Edge voice catalog".into());
     }
     results.sort_by(|a, b| a.short_name.cmp(&b.short_name));
     Ok(results)

@@ -1,10 +1,13 @@
 # Catatan perubahan
 
-Version 0.9.37 – 2026-12-04
+Version 0.9.37 – 2026-12-12
 
 1. Saat Anda menyimpan file Markdown sebagai HTML melalui «Simpan sebagai», judul, teks tebal dan miring, daftar, serta tautan kini diubah menjadi elemen HTML yang sesuai.
 2. Di DailyEmotion, Anda dapat memilih “Buat deskripsi audio dengan AI” dari menu Pemutaran saat video diputar, atau dari menu konteks video di hasil pencarian, daftar video terbaru, atau favorit. Dari menu konteks itu Anda juga dapat menyimpan video atau membuat transkrip audionya.
 3. SonarTube dan SonarMusic telah diperbaiki dan diperbarui agar pemutaran serta pengunduhan audio dan video kembali berfungsi.
+4. Aktifkan “Transkripsi multibahasa” di pengaturan Whisper untuk mendeteksi perubahan bahasa dalam satu rekaman. Sonarpad mengingat pilihan Anda.
+5. Anda dapat memilih bahasa dikte di pengaturan Whisper. SonarPad mengingat pilihan Anda setelah dimulai ulang dan tetap menggunakannya saat Anda mentranskripsikan berkas audio atau video dalam bahasa lain.
+6. Kini Anda dapat memilih suara Microsoft di pengaturan dan saat membuat deskripsi audio meskipun pembaruan katalog daring gagal. Sintesis suara tetap memerlukan koneksi internet.
 
 Version 0.9.36 – 2026-12-03
 

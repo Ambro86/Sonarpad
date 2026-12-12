@@ -1,10 +1,13 @@
 # Ändringslogg
 
-Version 0.9.37 – 2026-12-04
+Version 0.9.37 – 2026-12-12
 
 1. När du sparar en Markdown-fil som HTML med ”Spara som” omvandlas nu rubriker, fetstil, kursiv stil, listor och länkar till motsvarande HTML-element.
 2. I DailyEmotion kan du välja ”Skapa syntolkning med AI” i menyn Uppspelning medan en video spelas upp. Kommandot finns också i snabbmenyn för en video i sökresultaten, bland de senast visade videorna eller i favoriterna. Där kan du även spara videon eller transkribera ljudet.
 3. SonarTube och SonarMusic har rättats och uppdaterats så att uppspelning och nedladdning av ljud och video fungerar igen.
+4. Aktivera ”Flerspråkig transkribering” i inställningarna för Whisper för att upptäcka språkbyten i samma inspelning. Sonarpad kommer ihåg ditt val.
+5. I inställningarna för Whisper kan du välja dikteringsspråk. SonarPad kommer ihåg ditt val efter omstart och behåller det när du transkriberar en ljud- eller videofil på ett annat språk.
+6. Nu kan du välja en Microsoft-röst i inställningarna och när du skapar syntolkningar även om det inte går att uppdatera röstkatalogen online. Talsyntesen kräver fortfarande en internetanslutning.
 
 Version 0.9.36 – 2026-12-03
 

@@ -1,10 +1,13 @@
 # Changelog
 
-Version 0.9.37 – 2026-12-04
+Version 0.9.37 – 2026-12-12
 
 1. Ao guardar um ficheiro Markdown como HTML com «Guardar como», os títulos, o negrito, o itálico, as listas e as ligações são agora convertidos nos elementos HTML correspondentes.
 2. No DailyEmotion, pode escolher «Criar audiodescrição com IA» no menu Reprodução durante a reprodução de um vídeo ou no menu de contexto de um vídeo nos resultados da pesquisa, nos vídeos recentes ou nos favoritos. Nesse menu de contexto também pode guardar o vídeo ou transcrever o áudio.
 3. Corrigidos e atualizados o SonarTube e o SonarMusic para restaurar a reprodução e a transferência de áudio e vídeo.
+4. Nas opções do Whisper, pode ativar «Transcrição multilingue» para detetar mudanças de idioma na mesma gravação. O Sonarpad memoriza a sua escolha.
+5. Nas opções do Whisper, pode escolher o idioma do ditado. O SonarPad mantém a sua escolha após reiniciar e quando transcreve um ficheiro de áudio ou vídeo noutro idioma.
+6. Já pode escolher uma voz da Microsoft nas opções e ao criar audiodescrições, mesmo que a atualização do catálogo online falhe. A síntese de voz continua a exigir uma ligação à Internet.
 
 Version 0.9.36 – 2026-12-03
 

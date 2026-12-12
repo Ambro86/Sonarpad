@@ -458,10 +458,12 @@ fn test_project_voice(state: &WindowState) {
     );
 }
 
-fn load_project_voices(hwnd: HWND, engine: TtsEngine) {
+fn load_project_voices(hwnd: HWND, parent: HWND, engine: TtsEngine) {
+    let edge = (engine == TtsEngine::Edge)
+        .then(|| super::options_window::edge_voices_for_selection(parent));
     thread::spawn(move || {
         let result = match engine {
-            TtsEngine::Edge => crate::app_windows::options_window::fetch_voice_list(),
+            TtsEngine::Edge => Ok(edge.unwrap_or_default()),
             TtsEngine::Sapi5 => crate::sapi5_engine::list_sapi_voices(),
             TtsEngine::Sapi4 => Ok(crate::sapi4_engine::get_voices()),
             TtsEngine::Google => Ok(crate::google_tts::installed_voices()),
@@ -580,7 +582,7 @@ fn restore_project_voice_selection(hwnd: HWND, state: &mut WindowState) {
             EnableWindow(state.test_voice_button, false);
         }
         set_text(state.status, &labels(state.language).loading_voices);
-        load_project_voices(hwnd, state.project.tts_engine);
+        load_project_voices(hwnd, state.parent, state.project.tts_engine);
         return;
     }
     if let Some(index) = state.voices.iter().position(|voice| {
@@ -3291,7 +3293,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     state_ptr as isize,
                 );
                 set_text(status, &labels.loading_voices);
-                load_project_voices(hwnd, project_engine);
+                load_project_voices(hwnd, parent, project_engine);
                 SetFocus(list);
                 LRESULT(0)
             }
@@ -3384,7 +3386,11 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                         EnableWindow(state.voice_combo, false);
                         EnableWindow(state.test_voice_button, false);
                         set_text(state.status, &labels(state.language).loading_voices);
-                        load_project_voices(hwnd, engine_from_combo(state.engine_combo));
+                        load_project_voices(
+                            hwnd,
+                            state.parent,
+                            engine_from_combo(state.engine_combo),
+                        );
                     }
                     ID_TEST_VOICE if !state.running => {
                         stop_preview(state);

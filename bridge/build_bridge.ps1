@@ -11,14 +11,15 @@ $resolvedOutDir = Join-Path $scriptDir $OutDir
 $launcherArgs = if ($Python -ieq "py") { @("-$PythonVersion") } else { @() }
 
 & $Python @launcherArgs -m pip install --upgrade pip
-& $Python @launcherArgs -m pip install "faster-whisper==1.2.1" pyinstaller
+# Faster-Whisper 1.2.1 uses av.open(metadata_errors=...), removed in newer PyAV.
+& $Python @launcherArgs -m pip install "faster-whisper==1.2.1" "av==16.1.0" pyinstaller
 
 & $Python @launcherArgs -m PyInstaller `
     --noconfirm `
     --clean `
     --onefile `
-    --name faster_whisper_bridge `
+    --name faster_whisper_bridge_v3 `
     --distpath $resolvedOutDir `
     $bridgeScript
 
-Write-Host "Bridge built in $resolvedOutDir\\faster_whisper_bridge.exe"
+Write-Host "Bridge built in $resolvedOutDir\faster_whisper_bridge_v3.exe"

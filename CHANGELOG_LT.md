@@ -1,10 +1,13 @@
 # Pakeitimų žurnalas
 
-Version 0.9.37 – 2026-12-04
+Version 0.9.37 – 2026-12-12
 
 1. Kai naudodami komandą „Įrašyti kaip“ įrašote „Markdown“ failą HTML formatu, antraštės, pusjuodis ir pasvirasis tekstas, sąrašai ir nuorodos dabar paverčiami atitinkamais HTML elementais.
 2. Kai „DailyEmotion“ leidžiamas vaizdo įrašas, meniu „Atkūrimas“ galite pasirinkti „Kurti garsinį vaizdavimą naudojant DI“. Šią komandą taip pat rasite vaizdo įrašo kontekstiniame meniu paieškos rezultatuose, naujausių ar mėgstamų įrašų sąraše. Iš to paties meniu galite išsaugoti vaizdo įrašą arba perrašyti jo garso takelį į tekstą.
 3. Pataisyti ir atnaujinti „SonarTube“ ir „SonarMusic“, kad vėl veiktų garso ir vaizdo atkūrimas bei atsisiuntimas.
+4. „Whisper“ nuostatose galite įjungti parinktį „Daugiakalbė transkripcija“, kad būtų atpažįstami kalbos pokyčiai tame pačiame įraše. „Sonarpad“ įsimena jūsų pasirinkimą.
+5. „Whisper“ nuostatose galite pasirinkti diktavimo kalbą. „SonarPad“ įsimena jūsų pasirinkimą net paleidus programą iš naujo ir jo nekeičia, kai transkribuojate garso ar vaizdo įrašą kita kalba.
+6. Dabar „Microsoft“ balsą galite pasirinkti nuostatose ir kurdami garsinius aprašymus net jei nepavyksta atnaujinti internetinio katalogo. Kalbai sintezuoti vis tiek reikia interneto ryšio.
 
 Version 0.9.36 – 2026-12-03
 

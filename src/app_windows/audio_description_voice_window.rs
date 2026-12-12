@@ -296,14 +296,16 @@ fn set_voice_status(hwnd: HWND, text: &str) {
 }
 
 fn update_voice_controls(hwnd: HWND, data: &DialogData) {
-    let loading = data.pending[engine_index(selected_engine(hwnd))];
-    let ready = !loading && !selected_voice(hwnd).is_empty();
+    let engine = selected_engine(hwnd);
+    let loading = data.pending[engine_index(engine)];
+    let available = !loading || (engine == TtsEngine::Edge && !data.sources.edge.is_empty());
+    let ready = available && !selected_voice(hwnd).is_empty();
     unsafe {
         EnableWindow(GetDlgItem(hwnd, ID_REFRESH), !loading);
-        EnableWindow(GetDlgItem(hwnd, ID_VOICE), !loading);
+        EnableWindow(GetDlgItem(hwnd, ID_VOICE), available);
         EnableWindow(
             GetDlgItem(hwnd, ID_LANGUAGE),
-            !loading && selected_engine(hwnd) == TtsEngine::Edge,
+            available && engine == TtsEngine::Edge,
         );
         EnableWindow(GetDlgItem(hwnd, ID_OK), ready);
         EnableWindow(GetDlgItem(hwnd, ID_TEST), ready);
@@ -318,6 +320,9 @@ fn request_voices(hwnd: HWND, force: bool) {
     let data = unsafe { &mut *pointer };
     let engine = selected_engine(hwnd);
     let index = engine_index(engine);
+    if engine == TtsEngine::Edge {
+        ensure_edge_selection(hwnd, data);
+    }
     if data.pending[index] {
         set_voice_status(
             hwnd,
@@ -352,11 +357,32 @@ fn request_voices(hwnd: HWND, force: bool) {
     update_voice_controls(hwnd, data);
 }
 
+fn ensure_edge_selection(hwnd: HWND, data: &mut DialogData) {
+    if data.sources.edge.is_empty() {
+        data.sources.edge = super::options_window::edge_voices_for_selection(data.main_parent);
+        update_voice_languages(data);
+        fill_language_combo(hwnd, data);
+        fill_voice_combo(hwnd, &data.default.voice);
+    }
+}
+
 fn complete_voice_loads(hwnd: HWND, data: &mut DialogData) {
     let results = std::mem::take(&mut *data.completed.lock().unwrap_or_else(|e| e.into_inner()));
     for (engine, result) in results {
         let preferred = selected_voice(hwnd);
         data.pending[engine_index(engine)] = false;
+        if engine == TtsEngine::Edge && !matches!(&result, Ok(voices) if !voices.is_empty()) {
+            crate::log_debug(&format!(
+                "Edge voices: audio description refresh failed, keeping local catalog ({})",
+                result.as_ref().err().map(String::as_str).unwrap_or("empty")
+            ));
+            if engine == selected_engine(hwnd) {
+                ensure_edge_selection(hwnd, data);
+                set_voice_status(hwnd, "");
+                update_voice_controls(hwnd, data);
+            }
+            continue;
+        }
         let error = match result {
             Ok(voices) if !voices.is_empty() => {
                 crate::log_debug(&format!(
@@ -1162,12 +1188,12 @@ mod tests {
             );
             assert_ne!(hwnd.0, 0);
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, &mut data as *mut _ as isize);
-            for id in [ID_ENGINE, ID_LANGUAGE, ID_VOICE] {
+            for id in [ID_ENGINE, ID_LANGUAGE, ID_VOICE, ID_RATE] {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     WC_COMBOBOXW,
                     PCWSTR::null(),
-                    WS_CHILD | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
+                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
                     0,
                     0,
                     200,
@@ -1217,6 +1243,23 @@ mod tests {
             assert_eq!(selected_voice(hwnd), "it-IT-IsabellaNeural");
             assert!(!data.pending[0]);
 
+            data.pending[0] = true;
+            update_voice_controls(hwnd, &data);
+            assert!(
+                windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(GetDlgItem(
+                    hwnd, ID_VOICE
+                ))
+                .as_bool()
+            );
+            data.completed
+                .lock()
+                .unwrap()
+                .push((TtsEngine::Edge, Ok(vec![])));
+            complete_voice_loads(hwnd, &mut data);
+            assert_eq!(selected_voice(hwnd), "it-IT-IsabellaNeural");
+            assert_eq!(data.sources.edge.len(), 1);
+
+            data.default.voice = "en-US-AvaNeural".into();
             data.sources.edge.clear();
             fill_voice_combo(hwnd, "");
             data.pending[0] = true;
@@ -1225,9 +1268,20 @@ mod tests {
                 .unwrap()
                 .push((TtsEngine::Edge, Err("offline".into())));
             complete_voice_loads(hwnd, &mut data);
-            assert!(selected_voice(hwnd).is_empty());
+            assert_eq!(selected_voice(hwnd), "en-US-AvaNeural");
+            assert!(data.voice_languages.iter().any(|code| code == "en"));
+            for (from, to) in [
+                (ID_ENGINE, ID_LANGUAGE),
+                (ID_LANGUAGE, ID_VOICE),
+                (ID_VOICE, ID_RATE),
+            ] {
+                assert_eq!(
+                    crate::get_next_dlg_tab_item_safe(hwnd, GetDlgItem(hwnd, from), false),
+                    GetDlgItem(hwnd, to)
+                );
+            }
             assert!(
-                !windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(GetDlgItem(
+                windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(GetDlgItem(
                     hwnd, ID_OK
                 ))
                 .as_bool()
@@ -1239,9 +1293,10 @@ mod tests {
                 .as_bool()
             );
             assert!(
-                windows::Win32::UI::WindowsAndMessaging::GetWindowTextLengthW(GetDlgItem(
-                    hwnd, ID_STATUS
-                )) > 0
+                windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(GetDlgItem(
+                    hwnd, ID_VOICE
+                ))
+                .as_bool()
             );
 
             data.pending[0] = true;

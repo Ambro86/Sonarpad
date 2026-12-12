@@ -591,7 +591,7 @@ class AudioDescriptionProjectWindowAccessibilityTests(unittest.TestCase):
             command.index('ID_ENGINE if notification == CBN_SELCHANGE'):
             command.index('ID_TEST_VOICE if !state.running')
         ]
-        self.assertIn('load_project_voices(hwnd, engine_from_combo(state.engine_combo))', engine_branch)
+        self.assertRegex(engine_branch, r'load_project_voices\(\s*hwnd,\s*state.parent,\s*engine_from_combo\(state.engine_combo\),?\s*\)')
         self.assertNotIn('start_voice_change', engine_branch)
         self.assertIn('EnableWindow(state.voice_combo, false)', engine_branch)
         self.assertIn('EnableWindow(state.test_voice_button, false)', engine_branch)
@@ -612,7 +612,8 @@ class AudioDescriptionProjectWindowAccessibilityTests(unittest.TestCase):
         self.assertIn('"options.engine.sapi4"', create)
         self.assertIn('"options.engine.google"', create)
         self.assertIn('let project_engine = state.project.tts_engine;', create)
-        self.assertIn('load_project_voices(hwnd, project_engine);', create)
+        self.assertIn('load_project_voices(hwnd, parent, project_engine);', create)
+        self.assertIn('edge_voices_for_selection(parent)', loader)
 
     def test_successful_apply_shows_modified_audio_description_dialog(self):
         apply_done = PROJECT[

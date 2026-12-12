@@ -1,10 +1,13 @@
 # Nhật ký thay đổi
 
-Version 0.9.37 – 2026-12-04
+Version 0.9.37 – 2026-12-12
 
 1. Khi bạn dùng lệnh “Lưu thành” để lưu tệp Markdown dưới dạng HTML, các tiêu đề, chữ đậm, chữ nghiêng, danh sách và liên kết giờ đây được chuyển thành các phần tử HTML tương ứng.
 2. Trong DailyEmotion, bạn có thể chọn “Tạo thuyết minh hình ảnh bằng AI” từ trình đơn Phát lại khi đang phát video, hoặc từ trình đơn ngữ cảnh của video trong kết quả tìm kiếm, danh sách video gần đây hay mục yêu thích. Từ trình đơn ngữ cảnh này, bạn cũng có thể lưu video hoặc chuyển âm thanh của video thành văn bản.
 3. Đã sửa lỗi và cập nhật SonarTube và SonarMusic để khôi phục tính năng phát và tải xuống âm thanh, video.
+4. Bật “Phiên âm đa ngôn ngữ” trong phần cài đặt Whisper để phát hiện khi ngôn ngữ thay đổi trong cùng một bản ghi. Sonarpad ghi nhớ lựa chọn của bạn.
+5. Bạn có thể chọn ngôn ngữ đọc chính tả trong phần cài đặt Whisper. SonarPad ghi nhớ lựa chọn này sau khi khởi động lại và giữ nguyên khi bạn phiên âm tệp âm thanh hoặc video bằng ngôn ngữ khác.
+6. Giờ đây, bạn có thể chọn giọng Microsoft trong phần cài đặt và khi tạo mô tả âm thanh ngay cả khi không cập nhật được danh mục trực tuyến. Tính năng tổng hợp giọng nói vẫn cần kết nối Internet.
 
 Version 0.9.36 – 2026-12-03
 

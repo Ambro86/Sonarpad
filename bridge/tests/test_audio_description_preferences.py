@@ -38,7 +38,8 @@ class AudioDescriptionPreferenceTests(unittest.TestCase):
         self.assertIn("audio_description_save_project", WINDOW)
         self.assertIn("audio_description_delete_video_after", WINDOW)
         self.assertIn("preferred_voice: tts_voice", WINDOW)
-        self.assertIn("load_voices(hwnd, tts_engine);", WINDOW)
+        self.assertIn("load_voices(hwnd, parent, tts_engine);", WINDOW)
+        self.assertIn("edge_voices_for_selection(parent)", WINDOW)
 
     def test_preferences_are_saved_on_each_user_selection(self):
         self.assertIn("fn persist_audio_description_preferences", WINDOW)

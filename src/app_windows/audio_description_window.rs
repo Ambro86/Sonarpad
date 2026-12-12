@@ -2006,10 +2006,12 @@ fn selected_verbosity(combo: HWND) -> AudioDescriptionVerbosity {
     }
 }
 
-fn load_voices(hwnd: HWND, engine: TtsEngine) {
+fn load_voices(hwnd: HWND, parent: HWND, engine: TtsEngine) {
+    let edge = (engine == TtsEngine::Edge)
+        .then(|| super::options_window::edge_voices_for_selection(parent));
     thread::spawn(move || {
         let result = match engine {
-            TtsEngine::Edge => crate::app_windows::options_window::fetch_voice_list(),
+            TtsEngine::Edge => Ok(edge.unwrap_or_default()),
             TtsEngine::Sapi5 => crate::sapi5_engine::list_sapi_voices(),
             TtsEngine::Sapi4 => Ok(crate::sapi4_engine::get_voices()),
             TtsEngine::Google => Ok(crate::google_tts::installed_voices()),
@@ -4276,7 +4278,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     refresh_sonarpad_balance(hwnd, &*state_pointer);
                 }
                 set_text(status, &labels.loading_voices);
-                load_voices(hwnd, tts_engine);
+                load_voices(hwnd, parent, tts_engine);
                 if !using_sonarpad_ai(&*state_pointer)
                     && !get_text((*state_pointer).gemini_api_key_edit)
                         .trim()
@@ -4450,7 +4452,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                         EnableWindow(state.voice_combo, false);
                         persist_audio_description_preferences(state);
                         set_text(state.status, &labels.loading_voices);
-                        load_voices(hwnd, engine_from_combo(state.engine_combo));
+                        load_voices(hwnd, state.parent, engine_from_combo(state.engine_combo));
                     }
                     ID_LANGUAGE if notification == CBN_SELCHANGE => {
                         state.preferred_voice.clear();
@@ -5488,7 +5490,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     state.voices.clear();
                     state.voices_engine = None;
                     SendMessageW(state.voice_combo, CB_RESETCONTENT, WPARAM(0), LPARAM(0));
-                    load_voices(hwnd, resume.tts_engine);
+                    load_voices(hwnd, state.parent, resume.tts_engine);
                     refill_gemini_model_combo(
                         state.gemini_model_combo,
                         combo_items(state.gemini_model_combo),

@@ -1013,6 +1013,10 @@ pub struct AppSettings {
     #[serde(default)]
     pub whisper_audio_language: String,
     #[serde(default)]
+    pub dictation_language: String,
+    #[serde(default)]
+    pub whisper_multilingual: bool,
+    #[serde(default)]
     pub whisper_include_timestamps: bool,
     pub last_seen_changelog_version: String,
     pub favorite_voices: Vec<FavoriteVoice>,
@@ -1560,6 +1564,8 @@ impl Default for AppSettings {
             whisper_cuda_enabled: false,
             libra_cuda_enabled: false,
             whisper_audio_language: String::new(),
+            dictation_language: String::new(),
+            whisper_multilingual: false,
             whisper_include_timestamps: false,
             last_seen_changelog_version: String::new(),
             favorite_voices: Vec::new(),
@@ -4493,6 +4499,48 @@ pub fn record_explicit_cloud_deletions(before: &AppSettings, after: &AppSettings
 #[allow(clippy::expect_used)]
 mod settings_storage_tests {
     use super::*;
+
+    #[test]
+    fn dictation_language_is_independent_after_upgrade_and_restart() {
+        let mut old = serde_json::to_value(AppSettings::default()).expect("serialize defaults");
+        old.as_object_mut()
+            .expect("settings object")
+            .remove("dictation_language");
+        old["language"] = "en".into();
+        old["whisper_audio_language"] = "tr".into();
+        let mut settings: AppSettings = serde_json::from_value(old).expect("pre-upgrade settings");
+        assert_eq!(crate::dictation_language(&settings), "en");
+        assert_eq!(settings.whisper_audio_language, "tr");
+
+        settings.dictation_language = "it".into();
+        settings.whisper_audio_language = "de".into();
+        for enabled in [false, true] {
+            settings.whisper_multilingual = enabled;
+            let saved = serde_json::to_vec(&settings).expect("save settings");
+            settings = serde_json::from_slice(&saved).expect("reload settings");
+            assert_eq!(crate::dictation_language(&settings), "it");
+            assert_eq!(settings.whisper_audio_language, "de");
+        }
+    }
+
+    #[test]
+    fn whisper_multilingual_preserves_manual_language_across_upgrades_and_restarts() {
+        let mut old = serde_json::to_value(AppSettings::default()).expect("serialize defaults");
+        assert_eq!(old["whisper_multilingual"], false);
+        old.as_object_mut()
+            .expect("settings object")
+            .remove("whisper_multilingual");
+        old["whisper_audio_language"] = "tr".into();
+        let mut settings: AppSettings = serde_json::from_value(old).expect("pre-upgrade settings");
+        assert!(!settings.whisper_multilingual);
+        for enabled in [true, false] {
+            settings.whisper_multilingual = enabled;
+            let saved = serde_json::to_vec(&settings).expect("save settings");
+            settings = serde_json::from_slice(&saved).expect("reload settings");
+            assert_eq!(settings.whisper_multilingual, enabled);
+            assert_eq!(settings.whisper_audio_language, "tr");
+        }
+    }
 
     fn fixture(name: &str) -> PathBuf {
         let dir = settings_dir().join(name);

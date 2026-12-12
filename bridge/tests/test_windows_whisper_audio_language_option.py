@@ -1,9 +1,14 @@
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "bridge"))
+import faster_whisper_bridge as whisper
 
 
 class WindowsWhisperAudioLanguageOptionTests(unittest.TestCase):
@@ -22,6 +27,9 @@ class WindowsWhisperAudioLanguageOptionTests(unittest.TestCase):
         self.assertIn("WC_COMBOBOXW", source)
         self.assertIn("CBS_DROPDOWNLIST", source)
         self.assertIn("settings.whisper_audio_language =", source)
+        self.assertIn("label_dictation_language", source)
+        self.assertIn("combo_dictation_language", source)
+        self.assertIn("settings.dictation_language =", source)
         self.assertNotIn("whisper_keep_original_language", source)
         self.assertIn("for code in TRANSCRIPTION_LANGUAGES", source)
         bridge = (ROOT / "src/tools/faster_whisper_bridge.rs").read_text(encoding="utf-8")
@@ -34,15 +42,33 @@ class WindowsWhisperAudioLanguageOptionTests(unittest.TestCase):
             for code in codes:
                 self.assertTrue(labels.get(f"voice.lang.{code}"), (path.name, code))
 
-    def test_media_folder_and_dictation_force_selected_language(self):
-        source = (ROOT / "src" / "main.rs").read_text(encoding="utf-8")
-        self.assertNotIn("whisper_keep_original_language", source)
-        self.assertGreaterEqual(
-            source.count("whisper_audio_language_from_setting("),
-            4,
-        )
-        self.assertGreaterEqual(source.count("let forced_language = Some("), 2)
-        self.assertIn("Some(whisper_audio_language_from_setting(", source)
+    def test_multilingual_recording_does_not_affect_next_fixed_language_request(self):
+        model = Mock()
+        model.transcribe.return_value = ([], SimpleNamespace(language="en"))
+        with patch.object(whisper, "audio_duration_seconds", return_value=15):
+            whisper.transcribe_input(model, __file__, "", False, multilingual=True)
+            whisper.transcribe_input(model, __file__, "tr", False)
+        first, second = model.transcribe.call_args_list
+        self.assertIsNone(first.kwargs["language"])
+        self.assertTrue(first.kwargs["multilingual"])
+        self.assertEqual(second.kwargs["language"], "tr")
+        self.assertFalse(second.kwargs["multilingual"])
+
+    def test_long_recording_keeps_detecting_languages_after_first_chunk(self):
+        model = Mock()
+        model.transcribe.side_effect = [
+            ([SimpleNamespace(text=text, start=1, end=2)], SimpleNamespace(language=lang))
+            for text, lang in [("Merhaba", "tr"), ("Hello", "en")]
+        ]
+        chunk = SimpleNamespace(shape=(900 * whisper.WHISPER_SAMPLE_RATE,))
+        with patch.object(whisper, "audio_duration_seconds", return_value=1800), \
+             patch.object(whisper, "iter_resampled_audio_chunks", return_value=[(chunk, 0), (chunk, 900)]), \
+             patch("builtins.print"):
+            result = whisper.transcribe_input(model, __file__, "", True, multilingual=True)
+        self.assertEqual(result["text"], "[00:01] Merhaba\n[15:01] Hello")
+        for call in model.transcribe.call_args_list:
+            self.assertTrue(call.kwargs["multilingual"])
+            self.assertIsNone(call.kwargs["language"])
 
     def test_every_interface_language_has_audio_language_label(self):
         files = sorted((ROOT / "i18n").glob("*.json"))
@@ -50,6 +76,10 @@ class WindowsWhisperAudioLanguageOptionTests(unittest.TestCase):
         for path in files:
             data = json.loads(path.read_text(encoding="utf-8"))
             self.assertIn("options.label.whisper_audio_language", data, path.name)
+            self.assertTrue(data.get("options.label.dictation_language"), path.name)
+            self.assertNotEqual(data["options.label.dictation_language"],
+                                data["options.label.whisper_audio_language"], path.name)
+            self.assertTrue(data.get("options.label.whisper_multilingual"), path.name)
             self.assertNotIn("options.label.whisper_keep_original_language", data, path.name)
 
 

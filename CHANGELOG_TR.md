@@ -1,10 +1,13 @@
 # Değişiklik günlüğü
 
-Sürüm 0.9.37 – 2026-12-04
+Sürüm 0.9.37 – 2026-12-12
 
 1. Bir Markdown dosyasını “Farklı kaydet” ile HTML olarak kaydettiğinizde başlıklar, kalın ve italik metinler, listeler ve bağlantılar artık karşılık gelen HTML öğelerine dönüştürülür.
 2. DailyEmotion’da bir video oynatılırken “Oynatma” menüsünden “IA ile sesli açıklama oluşturun” komutunu seçebilirsiniz. Bu komut arama sonuçlarındaki, son izlenenlerdeki ve favorilerdeki videoların bağlam menüsünde de bulunur. Aynı menüden videoyu kaydedebilir veya sesini metne dönüştürebilirsiniz.
 3. Ses ve video oynatma ve indirme işlevlerinin yeniden çalışması için SonarTube ve SonarMusic düzeltildi ve güncellendi.
+4. Aynı kayıttaki dil değişikliklerini algılamak için Whisper ayarlarında “Çok dilli transkripsiyon” seçeneğini etkinleştirebilirsiniz. Sonarpad seçiminizi hatırlar.
+5. Whisper ayarlarından dikte dilini seçebilirsiniz. SonarPad yeniden başlatıldığında da seçiminizi hatırlar. Başka bir dildeki ses veya video dosyasını yazıya döktüğünüzde dikte dili değişmez.
+6. Çevrimiçi katalog güncellenemese bile artık ayarlarda ve sesli betimleme oluştururken bir Microsoft sesi seçebilirsiniz. Seslendirme için hâlâ internet bağlantısı gerekir.
 
 Sürüm 0.9.36 – 2026-12-03
 

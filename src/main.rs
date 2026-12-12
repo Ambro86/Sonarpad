@@ -9361,9 +9361,13 @@ pub(crate) fn start_whisper_transcription_for_la7_context(
     queue_context_whisper_transcription(hwnd, PathBuf::from(media_url), media_title, false, true);
 }
 
-fn choose_whisper_audio_language(hwnd: HWND, language: Language) -> Option<&'static str> {
+// Outer None cancels the operation. Inner None lets Whisper switch languages.
+fn choose_whisper_audio_language(hwnd: HWND, language: Language) -> Option<Option<&'static str>> {
     use crate::tools::faster_whisper_bridge::{TRANSCRIPTION_LANGUAGES, selected_language};
 
+    if with_state(hwnd, |state| state.settings.whisper_multilingual)? {
+        return Some(None);
+    }
     let current = with_state(hwnd, |state| {
         selected_language(&state.settings.whisper_audio_language, language)
     })?;
@@ -9394,7 +9398,7 @@ fn choose_whisper_audio_language(hwnd: HWND, language: Language) -> Option<&'sta
     {
         settings::save_settings(snapshot);
     }
-    Some(code)
+    Some(Some(whisper_audio_language_from_setting(code, language)))
 }
 
 fn start_whisper_transcription_with_media(
@@ -9448,7 +9452,7 @@ fn start_whisper_transcription_with_media(
         return;
     };
 
-    let Some(whisper_audio_language) = choose_whisper_audio_language(hwnd, language) else {
+    let Some(forced_language) = choose_whisper_audio_language(hwnd, language) else {
         return;
     };
 
@@ -9545,10 +9549,6 @@ fn start_whisper_transcription_with_media(
                 LPARAM(0),
             );
             screen_reader_speak(&i18n::tr(language, "whisper.status.transcribing"));
-            let forced_language = Some(whisper_audio_language_from_setting(
-                whisper_audio_language,
-                language,
-            ));
             let mut download_progress_last = -1;
             let bridge_download_progress_callback: Box<dyn FnMut(i32) + Send> =
                 Box::new(move |pct| {
@@ -9727,7 +9727,7 @@ fn start_whisper_folder_transcription(hwnd: HWND) {
         return;
     }
 
-    let Some(whisper_audio_language) = choose_whisper_audio_language(hwnd, language) else {
+    let Some(forced_language) = choose_whisper_audio_language(hwnd, language) else {
         return;
     };
 
@@ -9759,10 +9759,6 @@ fn start_whisper_folder_transcription(hwnd: HWND) {
     std::thread::spawn(move || {
         let result = (|| -> Result<WhisperTranscriptionResult, String> {
             let model = map_profile_to_bridge_model(whisper_profile);
-            let forced_language = Some(whisper_audio_language_from_setting(
-                whisper_audio_language,
-                language,
-            ));
             let total = files.len();
             let mut full_text = String::new();
 
@@ -10182,6 +10178,10 @@ fn start_dictation_recorder_from_state(
     crate::tools::dictation::start_recording(&config)
 }
 
+fn dictation_language(settings: &AppSettings) -> &'static str {
+    whisper_audio_language_from_setting(&settings.dictation_language, settings.language)
+}
+
 fn toggle_voice_dictation(hwnd: HWND) {
     let language = with_state(hwnd, |state| state.settings.language).unwrap_or_default();
     let recording = with_state(hwnd, |state| state.dictation_recorder.is_some()).unwrap_or(false);
@@ -10210,10 +10210,7 @@ fn toggle_voice_dictation(hwnd: HWND) {
                     .map(map_profile_to_bridge_model)
                     .unwrap_or(BridgeModel::Small),
                 state.settings.whisper_cuda_enabled,
-                Some(whisper_audio_language_from_setting(
-                    &state.settings.whisper_audio_language,
-                    state.settings.language,
-                )),
+                Some(dictation_language(&state.settings)),
                 cancel,
                 state.dictation_session_id,
             )
@@ -11131,6 +11128,7 @@ pub(crate) struct AppState {
     tts_automatic_bookmark_position: Option<(HWND, String, i32)>,
     tts_sentence_nav_anchor: Option<(HWND, i32)>,
     edge_voices: Vec<VoiceInfo>,
+    edge_voice_refresh_started: bool,
     sapi_voices: Vec<VoiceInfo>,
 
     audiobook_progress: HWND,
@@ -13405,7 +13403,8 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                     tts_pending_start_pos: None,
                     tts_automatic_bookmark_position: None,
                     tts_sentence_nav_anchor: None,
-                    edge_voices: Vec::new(),
+                    edge_voices: app_windows::options_window::bundled_edge_voices(),
+                    edge_voice_refresh_started: false,
                     sapi_voices: Vec::new(),
 
                     audiobook_progress: HWND(0),

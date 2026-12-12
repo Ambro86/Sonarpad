@@ -15,17 +15,17 @@ use std::{fs, io::Write};
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-#[cfg(debug_assertions)]
 const BRIDGE_FILE_NAME: &str = "faster_whisper_bridge.exe";
 const BRIDGE_CACHE_FILE_NAME: &str = "faster_whisper_bridge_v2.exe";
+const MULTILINGUAL_BRIDGE: &str = "faster_whisper_bridge_v3.exe";
 const BRIDGE_MIN_VALID_SIZE_BYTES: u64 = 1_000_000;
 const CUDA_PACKAGE_FILE_NAME: &str = "whisper-cuda-runtime-win64-cu12.zip";
 const DICTATION_WORKER_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const DICTATION_WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const MIN_SHARED_WORKER_RAM_BYTES: u64 = 4 * 1024 * 1024 * 1024;
-const BRIDGE_DOWNLOAD_URLS: [&str; 2] = [
-    "https://github.com/Ambro86/Sonarpad-Tools/releases/download/0.7/faster_whisper_bridge.exe",
-    "https://github.com/Ambro86/Sonarpad-Tools/releases/download/v0.7/faster_whisper_bridge.exe",
+const BRIDGE_DOWNLOAD_BASES: [&str; 2] = [
+    "https://github.com/Ambro86/Sonarpad-Tools/releases/download/0.7",
+    "https://github.com/Ambro86/Sonarpad-Tools/releases/download/v0.7",
 ];
 const CUDA_PACKAGE_URLS: [&str; 2] = [
     "https://github.com/Ambro86/Sonarpad-Tools/releases/download/0.7/whisper-cuda-runtime-win64-cu12.zip",
@@ -53,6 +53,8 @@ impl BridgeModel {
 #[derive(Deserialize)]
 struct BridgeOutput {
     #[serde(default)]
+    bridge_version: u32,
+    #[serde(default)]
     ok: bool,
     #[serde(default)]
     ready: bool,
@@ -74,6 +76,7 @@ struct DictationWorkerConfig {
 }
 
 struct DictationBridgeWorker {
+    bridge_version: u32,
     child: Child,
     stdin: ChildStdin,
     line_rx: mpsc::Receiver<String>,
@@ -354,6 +357,7 @@ pub fn prewarm_shared_worker(model: BridgeModel, use_cuda_runtime: bool) {
         match start_dictation_bridge_worker(
             model,
             use_cuda_runtime,
+            false,
             &cancel,
             &mut no_download_progress,
         ) {
@@ -508,12 +512,6 @@ fn strip_hallucinations(text: &str) -> String {
         .join("\n")
 }
 
-fn bridge_install_path() -> PathBuf {
-    crate::settings::settings_dir()
-        .join("tools")
-        .join(BRIDGE_CACHE_FILE_NAME)
-}
-
 pub(crate) fn cuda_runtime_dir() -> PathBuf {
     crate::settings::settings_dir().join("tools").join("cuda")
 }
@@ -656,9 +654,15 @@ fn download_bridge_binary(
     download_progress: &mut Option<Box<dyn FnMut(i32) + Send>>,
 ) -> Result<(), String> {
     let mut last_err = String::new();
-    for url in BRIDGE_DOWNLOAD_URLS {
+    let asset = if target_path.ends_with(MULTILINGUAL_BRIDGE) {
+        MULTILINGUAL_BRIDGE
+    } else {
+        BRIDGE_FILE_NAME
+    };
+    for base in BRIDGE_DOWNLOAD_BASES {
+        let url = format!("{base}/{asset}");
         crate::log_debug(&format!("Transcription: downloading bridge from {}", url));
-        match download_bridge_binary_from_url(url, target_path, cancel, download_progress) {
+        match download_bridge_binary_from_url(&url, target_path, cancel, download_progress) {
             Ok(()) => match is_valid_bridge_exe(target_path) {
                 Ok(true) => return Ok(()),
                 Ok(false) => {
@@ -690,12 +694,14 @@ fn download_bridge_binary(
 fn ensure_bridge_binary(
     cancel: &Arc<AtomicBool>,
     download_progress: &mut Option<Box<dyn FnMut(i32) + Send>>,
+    multilingual: bool,
 ) -> Result<PathBuf, String> {
     #[cfg(debug_assertions)]
     {
         for candidate in repo_dll_dir_candidates()
             .into_iter()
-            .map(|dir| dir.join(BRIDGE_FILE_NAME))
+            .flat_map(|dir| [dir.join(MULTILINGUAL_BRIDGE), dir.join(BRIDGE_FILE_NAME)])
+            .filter(|path| !multilingual || path.ends_with(MULTILINGUAL_BRIDGE))
         {
             if candidate.is_file() {
                 match is_valid_bridge_exe(&candidate) {
@@ -724,7 +730,14 @@ fn ensure_bridge_binary(
         }
     }
 
-    let bridge_path = bridge_install_path();
+    // Keep v2 installations usable until multilingual mode is requested.
+    let tools = crate::settings::settings_dir().join("tools");
+    let v3 = tools.join(MULTILINGUAL_BRIDGE);
+    let bridge_path = if multilingual || v3.is_file() {
+        v3
+    } else {
+        tools.join(BRIDGE_CACHE_FILE_NAME)
+    };
     if bridge_path.exists() {
         match is_valid_bridge_exe(&bridge_path) {
             Ok(true) => {
@@ -889,6 +902,8 @@ fn spawn_bridge_process(
     if let Some(language) = language {
         args.push("--language".to_string());
         args.push(language.to_string());
+    } else {
+        args.push("--multilingual".to_string());
     }
     if include_timestamps {
         args.push("--timestamps".to_string());
@@ -980,7 +995,7 @@ fn select_and_spawn_bridge(
     use_cuda_runtime: bool,
 ) -> Result<std::process::Child, String> {
     let work_dir = crate::settings::settings_dir();
-    let bridge_path = ensure_bridge_binary(cancel, bridge_download_progress)?;
+    let bridge_path = ensure_bridge_binary(cancel, bridge_download_progress, language.is_none())?;
     let cuda_dir = if use_cuda_runtime {
         Some(ensure_cuda_runtime(cancel)?)
     } else {
@@ -1000,12 +1015,13 @@ fn select_and_spawn_bridge(
 fn start_dictation_bridge_worker(
     model: BridgeModel,
     use_cuda_runtime: bool,
+    multilingual: bool,
     cancel: &Arc<AtomicBool>,
     bridge_download_progress: &mut Option<Box<dyn FnMut(i32) + Send>>,
 ) -> Result<DictationBridgeWorker, String> {
     ensure_dictation_worker_watcher();
     let work_dir = crate::settings::settings_dir();
-    let bridge_path = ensure_bridge_binary(cancel, bridge_download_progress)?;
+    let bridge_path = ensure_bridge_binary(cancel, bridge_download_progress, multilingual)?;
     let cuda_dir = if use_cuda_runtime {
         Some(ensure_cuda_runtime(cancel)?)
     } else {
@@ -1043,6 +1059,7 @@ fn start_dictation_bridge_worker(
                 {
                     crate::log_debug("Dictation bridge worker: ready");
                     return Ok(DictationBridgeWorker {
+                        bridge_version: parsed.bridge_version,
                         child,
                         stdin,
                         line_rx,
@@ -1293,7 +1310,8 @@ pub fn transcribe_wav_with_shared_worker(
                 true
             }
         };
-        stale_worker = wrong_config || exited;
+        // A prewarmed dictation worker may still be using the v2 protocol.
+        stale_worker = wrong_config || exited || (language.is_none() && worker.bridge_version < 3);
     }
 
     if stale_worker
@@ -1309,6 +1327,7 @@ pub fn transcribe_wav_with_shared_worker(
         match start_dictation_bridge_worker(
             model,
             use_cuda_runtime,
+            language.is_none(),
             cancel,
             &mut progress_callbacks.download,
         ) {
@@ -1343,6 +1362,7 @@ pub fn transcribe_wav_with_shared_worker(
         "command": "transcribe",
         "input": wav_path.display().to_string(),
         "language": language.unwrap_or(""),
+        "multilingual": language.is_none(),
         "timestamps": include_timestamps,
     });
     let request_line = json_line_ascii(&request);

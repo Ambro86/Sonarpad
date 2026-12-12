@@ -6,7 +6,7 @@ import sys
 import wave
 
 
-BRIDGE_PROTOCOL_VERSION = 2
+BRIDGE_PROTOCOL_VERSION = 3
 LONG_AUDIO_THRESHOLD_SECONDS = 30 * 60
 LONG_AUDIO_CHUNK_SECONDS = 15 * 60
 WHISPER_SAMPLE_RATE = 16000
@@ -232,7 +232,7 @@ def append_transcribed_segments(
     return last_progress
 
 
-def transcribe_long_input(model, input_path, language, timestamps, total_duration):
+def transcribe_long_input(model, input_path, language, timestamps, total_duration, multilingual=False):
     parts = []
     last_progress = 0
     selected_language = language or None
@@ -242,14 +242,15 @@ def transcribe_long_input(model, input_path, language, timestamps, total_duratio
         chunk_duration = float(audio_chunk.shape[0]) / WHISPER_SAMPLE_RATE
         segments, info = model.transcribe(
             audio_chunk,
-            language=selected_language,
+            language=None if multilingual else selected_language,
+            multilingual=multilingual,
             vad_filter=False,
             beam_size=5,
             condition_on_previous_text=False,
         )
         if not detected_language:
             detected_language = getattr(info, "language", "") or ""
-        if selected_language is None and detected_language:
+        if not multilingual and selected_language is None and detected_language:
             selected_language = detected_language
         last_progress = append_transcribed_segments(
             segments,
@@ -271,7 +272,7 @@ def transcribe_long_input(model, input_path, language, timestamps, total_duratio
     return {"ok": True, "text": transcript, "language": detected_language}
 
 
-def transcribe_input(model, input_path, language, timestamps):
+def transcribe_input(model, input_path, language, timestamps, multilingual=False):
     if not os.path.isfile(input_path):
         return {"ok": False, "error": f"input file not found: {input_path}"}
 
@@ -283,12 +284,14 @@ def transcribe_input(model, input_path, language, timestamps):
             language,
             timestamps,
             total_duration,
+            multilingual,
         )
 
     last_progress = 0
     segments, info = model.transcribe(
         input_path,
-        language=language or None,
+        language=None if multilingual else (language or None),
+        multilingual=multilingual,
         vad_filter=False,
         beam_size=5,
         condition_on_previous_text=False,
@@ -346,6 +349,7 @@ def worker_loop(model, selected_device, selected_compute_type):
                 str(request.get("input", "") or ""),
                 str(request.get("language", "") or ""),
                 bool(request.get("timestamps", False)),
+                bool(request.get("multilingual", False)),
             )
             result["backend"] = selected_device
             result["compute_type"] = selected_compute_type
@@ -362,6 +366,7 @@ def main():
     parser.add_argument("--input", default="", help="Path to audio file")
     parser.add_argument("--model", default="", help="small | medium | large-v3")
     parser.add_argument("--language", default="", help="Language code, e.g. it")
+    parser.add_argument("--multilingual", action="store_true", help="Detect language changes during transcription")
     parser.add_argument("--download-root", default="", help="Model cache directory")
     parser.add_argument("--timestamps", action="store_true", help="Include segment timestamps")
     parser.add_argument("--worker", action="store_true", help="Keep model loaded for multiple requests")
@@ -410,7 +415,7 @@ def main():
         if args.worker:
             return worker_loop(model, selected_device, selected_compute_type)
 
-        result = transcribe_input(model, args.input, args.language, args.timestamps)
+        result = transcribe_input(model, args.input, args.language, args.timestamps, args.multilingual)
         result["backend"] = selected_device
         result["compute_type"] = selected_compute_type
         print_json(result)
