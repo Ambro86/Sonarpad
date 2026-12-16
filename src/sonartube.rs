@@ -75,6 +75,9 @@ fn parse_page(data: &Value, collection: bool) -> Result<Page, String> {
                         .map(|(_, v)| v.into_owned())
                 });
                 match seed.filter(|seed| safe_id(seed) && seed.len() == 11) {
+                    Some(seed) if id.starts_with("RD") => {
+                        format!("https://www.youtube.com/playlist?list={id}&v={seed}")
+                    }
                     Some(seed) => format!("https://www.youtube.com/watch?v={seed}&list={id}"),
                     None => format!("https://www.youtube.com/playlist?list={id}"),
                 }
@@ -108,36 +111,154 @@ fn parameters(input: &str, collection: bool) -> Option<Vec<(String, String)>> {
         return None;
     }
     if let Some((_, id)) = url.query_pairs().find(|(k, _)| k == "list") {
-        // The service currently advertises unusable continuations for RD mixes.
-        // Keep the complete existing yt-dlp navigation for these collections.
-        if !safe_id(&id) || id.starts_with("RD") {
+        if !safe_id(&id) {
             return None;
         }
         let mut p = vec![
-            ("browse".into(), id.into_owned()),
+            ("browse".into(), id.to_string()),
             ("kind".into(), "playlist".into()),
         ];
-        if let Some((_, seed)) = url.query_pairs().find(|(k, _)| k == "v") {
-            p.push(("seed".into(), seed.into_owned()));
+        let seed = url
+            .query_pairs()
+            .find(|(k, v)| k == "v" && safe_id(v) && v.len() == 11)
+            .map(|(_, v)| v.into_owned())
+            .or_else(|| {
+                ["RDAMVM", "RDMM", "RD"].iter().find_map(|prefix| {
+                    id.strip_prefix(prefix)
+                        .filter(|v| v.len() == 11)
+                        .map(str::to_owned)
+                })
+            });
+        if let Some(seed) = seed {
+            p.push(("seed".into(), seed));
         }
         return Some(p);
     }
-    let id = url.path().strip_prefix("/channel/")?.split('/').next()?;
-    if !id.starts_with("UC") || !safe_id(id) {
+    let mut parts = url.path().trim_matches('/').split('/');
+    let root = parts.next()?;
+    let id = match root {
+        "channel" => {
+            let id = parts.next()?;
+            if !id.starts_with("UC") || !safe_id(id) {
+                return None;
+            }
+            id.to_owned()
+        }
+        "user" | "c" => format!("/{root}/{}", parts.next().filter(|v| !v.is_empty())?),
+        handle if handle.starts_with('@') && handle.len() > 1 => format!("/{handle}"),
+        _ => return None,
+    };
+    let kind = match parts.next().unwrap_or("videos") {
+        "videos" => "channel",
+        "shorts" => "channel_shorts",
+        "playlists" => "channel_playlists",
+        "courses" => "channel_courses",
+        "podcasts" => "channel_podcasts",
+        _ => return None,
+    };
+    if parts.next().is_some() {
         return None;
     }
-    Some(vec![
-        ("browse".into(), id.into()),
-        ("kind".into(), "channel".into()),
-        ("sort".into(), "newest".into()),
-    ])
+    let mut args = vec![("browse".into(), id), ("kind".into(), kind.into())];
+    if kind == "channel" {
+        let sort = url.query_pairs().find(|(k, _)| k == "sort");
+        args.push((
+            "sort".into(),
+            match sort.as_ref().map(|(_, v)| v.as_ref()) {
+                Some("p") => "popular",
+                Some("da") => "oldest",
+                _ => "newest",
+            }
+            .into(),
+        ));
+    }
+    Some(args)
 }
+
+fn channel_id(path: &str, locale: &str) -> Option<String> {
+    static IDS: OnceLock<Mutex<HashMap<String, (Instant, String)>>> = OnceLock::new();
+    let cache = IDS.get_or_init(Mutex::default);
+    if let Some((when, id)) = cache.lock().ok()?.get(path)
+        && when.elapsed() < Duration::from_secs(900)
+    {
+        return Some(id.clone());
+    }
+    let id = crate::direct_catalog::youtube_channel_id(path, locale).or_else(|| {
+        // A search can return similarly named channels. Only accept the exact handle.
+        let handle = path.strip_prefix('/')?.trim_end_matches('/');
+        if !handle.starts_with('@') {
+            return None;
+        }
+        let result = search_page(handle, locale, 0, 3).ok()??;
+        result
+            .entries
+            .iter()
+            .find(|v| text(v, "handle").eq_ignore_ascii_case(handle))
+            .map(|v| text(v, "id").to_owned())
+    })?;
+    if !id.starts_with("UC") || !safe_id(&id) {
+        return None;
+    }
+    let mut cache = cache.lock().ok()?;
+    if cache.len() >= 128 {
+        cache.clear();
+    }
+    cache.insert(path.to_owned(), (Instant::now(), id.clone()));
+    Some(id)
+}
+
+pub const COLLECTION_PAGE_SIZE: usize = 20;
 #[derive(Default)]
 struct Pages {
     pages: Vec<Page>,
     fallback: bool,
 }
 impl Pages {
+    // YouTube batches have variable lengths. Mixes can overlap the previous
+    // batch, so count unique rows before slicing the Windows page.
+    fn collection_page(
+        &mut self,
+        index: usize,
+        mut fetch: impl FnMut(Option<&str>, usize) -> Result<Page, String>,
+    ) -> Result<Option<Page>, String> {
+        let skip = index.saturating_mul(COLLECTION_PAGE_SIZE);
+        let mut seen = HashSet::new();
+        let mut entries = Vec::new();
+        for batch in 0.. {
+            if batch == self.pages.len() && self.get(batch, &mut fetch)?.is_none() {
+                return Ok(None);
+            }
+            let Some(page) = self.pages.get(batch) else {
+                break;
+            };
+            let before = seen.len();
+            for entry in &page.entries {
+                if seen.insert(text(entry, "url").to_owned()) && seen.len() > skip {
+                    if entries.len() == COLLECTION_PAGE_SIZE {
+                        return Ok(Some(Page {
+                            entries,
+                            next: Some("cached".into()),
+                        }));
+                    }
+                    entries.push(entry.clone());
+                }
+            }
+            if page.next.is_none() || seen.len() == before {
+                break;
+            }
+            if entries.len() == COLLECTION_PAGE_SIZE {
+                return Ok(Some(Page {
+                    entries,
+                    next: page.next.clone(),
+                }));
+            }
+        }
+        Ok(Some(Page {
+            entries,
+            next: None,
+        }))
+    }
+
     fn get(
         &mut self,
         index: usize,
@@ -240,9 +361,18 @@ pub fn page(
     locale: &str,
     index: usize,
 ) -> Result<Option<Page>, String> {
-    let Some(base) = parameters(input, collection) else {
+    let Some(mut base) = parameters(input, collection) else {
         return Ok(None);
     };
+    if let Some((_, id)) = base
+        .iter_mut()
+        .find(|(k, v)| k == "browse" && v.starts_with('/'))
+    {
+        let Some(resolved) = channel_id(id, locale) else {
+            return Ok(None);
+        };
+        *id = resolved;
+    }
     let token = option_env!("SONARPAD_ROUTE_CLIENT_TOKEN").unwrap_or("");
     page_with_token(input, collection, locale, index, base, token)
 }
@@ -275,13 +405,34 @@ fn page_with_token(
         .build()
         .map_err(|_| "SonarTube HTTP client unavailable")?;
     let (hl, gl) = crate::sonarmusic::locale_pair(locale);
-    session.pages.get(index, |continuation, page| {
+    let playlists = base.iter().any(|(k, v)| {
+        k == "kind"
+            && matches!(
+                v.as_str(),
+                "channel_playlists" | "channel_courses" | "channel_podcasts"
+            )
+    });
+    let parse = |data: &Value| {
+        let mut result = parse_page(data, collection && !playlists)?;
+        if playlists {
+            result.entries.retain(|entry| entry["kind"] == "playlist");
+        }
+        if collection && result.entries.is_empty() {
+            return Err("Empty collection".to_owned());
+        }
+        Ok(result)
+    };
+    let fetch = |continuation: Option<&str>, page: usize| {
         if continuation.is_none() || continuation.is_some_and(|t| t.starts_with("native:")) {
             let raw = continuation.and_then(|t| t.strip_prefix("native:"));
             if let Ok(data) = crate::direct_catalog::youtube(&base, raw, locale)
-                && let Ok(mut result) = parse_page(&data, collection)
+                && let Ok(mut result) = parse(&data)
                 && !result.entries.is_empty()
             {
+                crate::log_debug(&format!(
+                    "SonarTube navigation: Rust batch={page} entries={}",
+                    result.entries.len()
+                ));
                 result.next = result.next.map(|t| format!("native:{t}"));
                 return Ok(result);
             }
@@ -311,7 +462,11 @@ fn page_with_token(
                 .map_err(|_| "SonarTube HTTP failure")?
                 .json()
                 .map_err(|_| "SonarTube invalid JSON")?;
-            let mut result = parse_page(&data, collection)?;
+            let mut result = parse(&data)?;
+            crate::log_debug(&format!(
+                "SonarTube navigation: PHP batch={current} entries={}",
+                result.entries.len()
+            ));
             if current == page {
                 result.next = result.next.map(|t| format!("php:{t}"));
                 return Ok(result);
@@ -319,7 +474,12 @@ fn page_with_token(
             php_token = Some(result.next.ok_or("PHP pagination exhausted")?);
         }
         Err("PHP pagination unavailable".into())
-    })
+    };
+    if collection {
+        session.pages.collection_page(index, fetch)
+    } else {
+        session.pages.get(index, fetch)
+    }
 }
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -381,6 +541,81 @@ mod tests {
                 assert_eq!(back.entries, page.entries);
             }
         }
+    }
+    #[test]
+    #[ignore = "Requires public YouTube catalog access"]
+    fn live_native_collections() {
+        let mut failures = Vec::new();
+        let mut first = HashSet::new();
+        for (path, paged) in [
+            ("@ZackShutt/videos", true),
+            ("@ZackShutt/videos?sort=p", true),
+            ("@ZackShutt/videos?sort=da", true),
+            ("@RadioVoceLibera/videos", false),
+            ("playlist?list=RDxTZUoOblaWo", true),
+            ("channel/UCWmtNqlWOzlPafA7R-5l__g/shorts", true),
+            ("channel/UCWmtNqlWOzlPafA7R-5l__g/playlists", false),
+            ("playlist?list=PL0SqtI95X6o2In080Fh5QE3mBjwOjm34y", true),
+        ] {
+            let url = format!("https://www.youtube.com/{path}");
+            let mut args = parameters(&url, true).unwrap();
+            if args[0].1.starts_with('/') {
+                args[0].1 = crate::direct_catalog::youtube_channel_id(&args[0].1, "it")
+                    .expect("resolve handle");
+            }
+            let mut pages = Pages::default();
+            let mut fetch = |token: Option<&str>, batch: usize| {
+                let result = crate::direct_catalog::youtube(&args, token, "it");
+                if let Err(e) = &result {
+                    println!("{path} batch {batch}: {e}");
+                }
+                let page = parse_page(&result?, !path.ends_with("/playlists"))?;
+                println!(
+                    "{path} batch {batch}: {} rows, more={}",
+                    page.entries.len(),
+                    page.next.is_some()
+                );
+                Ok(page)
+            };
+            let Some(page) = pages.collection_page(0, &mut fetch).unwrap() else {
+                failures.push(path);
+                continue;
+            };
+            if page.entries.is_empty()
+                || path.starts_with("@ZackShutt") && !first.insert(page.entries[0]["id"].clone())
+            {
+                failures.push(path);
+                continue;
+            }
+            if paged {
+                let index = if path.starts_with("playlist?list=PL") {
+                    5
+                } else {
+                    1
+                };
+                let Some(next) = pages.collection_page(index, &mut fetch).unwrap() else {
+                    failures.push(path);
+                    continue;
+                };
+                if next.entries.is_empty()
+                    || next
+                        .entries
+                        .iter()
+                        .any(|entry| page.entries.iter().any(|v| v["id"] == entry["id"]))
+                {
+                    failures.push(path);
+                }
+                assert_eq!(
+                    pages
+                        .collection_page(0, |_, _| panic!())
+                        .unwrap()
+                        .unwrap()
+                        .entries,
+                    page.entries
+                );
+            }
+        }
+        assert!(failures.is_empty(), "{failures:?}");
     }
     fn video() -> Value {
         json!({"kind":"video","id":"4K6cvc27_CE","title":"Wish","published":"4 hours ago","views":"12 views","duration":"5:34"})
@@ -491,14 +726,17 @@ mod tests {
         );
     }
     #[test]
-    fn automatic_mix_uses_existing_navigation() {
-        assert!(
-            parameters(
-                "https://www.youtube.com/watch?v=4K6cvc27_CE&list=RD4K6cvc27_CE",
-                true
-            )
-            .is_none()
-        );
+    fn mix_accepts_explicit_and_derived_seeds() {
+        for url in [
+            "https://www.youtube.com/watch?v=4K6cvc27_CE&list=RDEMabc",
+            "https://www.youtube.com/playlist?list=RD4K6cvc27_CE",
+        ] {
+            assert!(
+                parameters(url, true)
+                    .unwrap()
+                    .contains(&("seed".into(), "4K6cvc27_CE".into()))
+            );
+        }
     }
     #[test]
     fn playlist_query() {
@@ -513,8 +751,38 @@ mod tests {
         assert!(parameters("https://www.youtube.com/channel/UCabc/videos", true).is_some());
     }
     #[test]
-    fn handle_falls_back() {
-        assert!(parameters("https://www.youtube.com/@abc", true).is_none());
+    fn channel_alias_and_sort() {
+        for (root, tab, expected) in [
+            ("@abc", "videos?sort=p", "popular"),
+            ("user/abc", "videos?sort=da", "oldest"),
+            ("c/abc", "shorts", "channel_shorts"),
+        ] {
+            let args = parameters(&format!("https://www.youtube.com/{root}/{tab}"), true).unwrap();
+            assert_eq!(args[0].1, format!("/{root}"));
+            assert_eq!(args.last().unwrap().1, expected);
+        }
+    }
+    #[test]
+    fn overlapping_batches_fill_pages_and_keep_back_history() {
+        let mut pages = Pages::default();
+        let fetch = |_: Option<&str>, n: usize| {
+            let start = (n - 1) * 17;
+            Ok(Page {
+                entries: (start..start + 25)
+                    .map(|id| json!({"url":id.to_string()}))
+                    .collect(),
+                next: (n < 3).then(|| n.to_string()),
+            })
+        };
+        let page = pages.collection_page(1, fetch).unwrap().unwrap();
+        assert_eq!(page.entries.len(), 20);
+        assert_eq!(page.entries[0]["url"], "20");
+        assert_eq!(page.entries[19]["url"], "39");
+        let back = pages.collection_page(0, |_, _| panic!()).unwrap().unwrap();
+        assert_eq!(back.entries[19]["url"], "19");
+        let end = pages.collection_page(2, fetch).unwrap().unwrap();
+        assert_eq!(end.entries.len(), 19);
+        assert!(end.next.is_none());
     }
     #[test]
     fn other_site_falls_back() {

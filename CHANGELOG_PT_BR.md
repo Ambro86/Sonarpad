@@ -1,5 +1,13 @@
 # Changelog
 
+Version 0.9.38 – 2026-12-13
+
+1. O SonarTube agora usa o catálogo integrado para navegar por canais com endereço @nome, playlists e mixes do YouTube. Você pode ordenar os vídeos do canal por popularidade ou data. Os itens repetidos não ocupam mais espaço nas páginas seguintes.
+2. Se você tentar salvar um vídeo excluído no DailyEmotion, o Sonarpad avisa antes de pedir que escolha o formato e a pasta de destino. Antes, aparecia uma mensagem de erro técnico durante o download.
+3. Corrigimos um erro que podia impedir a importação de uma transcrição do YouTube depois de selecionar o idioma.
+4. O SonarTube e o SonarMusic agora reproduzem playlists inteiras em sequência. No SonarMusic também é possível reproduzir álbuns inteiros. Pressione a tecla Aplicativos e escolha “Reproduzir a partir daqui” para começar em uma faixa específica. Ctrl+Page Down e Ctrl+Page Up mudam de faixa. Esc interrompe a reprodução e volta à lista.
+5. No SonarTube, “Ver comentários” agora mostra os comentários e as respostas mesmo quando o formato do vídeo não está disponível. O comando também está disponível no menu de contexto das músicas no SonarMusic.
+
 Version 0.9.37 – 2026-12-13
 
 1. Ao salvar um arquivo Markdown como HTML com «Salvar como», os títulos, o negrito, o itálico, as listas e os links agora são convertidos nos elementos HTML correspondentes.

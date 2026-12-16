@@ -75,6 +75,12 @@ fn active_interpreter_select_for_parent(parent: HWND) -> Option<HWND> {
         .map(|(dialog, _)| HWND(*dialog))
 }
 
+pub(crate) fn accept_active_selection(parent: HWND) -> bool {
+    active_interpreter_select_for_parent(parent).is_some_and(|dialog| {
+        crate::post_message_w_safe(dialog, WM_COMMAND, WPARAM(ID_OK), LPARAM(0)).is_ok()
+    })
+}
+
 pub fn has_active_interpreter_select_for_parent(parent: HWND) -> bool {
     active_interpreter_select_for_parent(parent).is_some()
 }

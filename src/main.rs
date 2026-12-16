@@ -21,6 +21,7 @@ mod result_labels;
 mod runtime_prerequisite;
 mod sonarmusic;
 mod sonartube;
+mod stream_playlist;
 use accessibility::*;
 mod conpty;
 mod diagnostics;
@@ -2438,6 +2439,7 @@ pub(crate) fn clear_active_podcast_chapters(hwnd: HWND) {
             state.active_podcast_episode_cache = None;
             state.active_podcast_episode_from_rai = RaiAudioOrigin::None;
             state.raiplay_live_audio_variants.clear();
+            state.stream_playlist = None;
             state.active_mpv_session = None;
             state.active_mpv_status = None;
             state.active_youtube_return_context = YouTubeReturnContext::default();
@@ -2477,6 +2479,7 @@ pub(crate) fn reset_active_podcast_chapters_for_playback(hwnd: HWND) {
                 state.active_podcast_episode_cache = None;
                 state.active_podcast_episode_from_rai = RaiAudioOrigin::None;
                 state.raiplay_live_audio_variants.clear();
+                state.stream_playlist = None;
                 state.active_mpv_session = None;
                 state.active_mpv_status = None;
                 state.active_youtube_return_context = YouTubeReturnContext::default();
@@ -4216,6 +4219,7 @@ fn log_youtube_mpv_load_failure(path: &Path) {
 
 fn clear_managed_mpv_state(hwnd: HWND) {
     if with_state(hwnd, |state| {
+        state.stream_playlist = None;
         state.active_mpv_session = None;
         state.active_mpv_is_live_tv = false;
         state.active_mpv_ipc = None;
@@ -5638,12 +5642,29 @@ pub(crate) fn launch_stream_url_in_mpv(
         force_video: false,
         live_tv: false,
         configure_tv_tracks_async: false,
+        playlist_previous: None,
     };
+    launch_youtube_stream(hwnd, url, options, None)
+}
+
+fn launch_youtube_stream(
+    hwnd: HWND,
+    url: &str,
+    options: StreamMpvOptions<'_>,
+    prepared: Option<stream_playlist::Resolution>,
+) -> Result<(), String> {
+    let StreamMpvOptions {
+        title,
+        ytdlp_path,
+        ytdlp_credentials,
+        ..
+    } = options;
     if let Some(watch_url) = sonartube::direct_watch_url(url, ytdlp_credentials.is_some()) {
         let started = std::time::Instant::now();
         let video =
             with_state(hwnd, |state| state.settings.show_video_during_playback).unwrap_or(false);
-        match sonarmusic::resolve_playback_with_title(&watch_url, video) {
+        match prepared.unwrap_or_else(|| sonarmusic::resolve_playback_with_title(&watch_url, video))
+        {
             Ok((direct, audio, resolved_title)) => {
                 log_debug(&format!(
                     "SonarTube direct resolution: {} ms",
@@ -5713,6 +5734,7 @@ pub(crate) fn launch_tv_stream_in_mpv(
             force_video: true,
             live_tv: true,
             configure_tv_tracks_async: true,
+            playlist_previous: None,
         },
     )
 }
@@ -5740,6 +5762,7 @@ pub(crate) fn launch_tv_stream_for_recording_in_mpv(
             // La registrazione configura e stabilizza le tracce in modo
             // sincrono prima di attivare stream-record.
             configure_tv_tracks_async: false,
+            playlist_previous: None,
         },
     )
 }
@@ -5770,6 +5793,7 @@ pub(crate) fn launch_video_stream_in_mpv(
             force_video,
             live_tv: false,
             configure_tv_tracks_async: true,
+            playlist_previous: None,
         },
         automatic_youtube_client,
     )
@@ -5793,6 +5817,7 @@ pub(crate) fn try_launch_sonarmusic_direct_in_mpv(
             .unwrap_or(false),
         live_tv: false,
         configure_tv_tracks_async: true,
+        playlist_previous: None,
     };
     let started = std::time::Instant::now();
     match sonarmusic::resolve_playback(url, options.force_video) {
@@ -6143,6 +6168,7 @@ struct StreamMpvOptions<'a> {
     force_video: bool,
     live_tv: bool,
     configure_tv_tracks_async: bool,
+    playlist_previous: Option<&'a str>,
 }
 
 const YOUTUBE_HTTP_500_HLS_FORMAT: &str =
@@ -6267,6 +6293,7 @@ fn launch_stream_with_tracks(
         force_video,
         live_tv,
         configure_tv_tracks_async,
+        playlist_previous,
     } = options;
     let mpv_exe = ensure_mpv_runtime_available(hwnd)?;
     let mpv_dir = mpv_exe
@@ -6350,6 +6377,9 @@ fn launch_stream_with_tracks(
             "--pause=yes"
         })
         .arg(format!("--input-ipc-server={}", ipc_path.display()));
+    if playlist_previous.is_some() {
+        command.arg("--keep-open=yes");
+    }
     if let Some(audio) = external_audio {
         command.arg(format!("--audio-file={audio}"));
     }
@@ -6568,6 +6598,16 @@ fn launch_stream_with_tracks(
                 launch_started.elapsed().as_millis()
             ));
             let playback_path = PathBuf::from(url);
+            if let Some(previous) = playlist_previous
+                && !previous.is_empty()
+                && stream_playlist::is_player_tab(hwnd, previous)
+            {
+                editor_manager::retarget_current_audiobook_document(
+                    hwnd,
+                    &playback_path,
+                    title.unwrap_or(url),
+                );
+            }
             if let Some(index) = editor_manager::ensure_audio_document_tab(hwnd, &playback_path) {
                 editor_manager::select_tab(hwnd, index);
             }
@@ -6681,6 +6721,7 @@ pub(crate) fn launch_local_tv_recording_in_mpv(hwnd: HWND, path: &Path) -> Resul
             force_video: true,
             live_tv: false,
             configure_tv_tracks_async: true,
+            playlist_previous: None,
         },
     )
 }
@@ -11150,6 +11191,7 @@ pub(crate) struct AppState {
     podcast_bookmark_positions: std::collections::HashMap<String, u64>,
     active_podcast_episode_from_rai: RaiAudioOrigin,
     raiplay_live_audio_variants: Vec<RaiPlayLiveAudioVariant>,
+    stream_playlist: Option<stream_playlist::Playlist>,
     active_mpv_session: Option<MpvPlaybackSession>,
     active_mpv_is_live_tv: bool,
     active_mpv_playback_generation: u64,
@@ -13426,6 +13468,7 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                     podcast_bookmark_positions: std::collections::HashMap::new(),
                     active_podcast_episode_from_rai: RaiAudioOrigin::None,
                     raiplay_live_audio_variants: Vec::new(),
+                    stream_playlist: None,
                     active_mpv_session: None,
                     active_mpv_is_live_tv: false,
                     active_mpv_playback_generation: 0,
@@ -13720,6 +13763,12 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
                         .is_some_and(|session| session.process_id == payload.process_id)
                 })
                 .unwrap_or(false);
+                if is_current
+                    && stream_playlist::has_next(hwnd)
+                    && stream_playlist::step(hwnd, false)
+                {
+                    return LRESULT(0);
+                }
                 if is_current {
                     let language =
                         with_state(hwnd, |state| state.settings.language).unwrap_or_default();
@@ -24749,6 +24798,7 @@ mod tests {
             force_video: false,
             live_tv: false,
             configure_tv_tracks_async: false,
+            playlist_previous: None,
         };
         let url = "https://www.youtube.com/watch?v=-U8Tu9MkEb4";
         assert!(super::should_retry_youtube_http500(
@@ -25421,6 +25471,9 @@ pub(crate) fn queue_audio_files_and_play(hwnd: HWND, paths: Vec<PathBuf>) {
 }
 
 fn switch_audio_playlist_relative(hwnd: HWND, delta: i32) -> bool {
+    if stream_playlist::step(hwnd, delta < 0) {
+        return true;
+    }
     let local_path = current_folder_media(hwnd);
     if let Some(path) = local_path.as_ref() {
         let paths = match media_files_in_folder(path) {
@@ -25520,6 +25573,13 @@ fn handle_audio_playlist_timer(hwnd: HWND) {
         return;
     }
     if is_mpv_playback_active(hwnd) {
+        if stream_playlist::has_next(hwnd)
+            && query_managed_mpv_property_transient(hwnd, "eof-reached")
+                .is_ok_and(|value| value.as_bool() == Some(true))
+        {
+            stream_playlist::step(hwnd, false);
+            return;
+        }
         if let Some(path) = current_folder_media(hwnd)
             && with_state(hwnd, |s| s.settings.auto_advance_folder_media).unwrap_or(false)
             && let Ok(eof) = query_managed_mpv_property(hwnd, "eof-reached")

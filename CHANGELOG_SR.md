@@ -1,5 +1,13 @@
 # Dnevnik izmena
 
+Version 0.9.38 – 2026-12-13
+
+1. SonarTube sada koristi ugrađeni katalog za pregled kanala sa adresom @ime, plejlista i YouTube mikseva. Video-snimke na kanalu možete sortirati po popularnosti ili datumu. Duplikati više ne zauzimaju mesta na sledećim stranicama.
+2. Ako u aplikaciji DailyEmotion pokušate da sačuvate obrisan video, Sonarpad će vas o tome obavestiti pre izbora formata i odredišne fascikle. Ranije se tokom preuzimanja prikazivala poruka o tehničkoj grešci.
+3. Ispravljena je greška zbog koje uvoz YouTube transkripta ponekad nije uspevao nakon izbora jezika.
+4. SonarTube i SonarMusic sada mogu da reprodukuju celu plejlistu redom, a SonarMusic i ceo album. Da biste počeli od izabrane pesme, pritisnite taster za kontekstni meni i izaberite „Reprodukuj odavde“. Ctrl+Page Down i Ctrl+Page Up menjaju pesmu. Esc zaustavlja reprodukciju i vraća vas na listu.
+5. U odeljku SonarTube komanda „Prikaži komentare“ sada otvara komentare i odgovore čak i kada format video-snimka nije dostupan. Ista komanda je dostupna i u kontekstnom meniju pesama u odeljku SonarMusic.
+
 Version 0.9.37 – 2026-12-13
 
 1. Kada pomoću opcije „Sačuvaj kao“ sačuvate Markdown datoteku u HTML formatu, naslovi, podebljani i kurzivni tekst, liste i veze sada se pretvaraju u odgovarajuće HTML elemente.

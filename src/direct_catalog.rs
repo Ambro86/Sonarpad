@@ -1,5 +1,8 @@
 //! Native InnerTube catalog adapter. Tokens are scoped to their provider;
 //! callers replay PHP pagination when a native continuation fails.
+#[path = "direct_catalog/comments.rs"]
+pub(crate) mod comments;
+
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -85,6 +88,8 @@ fn continuation(v: &Value) -> Option<String> {
     });
     result
 }
+const CONNECTION_FAILED: &str = "Internal catalog connection failed";
+
 fn post(music: bool, path: &str, mut body: Value, locale: &str) -> Result<Value, String> {
     let (hl, gl) = crate::sonarmusic::locale_pair(locale);
     let version = if music {
@@ -112,10 +117,136 @@ fn post(music: bool, path: &str, mut body: Value, locale: &str) -> Result<Value,
         .header("Origin",format!("https://{host}" )).header("Referer",format!("https://{host}/"))
         .header("X-Youtube-Client-Name",if music {"67"} else {"1"})
         .header("X-Youtube-Client-Version",version).header("Cookie","SOCS=CAI")
-        .json(&body).send().map_err(|_|"Internal catalog connection failed".to_string())?
+        .json(&body).send().map_err(|_|CONNECTION_FAILED.to_string())?
         .error_for_status().map_err(|_|"Internal catalog HTTP failure".to_string())?
         .json().map_err(|_|"Invalid internal catalog JSON".into())
 }
+pub fn youtube_channel_id(path: &str, locale: &str) -> Option<String> {
+    let data = post(
+        false,
+        "navigation/resolve_url",
+        json!({"url":format!("https://www.youtube.com{path}")}),
+        locale,
+    )
+    .ok()?;
+    data["endpoint"]["browseEndpoint"]["browseId"]
+        .as_str()
+        .map(str::to_owned)
+}
+
+// The three sort commands are in UI order, independent of the display language.
+// They live in the header, which the regular result walker deliberately skips.
+fn channel_sort_request(data: &Value, id: &str, index: usize) -> Option<Value> {
+    for (group, items, model, selected) in [
+        ("chipBarViewModel", "chips", "chipViewModel", "selected"),
+        (
+            "listViewModel",
+            "listItems",
+            "listItemViewModel",
+            "isSelected",
+        ),
+        (
+            "chipCloudRenderer",
+            "chips",
+            "chipCloudChipRenderer",
+            "isSelected",
+        ),
+    ] {
+        let Some(rows) = find(data, &[group]).and_then(|v| v[items].as_array()) else {
+            continue;
+        };
+        if rows.len() < 3 || rows[0][model][selected] != true {
+            continue;
+        }
+        let choice = &rows[index][model];
+        if let Some(command) = find(choice, &["continuationCommand"])
+            && let Some(token) = command["token"].as_str().filter(|v| !v.is_empty())
+        {
+            return Some(json!({"continuation":token}));
+        }
+        if let Some(params) = choice["navigationEndpoint"]["browseEndpoint"]["params"].as_str() {
+            return Some(json!({"browseId":id,"params":params}));
+        }
+    }
+    None
+}
+
+fn channel_tab<'a>(data: &'a Value, tab: &str) -> Option<&'a Value> {
+    data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"]
+        .as_array()?
+        .iter()
+        .map(|v| &v["tabRenderer"])
+        .find(|t| {
+            s(&t["endpoint"]["commandMetadata"]["webCommandMetadata"]["url"])
+                .trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                == Some(tab)
+        })
+}
+
+fn youtube_collection_rows<'a>(data: &'a Value, kind: &str, id: &str) -> Option<&'a Value> {
+    if kind == "playlist" && id.starts_with("RD") {
+        return data
+            .pointer("/contents/twoColumnWatchNextResults/playlist/playlist")
+            .or_else(|| find(data, &["playlistPanelRenderer"]));
+    }
+    if let Some(actions) = data["onResponseReceivedActions"].as_array() {
+        for action in actions {
+            for key in [
+                "appendContinuationItemsAction",
+                "reloadContinuationItemsCommand",
+            ] {
+                let cmd = &action[key];
+                if kind == "playlist"
+                    && s(&cmd["targetId"]).starts_with("VL")
+                    && cmd["targetId"] != id
+                {
+                    continue;
+                }
+                let rows = &cmd["continuationItems"];
+                if rows.is_array()
+                    && find(
+                        rows,
+                        &[
+                            "lockupViewModel",
+                            "shortsLockupViewModel",
+                            "videoRenderer",
+                            "playlistVideoRenderer",
+                            "gridPlaylistRenderer",
+                            "reelItemRenderer",
+                        ],
+                    )
+                    .is_some()
+                {
+                    return Some(rows);
+                }
+            }
+        }
+    }
+    if kind == "playlist" {
+        // Related playlists have a separate continuation outside the item section.
+        let section = find(data, &["playlistVideoListRenderer", "itemSectionRenderer"])?;
+        return Some(section);
+    }
+    let tab = kind.strip_prefix("channel_").unwrap_or("videos");
+    let selected = channel_tab(data, tab)?;
+    (selected["selected"] == true).then_some(&selected["content"])
+}
+
+fn playlist_url(renderer: &Value, id: &str) -> Option<String> {
+    if !id.starts_with("RD") {
+        return None;
+    }
+    let endpoint = renderer["navigationEndpoint"]
+        .get("watchEndpoint")
+        .or_else(|| find(renderer, &["watchEndpoint"]))?;
+    let seed = endpoint["videoId"].as_str()?;
+    Some(format!(
+        "https://www.youtube.com/playlist?list={id}&v={seed}"
+    ))
+}
+
 pub fn youtube(
     args: &[(String, String)],
     token: Option<&str>,
@@ -128,31 +259,92 @@ pub fn youtube(
             .unwrap_or("")
     };
     let browse = get("browse");
-    let mut body = if browse.is_empty() {
+    let kind = get("kind");
+    let mix = kind == "playlist" && browse.starts_with("RD");
+    let path = if browse.is_empty() {
+        "search"
+    } else if mix {
+        "next"
+    } else {
+        "browse"
+    };
+    let body = if mix {
+        let mut body = json!({"playlistId":browse});
+        if let Some(t) = token {
+            let last: Value = serde_json::from_str(t).map_err(|_| "Invalid Mix cursor")?;
+            for key in ["videoId", "index", "params"] {
+                if !last[key].is_null() {
+                    body[key] = last[key].clone();
+                }
+            }
+        } else if !get("seed").is_empty() {
+            body["videoId"] = json!(get("seed"));
+        }
+        body
+    } else if let Some(t) = token {
+        json!({"continuation":t})
+    } else if browse.is_empty() {
         json!({"query":get("q"), "params": crate::sonartube::search_filter(match get("type") {
             "video" => 1, "playlist" | "course" | "podcast" => 2, "channel" => 3, _ => 0,
         })})
+    } else if kind == "playlist" {
+        json!({"browseId":format!("VL{}",browse.strip_prefix("VL").unwrap_or(browse))})
     } else {
-        json!({"browseId":if get("kind")=="playlist" {format!("VL{browse}")} else {browse.into()},"params":if get("kind")=="channel" {"EgZ2aWRlb3PyBgQKAjoA"} else {""}})
+        let params = match kind {
+            "channel_shorts" => "EgZzaG9ydHPyBgUKA5oBAA==",
+            "channel_playlists" => "EglwbGF5bGlzdHPyBgoKCEIGCgIQaCIA",
+            _ => "EgZ2aWRlb3PyBgQKAjoA",
+        };
+        json!({"browseId":browse,"params":params})
     };
-    if let Some(t) = token {
-        body = json!({"continuation":t});
+    let mut data = post(false, path, body, locale)?;
+    if token.is_none() && kind.starts_with("channel") {
+        let tab = kind.strip_prefix("channel_").unwrap_or("videos");
+        let target = channel_tab(&data, tab).ok_or("Channel tab unavailable")?;
+        if target["selected"] != true {
+            let params = target["endpoint"]["browseEndpoint"]["params"]
+                .as_str()
+                .ok_or("Channel tab unavailable")?;
+            data = post(
+                false,
+                "browse",
+                json!({"browseId":browse,"params":params}),
+                locale,
+            )?;
+        }
+        if let Some(index) = match get("sort") {
+            "popular" => Some(1),
+            "oldest" => Some(2),
+            _ => None,
+        } {
+            let header = channel_tab(&data, tab)
+                .map(|v| &v["content"]["richGridRenderer"]["header"])
+                .ok_or("Missing video filters")?;
+            let order = channel_sort_request(header, browse, index).ok_or("Sort unavailable")?;
+            data = post(false, "browse", order, locale)?;
+        }
     }
-    let data = post(
-        false,
-        if browse.is_empty() {
-            "search"
-        } else {
-            "browse"
-        },
-        body,
-        locale,
-    )?;
+    let rows = if browse.is_empty() {
+        &data
+    } else {
+        youtube_collection_rows(&data, kind, browse).ok_or("Missing collection")?
+    };
     let mut items = Vec::new();
-    walk(&data, 0, &mut |n| {
+    let mut mix_cursor = None;
+    walk(rows, 0, &mut |n| {
+        let short = &n["shortsLockupViewModel"];
+        if !browse.is_empty() && short.is_object() {
+            let meta = &short["overlayMetadata"];
+            items.push(json!({"kind":"video","id":short["onTap"]["innertubeCommand"]["reelWatchEndpoint"]["videoId"],
+                "title":meta["primaryText"]["content"],"views":meta["secondRow"]["metadataParts"][0]["text"]["content"]}));
+            return false;
+        }
         for (key, kind, idkey) in [
             ("videoRenderer", "video", "videoId"),
             ("playlistVideoRenderer", "video", "videoId"),
+            ("playlistPanelVideoRenderer", "video", "videoId"),
+            ("reelItemRenderer", "video", "videoId"),
+            ("gridPlaylistRenderer", "playlist", "playlistId"),
             ("channelRenderer", "channel", "channelId"),
             ("playlistRenderer", "playlist", "playlistId"),
             ("radioRenderer", "playlist", "playlistId"),
@@ -160,6 +352,15 @@ pub fn youtube(
             let r = &n[key];
             if !r.is_object() {
                 continue;
+            }
+            if r["isPlayable"] == false {
+                return false;
+            }
+            if mix && key == "playlistPanelVideoRenderer" {
+                let watch = &r["navigationEndpoint"]["watchEndpoint"];
+                if watch["videoId"].is_string() && watch["playlistId"] == browse {
+                    mix_cursor=Some(json!({"videoId":watch["videoId"],"index":watch["index"],"params":watch["params"]}).to_string());
+                }
             }
             let byline = ["shortBylineText", "longBylineText", "ownerText"]
                 .iter()
@@ -179,7 +380,7 @@ pub fn youtube(
                     .iter()
                     .any(|b| b["metadataBadgeRenderer"]["style"] == "BADGE_STYLE_TYPE_LIVE_NOW")
             });
-            items.push(json!({"kind":kind,"id":r[idkey],"title":text(&r["title"]),"views":text(r.get("viewCountText").unwrap_or(&r["shortViewCountText"])),"published":text(&r["publishedTimeText"]),"duration":text(&r["lengthText"]),"channel":byline,"handle":handle,"video_count":r["videoCount"],"live":live,"subscribers":if kind == "channel" { youtube_channel_subscribers(r) } else { String::new() }}));
+            items.push(json!({"kind":kind,"id":r[idkey],"url":playlist_url(r,s(&r[idkey])),"title":text(&r["title"]),"views":text(r.get("viewCountText").unwrap_or(&r["shortViewCountText"])),"published":text(&r["publishedTimeText"]),"duration":text(&r["lengthText"]),"channel":byline,"handle":handle,"video_count":r["videoCount"],"live":live,"subscribers":if kind == "channel" { youtube_channel_subscribers(r) } else { String::new() }}));
             return false;
         }
         let r = &n["lockupViewModel"];
@@ -197,12 +398,23 @@ pub fn youtube(
                 return false;
             }
             let (duration, live) = lockup_video_badge(r);
-            items.push(json!({"kind":kind,"channel":channel,"duration":if kind=="video" {duration} else {""},"live":live,"id":r["contentId"],"title":meta["title"]["content"],"views":views,"published":published,"collection_type":match s(&r["contentType"]) { "LOCKUP_CONTENT_TYPE_COURSE" => "course", "LOCKUP_CONTENT_TYPE_PODCAST" => "podcast", _ => "" }}));
+            items.push(json!({"kind":kind,"url":playlist_url(r,s(&r["contentId"])),"channel":channel,"duration":if kind=="video" {duration} else {""},"live":live,"id":r["contentId"],"title":meta["title"]["content"],"views":views,"published":published,"collection_type":match s(&r["contentType"]) { "LOCKUP_CONTENT_TYPE_COURSE" => "course", "LOCKUP_CONTENT_TYPE_PODCAST" => "podcast", _ => "" }}));
             return false;
         }
         true
     });
-    checked(items, continuation(&data))
+    let next = if mix {
+        mix_cursor.filter(|_| rows["isInfinite"] != false)
+    } else {
+        continuation(rows).or_else(|| {
+            let item = find(rows, &["continuationItemViewModel"])?;
+            item["continuationCommand"]["innertubeCommand"]["continuationCommand"]["token"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        })
+    };
+    checked(items, next)
 }
 // Same channelRenderer distinction as Mobile: the modern search layout puts
 // the handle in subscriberCountText and the subscribers in videoCountText.

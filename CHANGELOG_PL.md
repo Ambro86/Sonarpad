@@ -1,5 +1,13 @@
 # Dziennik zmian
 
+Version 0.9.38 – 2026-12-13
+
+1. SonarTube korzysta teraz z wbudowanego katalogu podczas przeglądania kanałów z adresem @nazwa, playlist i miksów YouTube. Filmy na kanale można sortować według popularności lub daty. Duplikaty nie zajmują już miejsca na kolejnych stronach.
+2. Gdy próbujesz zapisać usunięty film w DailyEmotion, Sonarpad informuje o tym przed wyborem formatu i folderu docelowego. Wcześniej podczas pobierania pojawiał się komunikat o błędzie technicznym.
+3. Naprawiono błąd, który po wybraniu języka mógł uniemożliwić zaimportowanie transkrypcji z YouTube.
+4. W SonarTube i SonarMusic można odtwarzać całe playlisty po kolei, a w SonarMusic również albumy. Aby rozpocząć od wybranego utworu, naciśnij klawisz menu kontekstowego i wybierz „Odtwórz od tego miejsca”. Ctrl+Page Down i Ctrl+Page Up zmieniają utwór. Esc zatrzymuje odtwarzanie i przywraca listę.
+5. W SonarTube polecenie „Zobacz komentarze” otwiera teraz komentarze i odpowiedzi, nawet gdy format filmu jest niedostępny. To samo polecenie znajdziesz w menu kontekstowym utworów w SonarMusic.
+
 Version 0.9.37 – 2026-12-13
 
 1. Podczas zapisywania pliku Markdown w formacie HTML za pomocą polecenia „Zapisz jako” nagłówki, pogrubienie, kursywa, listy i odnośniki są teraz zamieniane na odpowiednie elementy HTML.

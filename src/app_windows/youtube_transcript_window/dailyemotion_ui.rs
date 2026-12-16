@@ -76,6 +76,7 @@ fn play(parent: HWND, language: Language, id: &str, label: Option<&str>) -> Resu
         force_video: false,
         live_tv: false,
         configure_tv_tracks_async: false,
+        playlist_previous: None,
     };
     let direct = stream_task_responsive(
         parent,

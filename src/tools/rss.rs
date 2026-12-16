@@ -827,6 +827,19 @@ fn extract_google_news_related_items(
     }
 }
 
+// Strip markup before limiting the excerpt. A single image tag can exceed
+// the whole excerpt budget and hide every word that follows it.
+pub(crate) fn feed_article_text(raw: &str) -> String {
+    if raw
+        .split('<')
+        .skip(1)
+        .any(|tag| tag.starts_with(|c: char| c.is_ascii_alphabetic()) && tag.contains('>'))
+    {
+        return decode_basic_html_entities(crate::file_handler::html_to_text(raw).trim());
+    }
+    decode_basic_html_entities(raw.trim())
+}
+
 fn parse_feed_bytes(
     bytes: Vec<u8>,
     fallback_title: &str,
@@ -868,8 +881,15 @@ fn parse_feed_bytes(
             let pub_date = entry.published.or(entry.updated).map(|d| d.timestamp());
             let related_items =
                 extract_google_news_related_items(&raw_description, &title, &link, pub_date);
-            let description = decode_basic_html_entities(&raw_description);
-            let description = truncate_excerpt(&description, max_excerpt_chars);
+            let summary = feed_article_text(&raw_description);
+            // RSS content:encoded and Atom content can carry the full article.
+            let description = entry
+                .content
+                .as_ref()
+                .and_then(|content| content.body.as_deref())
+                .map(feed_article_text)
+                .filter(|text| !text.is_empty() && text.len() >= summary.len())
+                .unwrap_or_else(|| truncate_excerpt(&summary, max_excerpt_chars));
             RssItem {
                 title,
                 link,
@@ -2260,6 +2280,15 @@ pub(crate) async fn fetch_article(
     }
 
     let (article, video) = local?;
+    // The reader can return a title with no body. Let the same feed fallback
+    // handle this case as a failed page request.
+    if video.is_none()
+        && (article.content.trim().is_empty()
+            || article.content.trim() == article.title.trim()
+            || article.content.trim() == fallback_title.trim())
+    {
+        return Err("empty_article_content".into());
+    }
     log_debug(&format!(
         "rss_article_fetch_done reader=windows ms={}",
         start_total.elapsed().as_millis()
@@ -2270,6 +2299,122 @@ pub(crate) async fn fetch_article(
 fn weak_article_text(content: &str, description: &str) -> bool {
     let text = content.trim();
     text.chars().count() < 80 || text == description.trim()
+}
+
+// Leggo and Il Messaggero repeat page one's JSON-LD on every slide.
+// Follow only their numbered index for the same article, never related stories.
+fn linked_schede(input: &str, html: &str) -> Option<(Url, Vec<Url>)> {
+    if !input.contains("/schede/") {
+        return None;
+    }
+    let base = article_reader_target(input)?;
+    if !matches!(
+        base.host_str()?,
+        "leggo.it" | "www.leggo.it" | "ilmessaggero.it" | "www.ilmessaggero.it"
+    ) || base.scheme() != "https"
+        || base.port().is_some()
+        || !base.path().starts_with("/schede/")
+    {
+        return None;
+    }
+    let (_, id) = base.path().strip_suffix(".html")?.rsplit_once('-')?;
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let suffix = format!("-{id}.html");
+    let doc = Html::parse_document(html);
+    let links = Selector::parse("#right-navigation-container a[href]").ok()?;
+    let number = Selector::parse(".scheda .number").ok()?;
+    let mut pages = std::collections::BTreeMap::new();
+    for link in doc.select(&links) {
+        let Some(label) = link.select(&number).next() else {
+            continue;
+        };
+        let page = base.join(link.value().attr("href")?.trim()).ok()?;
+        if page.origin() != base.origin()
+            || !page.username().is_empty()
+            || page.password().is_some()
+            || page.query().is_some()
+            || page.fragment().is_some()
+            || !page.path().starts_with("/schede/")
+            || !page.path().ends_with(&suffix)
+        {
+            continue;
+        }
+        let n = label.text().next()?.trim().parse::<usize>().ok()?;
+        if !(1..=30).contains(&n)
+            || (n > 1 && !page.path().ends_with(&format!("-{n}{suffix}")))
+            || pages.get(&n).is_some_and(|other| other != &page)
+        {
+            return None;
+        }
+        pages.insert(n, page);
+    }
+    if pages.len() < 2
+        || !pages.keys().copied().eq(1..=pages.len())
+        || !pages.values().any(|page| page.path() == base.path())
+    {
+        return None;
+    }
+    Some((base, pages.into_values().collect()))
+}
+
+fn scheda_text(html: &str, index: usize, total: usize) -> Option<String> {
+    let doc = Html::parse_document(html);
+    let current = Selector::parse(".scheda-container .navigation .current").ok()?;
+    let position = doc.select(&current).next()?.text().collect::<String>();
+    if position.trim() != format!("{index} di {total}")
+        || doc
+            .select(&Selector::parse(".paywall-wrapper, .paywalled-body").ok()?)
+            .next()
+            .is_some()
+    {
+        return None;
+    }
+    let body = Selector::parse(".scheda-container .body-text").ok()?;
+    let blocks = Selector::parse("h2, h3, h4, p").ok()?;
+    let mut paragraphs = Vec::new();
+    let mut has_text = false;
+    for block in doc.select(&body).next()?.select(&blocks) {
+        let text = feed_article_text(&block.inner_html());
+        if !text.is_empty() {
+            has_text |= block.value().name() == "p";
+            paragraphs.push(text);
+        }
+    }
+    has_text.then(|| paragraphs.join("\n\n"))
+}
+
+async fn read_linked_schede(base: &Url, html: &str, pages: &[Url]) -> Option<String> {
+    let deadline = Instant::now() + Duration::from_secs(12);
+    let mut sections = Vec::new();
+    for (i, url) in pages.iter().enumerate() {
+        let downloaded;
+        let page = if url.path() == base.path() {
+            html
+        } else {
+            let response = shared_http()
+                .ok()?
+                .client
+                .get(url.clone())
+                .timeout(deadline.checked_duration_since(Instant::now())?)
+                .send()
+                .await
+                .ok()?;
+            if !response.status().is_success() || response.url() != url {
+                return None;
+            }
+            downloaded = decode_html_bytes(&response.bytes().await.ok()?);
+            &downloaded
+        };
+        let section = scheda_text(page, i + 1, pages.len())?;
+        if sections.contains(&section) {
+            return None;
+        }
+        sections.push(section);
+    }
+    let combined = sections.join("\n\n");
+    (combined.chars().count() <= 300_000).then_some(combined)
 }
 
 async fn fetch_windows_article(
@@ -2319,6 +2464,22 @@ async fn fetch_windows_article(
             title: fallback_title.to_string(),
             content: fallback_description.to_string(),
         });
+
+    if let Some((base, pages)) = linked_schede(url_str, &html) {
+        if let Some(content) = read_linked_schede(&base, &html, &pages).await {
+            log_debug(&format!("rss_article_fetch schede pages={}", pages.len()));
+            article.content = match article.content.split_once("\n\n") {
+                Some((byline, _))
+                    if byline.starts_with(&format!("{} ", reader::author_prefix(language))) =>
+                {
+                    format!("{byline}\n\n{content}")
+                }
+                _ => content,
+            };
+            return Ok((article, None));
+        }
+        log_debug("rss_article_fetch schede incomplete, keeping original extraction");
+    }
 
     if weak_article_text(&article.content, fallback_description) {
         log_debug(&format!(
@@ -2474,6 +2635,48 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn schede_follow_only_the_numbered_index_of_the_same_article() {
+        let html = r#"<div id="right-navigation-container">
+            <a href="/schede/title-second-2-42.html"><div class="scheda"><div class="number">2</div></div></a>
+            <a href="/schede/title-42.html"><div class="scheda"><div class="number">1</div></div></a>
+            <a href="/schede/title-42.html"><div class="scheda"><div class="number">1</div></div></a>
+            <a href="/schede/other-3-99.html"><div class="scheda"><div class="number">3</div></div></a>
+            <a href="https://other.example/schede/title-3-42.html"><div class="scheda"><div class="number">3</div></div></a>
+        </div>"#;
+        for host in ["www.ilmessaggero.it", "www.leggo.it"] {
+            let url = format!("https://{host}/schede/title-second-2-42.html?utm_source=news");
+            let Some((_, pages)) = linked_schede(&url, html) else {
+                panic!("Missing numbered article index for {host}");
+            };
+            assert_eq!(pages.len(), 2);
+            assert_eq!(pages[0].path(), "/schede/title-42.html");
+            assert_eq!(pages[1].path(), "/schede/title-second-2-42.html");
+            assert!(linked_schede(&url, &html.replace("second-2", "second-4")).is_none());
+            assert!(linked_schede(&url, "<article>Single article</article>").is_none());
+        }
+        assert!(linked_schede("https://other.example/schede/title-42.html", html).is_none());
+        assert!(linked_schede("https://www.leggo.it/news/title-42.html", html).is_none());
+    }
+
+    #[test]
+    fn schede_keep_visible_body_and_reject_wrong_page() {
+        let html = r#"<script type="application/ld+json">{"articleBody":"Repeated preview"}</script>
+            <div class="scheda-container">
+                <div class="navigation"><div class="current">2 di 3</div></div>
+                <div class="body-text"><h4>Title</h4><p>Second <b>page</b>.</p></div>
+            </div><p>Related article</p>"#;
+        assert_eq!(
+            scheda_text(html, 2, 3).as_deref(),
+            Some("Title\n\nSecond page.")
+        );
+        assert!(scheda_text(html, 1, 3).is_none());
+        assert!(scheda_text(html, 2, 4).is_none());
+        assert!(
+            scheda_text(&html.replace("body-text", "body-text paywalled-body"), 2, 3).is_none()
+        );
+    }
 
     #[test]
     fn mobile_reader_preserves_plain_text_and_adds_rss_title_once() {
@@ -2746,6 +2949,32 @@ mod tests {
         };
         assert!(!title.trim().is_empty(), "feed title is empty");
         assert!(!items.is_empty(), "feed has no items");
+    }
+
+    #[test]
+    fn rss_keeps_article_body_and_counts_visible_text_for_excerpts() {
+        let xml = r#"<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+          <channel><title>Notícias</title>
+          <item><title>A</title><link>https://example.org/a</link>
+            <description><![CDATA[<img src="uma-imagem-com-um-endereco-muito-longo">Resumo do artigo]]></description>
+            <content:encoded><![CDATA[<p>Texto integral.</p><script>hidden()</script><p>Último parágrafo.</p>]]></content:encoded>
+          </item>
+          <item><title>B</title><link>https://example.org/b</link>
+            <description><![CDATA[<img src="uma-imagem-com-um-endereco-muito-longo">Notícia de hoje]]></description>
+          </item></channel></rss>"#;
+        let (_, articles) = parse_feed_bytes(
+            xml.as_bytes().to_vec(),
+            "Notícias",
+            10,
+            Language::Portuguese,
+        )
+        .unwrap();
+        assert_eq!(
+            articles[0].description,
+            "Texto integral.\nÚltimo parágrafo."
+        );
+        assert_eq!(feed_article_text("4 < 5 e 9 > 2"), "4 < 5 e 9 > 2");
+        assert_eq!(articles[1].description, "Notícia de");
     }
 
     #[test]

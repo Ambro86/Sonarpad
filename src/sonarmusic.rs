@@ -1138,10 +1138,42 @@ fn youtube_copyright_player_error(data: &Value) -> Option<String> {
 }
 
 fn android_player(id: &str, video: Option<bool>) -> Result<Value, String> {
+    player_response(id, video.is_some(), |data| match video {
+        Some(video) => playback_streams(data, video).map(|_| ()),
+        None => Ok(()),
+    })
+}
+
+pub(crate) fn youtube_caption_player(id: &str) -> Result<Value, String> {
+    // Captions can be available even when the player offers no media formats.
+    player_response(id, true, |data| {
+        if data["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"]
+            .as_array()
+            .is_some_and(|tracks| {
+                tracks.iter().any(|track| {
+                    track["languageCode"]
+                        .as_str()
+                        .is_some_and(|code| !code.is_empty() && code != "live_chat")
+                        && track["baseUrl"].as_str().is_some_and(|url| !url.is_empty())
+                })
+            })
+        {
+            Ok(())
+        } else {
+            Err("No caption tracks".to_owned())
+        }
+    })
+}
+
+fn player_response(
+    id: &str,
+    try_vision: bool,
+    validate: impl Fn(&Value) -> Result<(), String>,
+) -> Result<Value, String> {
     static HTTP: OnceLock<reqwest::blocking::Client> = OnceLock::new();
     let client = HTTP.get_or_init(reqwest::blocking::Client::new);
     let mut visitor = None;
-    if let Some(video) = video {
+    if try_vision {
         // Bootstrap visitor data with VISIONOS itself, without trying Android first.
         for _ in 0..2 {
             let Some(data) = vision_player(id, "en", visitor.as_deref().unwrap_or("")) else {
@@ -1150,7 +1182,7 @@ fn android_player(id: &str, video: Option<bool>) -> Result<Value, String> {
             if let Some(reason) = youtube_copyright_player_error(&data) {
                 return Err(reason);
             }
-            if playback_streams(&data, video).is_ok() {
+            if data["playabilityStatus"]["status"] == "OK" && validate(&data).is_ok() {
                 crate::log_debug("YouTube direct player client: VISIONOS 1.02");
                 return Ok(data);
             }
@@ -1195,7 +1227,7 @@ fn android_player(id: &str, video: Option<bool>) -> Result<Value, String> {
         let response = client
             .post(PLAYER_ENDPOINT)
             // Playback must reach the next client promptly if this one stalls.
-            .timeout(Duration::from_secs(if video.is_some() { 3 } else { 25 }))
+            .timeout(Duration::from_secs(if try_vision { 3 } else { 25 }))
             .header("User-Agent", user_agent)
             .header("X-YouTube-Client-Name", client_id)
             .header("X-YouTube-Client-Version", version)
@@ -1211,10 +1243,8 @@ fn android_player(id: &str, video: Option<bool>) -> Result<Value, String> {
                 }
                 let usable = if data["playabilityStatus"]["status"] != "OK" {
                     Err("Direct playback unavailable".to_owned())
-                } else if let Some(video) = video {
-                    playback_streams(&data, video).map(|_| ())
                 } else {
-                    Ok(())
+                    validate(&data)
                 };
                 match usable {
                     Ok(()) => {

@@ -1,5 +1,13 @@
 # Přehled změn
 
+Version 0.9.38 – 2026-12-13
+
+1. SonarTube nyní používá vestavěný katalog k procházení kanálů s adresou @jméno, seznamů videí a mixů YouTube. Videa na kanálu můžete řadit podle oblíbenosti nebo data. Opakované položky už nezabírají místo na dalších stránkách.
+2. Když se v DailyEmotion pokusíte uložit smazané video, Sonarpad vás na to upozorní ještě před výběrem formátu a cílové složky. Dříve se při stahování zobrazila technická chyba.
+3. Opravena chyba, která po výběru jazyka mohla zabránit importu přepisu z YouTube.
+4. SonarTube a SonarMusic umí přehrát celý seznam skladeb v řadě, SonarMusic také celá alba. Chcete-li začít vybranou skladbou, stiskněte klávesu místní nabídky a zvolte „Přehrát odtud“. Ctrl+Page Down a Ctrl+Page Up přepínají skladby. Esc zastaví přehrávání a vrátí vás do seznamu.
+5. V SonarTube nyní příkaz „Zobrazit komentáře“ otevře komentáře a odpovědi, i když formát videa není dostupný. Stejný příkaz najdete také v kontextové nabídce skladeb v SonarMusic.
+
 Version 0.9.37 – 2026-12-13
 
 1. Při uložení souboru Markdown do HTML pomocí příkazu „Uložit jako“ se nyní nadpisy, tučné písmo, kurzíva, seznamy a odkazy převedou na odpovídající prvky HTML.

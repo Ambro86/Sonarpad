@@ -1,5 +1,13 @@
 # Ändringslogg
 
+Version 0.9.38 – 2026-12-13
+
+1. SonarTube använder nu den inbyggda katalogen för att bläddra bland kanaler med adressen @namn, spellistor och YouTube-mixar. Du kan sortera kanalens videor efter popularitet eller datum. Dubbletter tar inte längre upp plats på följande sidor.
+2. Om du försöker spara en borttagen video i DailyEmotion meddelar Sonarpad dig innan du väljer format och målmapp. Tidigare visades ett tekniskt felmeddelande under hämtningen.
+3. Åtgärdade ett fel som kunde hindra importen av en YouTube-transkription efter att du valt språk.
+4. SonarTube och SonarMusic kan spela hela spellistor i följd, och SonarMusic kan även spela hela album. Tryck på menytangenten och välj ”Spela härifrån” för att börja vid ett visst spår. Ctrl+Page Down och Ctrl+Page Up byter spår. Esc stoppar uppspelningen och återgår till listan.
+5. I SonarTube visar ”Visa kommentarer” nu kommentarer och svar även när videoformatet inte är tillgängligt. Kommandot finns också i snabbmenyn för låtar i SonarMusic.
+
 Version 0.9.37 – 2026-12-13
 
 1. När du sparar en Markdown-fil som HTML med ”Spara som” omvandlas nu rubriker, fetstil, kursiv stil, listor och länkar till motsvarande HTML-element.

@@ -1,5 +1,13 @@
 # Journal des modifications
 
+Version 0.9.38 – 2026-12-13
+
+1. SonarTube utilise désormais son catalogue intégré pour parcourir les chaînes avec une adresse @nom, les playlists et les mix YouTube. Vous pouvez trier les vidéos d’une chaîne par popularité ou par date. Les doublons ne prennent plus de place sur les pages suivantes.
+2. Si vous essayez d’enregistrer une vidéo supprimée dans DailyEmotion, Sonarpad vous prévient avant de vous demander de choisir le format et le dossier de destination. Auparavant, une erreur technique apparaissait pendant le téléchargement.
+3. Correction d’une erreur qui pouvait empêcher l’importation d’une transcription YouTube après le choix de la langue.
+4. SonarTube et SonarMusic peuvent lire une playlist en continu, ainsi que les albums dans SonarMusic. Pour démarrer sur un titre, appuyez sur la touche Applications et choisissez « Lire à partir d’ici ». Ctrl+Page suivante et Ctrl+Page précédente permettent de changer de titre. Échap arrête la lecture et revient à la liste.
+5. Dans SonarTube, « Voir les commentaires » affiche désormais les commentaires et les réponses même si le format vidéo est indisponible. Cette commande figure aussi dans le menu contextuel des morceaux de SonarMusic.
+
 Version 0.9.37 – 2026-12-13
 
 1. Lorsque vous enregistrez un fichier Markdown au format HTML avec « Enregistrer sous », les titres, le gras, l’italique, les listes et les liens sont désormais convertis en éléments HTML correspondants.

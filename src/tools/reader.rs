@@ -463,7 +463,7 @@ pub fn clean_text(input: &str) -> String {
     cleaned
 }
 
-fn author_prefix(language: Language) -> &'static str {
+pub(super) fn author_prefix(language: Language) -> &'static str {
     match language {
         Language::Ukrainian | Language::English => "By",
         Language::German => "Von",

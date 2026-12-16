@@ -1,3 +1,4 @@
+use crate::direct_catalog::comments::YoutubeComment;
 use std::cmp::Ordering as CmpOrdering;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read};
@@ -324,12 +325,6 @@ fn take_context_audio_description_unwind(parent: HWND) -> bool {
     true
 }
 
-// YouTube InnerTube API constants
-const INNERTUBE_API_URL: &str = "https://www.youtube.com/youtubei/v1/player";
-const INNERTUBE_CLIENT_NAME: &str = "ANDROID";
-const INNERTUBE_CLIENT_VERSION: &str = "19.29.37";
-const INNERTUBE_USER_AGENT: &str = "com.google.android.youtube/19.29.37";
-
 #[derive(Clone)]
 struct ImportResult {
     text: String,
@@ -386,6 +381,7 @@ struct Labels {
 struct YtSubtitleOption {
     language: String,
     code: String,
+    caption_url: Option<reqwest::Url>,
     is_generated: bool,
 }
 
@@ -2605,6 +2601,11 @@ fn normalize_youtube_playlist_url_from_input(input: &str) -> Option<String> {
         .map(|(_, value)| value.into_owned())?;
     let mut playlist_url = Url::parse("https://www.youtube.com/playlist").ok()?;
     playlist_url.query_pairs_mut().append_pair("list", &list_id);
+    if list_id.starts_with("RD")
+        && let Some((_, seed)) = url.query_pairs().find(|(k, v)| k == "v" && v.len() == 11)
+    {
+        playlist_url.query_pairs_mut().append_pair("v", &seed);
+    }
     Some(playlist_url.to_string())
 }
 
@@ -2696,8 +2697,10 @@ fn is_youtube_collection_url(input: &str) -> bool {
         || path == "/playlist"
 }
 
-const CHANNEL_TABS: [(&str, &str); 5] = [
-    ("videos", "stream_audio.search_videos"),
+const CHANNEL_TABS: [(&str, &str); 7] = [
+    ("videos", "stream_audio.channel_newest"),
+    ("videos?sort=p", "stream_audio.channel_popular"),
+    ("videos?sort=da", "stream_audio.channel_oldest"),
     ("playlists", "stream_audio.search_playlists"),
     ("shorts", "stream_audio.channel_shorts"),
     ("courses", "stream_audio.search_courses"),
@@ -2713,7 +2716,15 @@ fn channel_tab_index(input: &str) -> usize {
             if !first.starts_with('@') {
                 parts.next()?;
             }
-            let selected = parts.next()?;
+            let selected = match parts.next()? {
+                "videos" if url.query_pairs().any(|(k, v)| k == "sort" && v == "p") => {
+                    "videos?sort=p"
+                }
+                "videos" if url.query_pairs().any(|(k, v)| k == "sort" && v == "da") => {
+                    "videos?sort=da"
+                }
+                other => other,
+            };
             CHANNEL_TABS.iter().position(|(tab, _)| *tab == selected)
         })
         .unwrap_or(0)
@@ -2731,8 +2742,11 @@ fn channel_tab_url(input: &str, tab: &str) -> Option<String> {
     } else {
         format!("{first}/{}", segments.next()?)
     };
-    url.set_path(&format!("/{root}/{tab}"));
-    url.set_query(None);
+    let (path, query) = tab
+        .split_once('?')
+        .map_or((tab, None), |(p, q)| (p, Some(q)));
+    url.set_path(&format!("/{root}/{path}"));
+    url.set_query(query);
     url.set_fragment(None);
     Some(url.to_string())
 }
@@ -2884,15 +2898,6 @@ struct PlaylistDownloadSelectionState {
     result: PlaylistDownloadSelectionResult,
 }
 
-#[derive(Clone, PartialEq, Eq)]
-struct YoutubeComment {
-    id: String,
-    parent: String,
-    author: String,
-    text: String,
-    time_text: String,
-}
-
 struct YoutubeCommentsDialogInit {
     parent: HWND,
     language: Language,
@@ -3036,6 +3041,7 @@ pub(crate) enum MultilineSelectionResult {
 }
 
 struct ResolvedStreamSelection {
+    playlist: Option<crate::stream_playlist::Batch>,
     url: String,
     collection_url: Option<String>,
     collection_page: Option<usize>,
@@ -3060,11 +3066,12 @@ impl ResolvedStreamSelection {
     }
 }
 
-const STREAM_SELECTION_PAGE_SIZE: usize = 20;
+const STREAM_SELECTION_PAGE_SIZE: usize = crate::sonartube::COLLECTION_PAGE_SIZE;
 const STREAM_SELECTION_LOAD_MORE_KEY: &str = "stream_audio.load_more_videos";
 const STREAM_SELECTION_PREVIOUS_KEY: &str = "stream_audio.previous_results";
 const STREAM_SELECTION_DOWNLOAD_PLAYLIST_KEY: &str = "stream_audio.playlist_download_action";
-const YOUTUBE_MPV_STREAM_FORMAT: &str = "18/best[height<=360][ext=mp4]/best[height<=480]/best";
+pub(crate) const YOUTUBE_MPV_STREAM_FORMAT: &str =
+    "18/best[height<=360][ext=mp4]/best[height<=480]/best";
 
 fn stream_entry_url(entry: &serde_json::Value) -> Option<String> {
     entry
@@ -3249,8 +3256,9 @@ fn probe_youtube_collection_entries(
         .and_then(|v| v.as_str().map(str::to_owned))
         .unwrap_or_else(|| "en".into());
     let channel = is_youtube_channel_url(url);
-    let alternate_tab = channel && channel_tab_index(url) != 0;
-    if !alternate_tab && let Some(page_data) = crate::sonartube::page(url, true, &locale, page)? {
+    let alternate_tab = channel && !CHANNEL_TABS[channel_tab_index(url)].0.starts_with("videos");
+    let target_url = normalize_youtube_collection_url(url).unwrap_or_else(|| url.to_string());
+    if let Some(page_data) = crate::sonartube::page(&target_url, true, &locale, page)? {
         crate::log_debug(&format!(
             "SonarTube service navigation: collection=true page={} entries={}",
             page,
@@ -3262,7 +3270,6 @@ fn probe_youtube_collection_entries(
         ));
     }
     crate::log_debug("SonarTube navigation fallback: yt-dlp");
-    let target_url = normalize_youtube_collection_url(url).unwrap_or_else(|| url.to_string());
     let extractor_args = youtube_flat_playlist_extractor_args(language);
     crate::log_debug(&format!(
         "yt-dlp collection probe extractor args: {}",
@@ -3377,10 +3384,21 @@ mod youtube_search_stability_tests {
     use super::*;
 
     #[test]
+    fn mix_seed_survives_navigation_but_explicit_video_stays_a_video() {
+        let mix = "https://www.youtube.com/playlist?list=RDEMexample&v=xTZUoOblaWo";
+        assert!(is_youtube_collection_url(mix));
+        assert_eq!(normalize_youtube_collection_url(mix).as_deref(), Some(mix));
+        assert!(!is_youtube_collection_url(
+            "https://www.youtube.com/watch?v=xTZUoOblaWo&list=RDEMexample"
+        ));
+    }
+
+    #[test]
     fn channel_tabs_keep_channel_identity_and_replace_the_previous_tab() {
         for channel in ["channel/UCabc", "@example", "user/example", "c/example"] {
             let root = format!("https://www.youtube.com/{channel}");
-            for (tab, _) in CHANNEL_TABS {
+            for (index, (tab, _)) in CHANNEL_TABS.into_iter().enumerate() {
+                assert_eq!(channel_tab_index(&format!("{root}/{tab}")), index);
                 assert_eq!(
                     channel_tab_url(&format!("{root}/playlists?view=1"), tab),
                     Some(format!("{root}/{tab}"))
@@ -3391,12 +3409,31 @@ mod youtube_search_stability_tests {
     }
 
     #[test]
-    #[ignore = "requires live YouTube access and the installed Windows yt-dlp"]
+    #[ignore = "requires live YouTube access"]
     fn channel_tabs_evren_live() -> Result<(), String> {
         let channel = "https://www.youtube.com/channel/UCWmtNqlWOzlPafA7R-5l__g";
-        let ytdlp = PathBuf::from(
-            std::env::var_os("SONARPAD_TEST_YTDLP").unwrap_or_else(|| "yt-dlp".into()),
-        );
+        let ytdlp = PathBuf::from("nonexistent-sonartube-test.exe");
+        for url in [
+            "https://www.youtube.com/@ZackShutt",
+            "https://www.youtube.com/@ZackShutt/videos?sort=p",
+            "https://www.youtube.com/@ZackShutt/videos?sort=da",
+            "https://www.youtube.com/@RadioVoceLibera",
+            "https://www.youtube.com/playlist?list=RDxTZUoOblaWo",
+        ] {
+            let load =
+                |page| probe_youtube_collection_entries(&ytdlp, url, Language::Italian, page);
+            let (first, more) = load(0)?;
+            assert_eq!(first.len(), STREAM_SELECTION_PAGE_SIZE, "{url}");
+            assert!(more, "{url}");
+            let (second, _) = load(1)?;
+            assert!(!second.is_empty(), "{url}");
+            assert!(
+                second
+                    .iter()
+                    .all(|row| !first.iter().any(|old| old.url == row.url))
+            );
+            assert_eq!(load(0)?.0[0].url, first[0].url);
+        }
         for tab in ["shorts", "playlists"] {
             let url = channel_tab_url(channel, tab).ok_or("invalid channel")?;
             let (rows, _) = probe_youtube_collection_entries(&ytdlp, &url, Language::English, 0)?;
@@ -3490,6 +3527,40 @@ mod youtube_search_stability_tests {
             .unwrap();
             assert_eq!(resolved.url, url);
         }
+    }
+
+    #[test]
+    fn stream_playlist_tube_keeps_order_and_excludes_nested_collections() {
+        let entries = [
+            "watch?v=aaaaaaaaaaa",
+            "playlist?list=PLabcdefghijk",
+            "watch?v=bbbbbbbbbbb",
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(position, path)| StreamCollectionEntry {
+            label: path.into(),
+            title: path.into(),
+            position,
+            url: format!("https://www.youtube.com/{path}"),
+        });
+        let batch = tube_playlist_batch(
+            entries,
+            true,
+            0,
+            String::new(),
+            Language::English,
+            Path::new("unused.exe").into(),
+        );
+        assert_eq!(
+            batch
+                .tracks
+                .iter()
+                .map(|t| t.title.as_str())
+                .collect::<Vec<_>>(),
+            ["watch?v=aaaaaaaaaaa", "watch?v=bbbbbbbbbbb"]
+        );
+        assert!(batch.more.is_some());
     }
 
     #[test]
@@ -3871,7 +3942,11 @@ fn youtube_video_context_actions(
     vec![save_action, transcribe_action, audio_description_action]
 }
 
-fn choose_stream_collection_entry_page(request: StreamCollectionPageRequest<'_>) -> Option<String> {
+fn choose_stream_collection_entry_page(
+    request: StreamCollectionPageRequest<'_>,
+) -> Option<(String, bool)> {
+    use crate::app_windows::interpreter_select_window::{self, InterpreterContextAction};
+    use std::sync::atomic::{AtomicBool, Ordering};
     let StreamCollectionPageRequest {
         parent,
         language,
@@ -3897,6 +3972,9 @@ fn choose_stream_collection_entry_page(request: StreamCollectionPageRequest<'_>)
         labels.push(i18n::tr(language, STREAM_SELECTION_PREVIOUS_KEY));
     }
     if show_playlist_download_action {
+        if !has_previous {
+            labels.push(i18n::tr(language, "stream_audio.play_all"));
+        }
         labels.push(i18n::tr(language, STREAM_SELECTION_DOWNLOAD_PLAYLIST_KEY));
     }
     labels.extend(entries.iter().map(|entry| entry.label.clone()));
@@ -3904,14 +3982,38 @@ fn choose_stream_collection_entry_page(request: StreamCollectionPageRequest<'_>)
         labels.push(i18n::tr(language, STREAM_SELECTION_LOAD_MORE_KEY));
     }
     let favorite_candidates = Arc::new(entries.to_vec());
-    let ytdlp_path = Arc::new(ytdlp_path.to_path_buf());
-    let video_actions = youtube_video_context_actions(
+    let mut video_actions = youtube_video_context_actions(
         parent,
         language,
-        Arc::clone(&ytdlp_path),
+        Arc::new(ytdlp_path.to_path_buf()),
         Arc::clone(&favorite_candidates),
         download_options,
     );
+    let play_from_here = Arc::new(AtomicBool::new(false));
+    if show_playlist_download_action {
+        let start = Arc::clone(&play_from_here);
+        let candidates = Arc::clone(&favorite_candidates);
+        video_actions.insert(
+            0,
+            InterpreterContextAction {
+                label: i18n::tr(language, "stream_audio.play_from_here"),
+                ctrl_c_shortcut: false,
+                delete_shortcut: false,
+                children: Vec::new(),
+                enabled: Arc::new(move |selected| {
+                    candidates.iter().any(|entry| {
+                        entry.label == selected && !is_youtube_collection_url(&entry.url)
+                    })
+                }),
+                handler: Arc::new(move |_| {
+                    start.store(
+                        interpreter_select_window::accept_active_selection(parent),
+                        Ordering::Relaxed,
+                    );
+                }),
+            },
+        );
+    }
     let add_to_favorites_action =
         crate::app_windows::interpreter_select_window::InterpreterContextAction {
             label: tr_or(
@@ -3992,18 +4094,12 @@ fn choose_stream_collection_entry_page(request: StreamCollectionPageRequest<'_>)
             },
             handler: {
                 let favorite_candidates = Arc::clone(&favorite_candidates);
-                let ytdlp_path = Arc::clone(&ytdlp_path);
                 Arc::new(move |selected: String| {
                     if let Some(entry) = favorite_candidates
                         .iter()
                         .find(|entry| entry.label == selected)
                     {
-                        show_youtube_comments_for_stream_entry(
-                            parent,
-                            language,
-                            &ytdlp_path,
-                            entry,
-                        );
+                        show_youtube_comments(parent, language, &entry.url, &entry.label);
                     }
                 })
             },
@@ -4018,15 +4114,10 @@ fn choose_stream_collection_entry_page(request: StreamCollectionPageRequest<'_>)
             .into_iter()
             .chain([copy_link_action, view_comments_action, add_to_favorites_action])
             .collect(),
-    )
+    ).map(|value| (value, play_from_here.load(Ordering::Relaxed)))
 }
 
-fn show_youtube_comments_for_stream_entry(
-    parent: HWND,
-    language: Language,
-    ytdlp_path: &Path,
-    entry: &StreamCollectionEntry,
-) {
+pub(super) fn show_youtube_comments(parent: HWND, language: Language, url: &str, title: &str) {
     let foreground = crate::get_foreground_window_safe();
     let ui_parent = {
         let mut class_buf = [0u16; 128];
@@ -4069,8 +4160,16 @@ fn show_youtube_comments_for_stream_entry(
             restore_stream_dialog_focus(parent);
         }
     };
-    let ytdlp_path = ytdlp_path.to_path_buf();
-    let entry_url = entry.url.clone();
+    let Some(video_id) = extract_video_id(url) else {
+        show_error(
+            ui_parent,
+            language,
+            &i18n::tr(language, "stream_audio.comments_load_failed"),
+        );
+        restore_video_selection();
+        return;
+    };
+    let locale = youtube_ui_language_code(language);
     let mut max_parent_comments = Some(YOUTUBE_COMMENTS_INITIAL_PARENT_LIMIT);
     loop {
         let progress = open_progress_dialog(
@@ -4078,51 +4177,62 @@ fn show_youtube_comments_for_stream_entry(
             language,
             "stream_audio.progress_title",
             "stream_audio.comments_loading",
-            false,
+            true,
         );
-        let worker_ytdlp_path = ytdlp_path.clone();
-        let worker_entry_url = entry_url.clone();
-        let worker_max_parent_comments = max_parent_comments;
+        let cancelled = Arc::new(AtomicBool::new(false));
+        if progress.0 != 0 {
+            crate::app_windows::podcast_save_window::set_task_cancel_flag(
+                progress,
+                Arc::clone(&cancelled),
+            );
+        }
+        let id = video_id.clone();
+        let worker_cancelled = Arc::clone(&cancelled);
         let worker = std::thread::spawn(move || {
-            fetch_youtube_comments_with_ytdlp(
-                &worker_ytdlp_path,
-                &worker_entry_url,
-                worker_max_parent_comments,
+            crate::direct_catalog::comments::fetch(
+                &id,
+                locale,
+                max_parent_comments,
+                &worker_cancelled,
             )
         });
         while !worker.is_finished() {
-            ignore_bool(pump_messages_detect_stream_cancel(parent, progress));
-            std::thread::sleep(std::time::Duration::from_millis(30));
-        }
-        close_progress_dialog(progress);
-        let comments = match worker.join() {
-            Ok(Ok(comments)) => comments,
-            Ok(Err(err)) => {
-                show_error(
-                    parent,
-                    language,
-                    &i18n::tr_f(language, "stream_audio.download_failed", &[("err", &err)]),
-                );
+            if pump_messages_detect_stream_cancel(ui_parent, progress) {
+                cancelled.store(true, Ordering::Release);
+            }
+            if cancelled.load(Ordering::Acquire) {
+                close_progress_dialog(progress);
                 restore_video_selection();
                 return;
             }
-            Err(_) => {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        close_progress_dialog(progress);
+        let (comments, show_load_all_action) = match worker
+            .join()
+            .unwrap_or_else(|_| Err("worker panicked".into()))
+        {
+            Ok(result) => result,
+            Err(reason) => {
+                crate::log_debug(&format!(
+                    "YT comments internal failed video={video_id}: {reason}"
+                ));
                 show_error(
-                    parent,
+                    ui_parent,
                     language,
-                    &tr_or(
-                        language,
-                        "stream_audio.comments_load_failed",
-                        "Failed to load video comments.",
-                    ),
+                    &i18n::tr(language, "stream_audio.comments_load_failed"),
                 );
                 restore_video_selection();
                 return;
             }
         };
+        crate::log_debug(&format!(
+            "YT comments internal video={video_id} count={} more={show_load_all_action}",
+            comments.len()
+        ));
         if comments.is_empty() {
             show_error(
-                parent,
+                ui_parent,
                 language,
                 &tr_or(
                     language,
@@ -4133,17 +4243,10 @@ fn show_youtube_comments_for_stream_entry(
             restore_video_selection();
             return;
         }
-        let root_comment_count = comments
-            .iter()
-            .filter(|comment| comment.parent.eq_ignore_ascii_case("root"))
-            .count();
-        let show_load_all_action = max_parent_comments
-            .map(|limit| root_comment_count >= limit)
-            .unwrap_or(false);
         let action = open_youtube_comments_window_with_mode(
             ui_parent,
             language,
-            entry.label.clone(),
+            title.to_owned(),
             comments,
             YoutubeCommentsDialogMode {
                 show_load_all_action,
@@ -4388,82 +4491,6 @@ fn multiline_items_to_comments(items: Vec<MultilineSelectionItem>) -> Vec<Youtub
             }
         })
         .collect()
-}
-
-fn fetch_youtube_comments_with_ytdlp(
-    ytdlp_path: &Path,
-    url: &str,
-    max_parent_comments: Option<usize>,
-) -> Result<Vec<YoutubeComment>, String> {
-    let mut cmd = ytdlp_command(ytdlp_path);
-    cmd.arg("--no-playlist")
-        .arg("--skip-download")
-        .arg("--write-comments")
-        .arg("--dump-single-json")
-        .arg("--no-warnings");
-    let extractor_args = max_parent_comments.map_or_else(
-        || YOUTUBE_STANDARD_PLAYER_EXTRACTOR_ARGS.to_string(),
-        |limit| format!("youtube:player_client=android;max_comments=all,{limit},all,all"),
-    );
-    cmd.arg("--extractor-args").arg(extractor_args);
-    let output = cmd
-        .arg("--")
-        .arg(url)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if stderr.is_empty() {
-            "yt-dlp comments extraction failed".to_string()
-        } else {
-            stderr
-        });
-    }
-    let json: serde_json::Value =
-        serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
-    let Some(items) = json.get("comments").and_then(|value| value.as_array()) else {
-        return Ok(Vec::new());
-    };
-    let mut comments = Vec::with_capacity(items.len());
-    for item in items {
-        let Some(id) = item.get("id").and_then(|value| value.as_str()) else {
-            continue;
-        };
-        let text = item
-            .get("text")
-            .and_then(|value| value.as_str())
-            .map(str::trim)
-            .unwrap_or("");
-        if text.is_empty() {
-            continue;
-        }
-        let parent = item
-            .get("parent")
-            .and_then(|value| value.as_str())
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or("root");
-        let author = item
-            .get("author")
-            .and_then(|value| value.as_str())
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .unwrap_or("Unknown");
-        let time_text = item
-            .get("_time_text")
-            .and_then(|value| value.as_str())
-            .map(str::trim)
-            .unwrap_or("");
-        comments.push(YoutubeComment {
-            id: id.to_string(),
-            parent: parent.to_string(),
-            author: author.to_string(),
-            text: text.to_string(),
-            time_text: time_text.to_string(),
-        });
-    }
-    Ok(comments)
 }
 
 fn open_youtube_comments_window_with_mode(
@@ -7160,6 +7187,76 @@ fn localize_comment_time_text(language: Language, raw: &str) -> String {
     }
 }
 
+fn tube_playlist_batch(
+    entries: impl Iterator<Item = StreamCollectionEntry>,
+    has_more: bool,
+    page: usize,
+    url: String,
+    language: Language,
+    path: PathBuf,
+) -> crate::stream_playlist::Batch {
+    use crate::stream_playlist::{Batch, Track};
+    let tracks = entries
+        .filter(|entry| !is_youtube_collection_url(&entry.url))
+        .map(|entry| Track {
+            url: entry.url,
+            title: entry.title,
+            remember: Box::new(move |hwnd| {
+                with_state(hwnd, |state| {
+                    let context = &mut state.active_youtube_return_context;
+                    context.collection_page = Some(page);
+                    context.selected_label = Some(entry.label.clone());
+                });
+            }),
+        })
+        .collect();
+    Batch {
+        tracks,
+        more: if has_more {
+            Some(Box::new(move || {
+                let (entries, more) =
+                    probe_youtube_collection_entries(&path, &url, language, page + 1)?;
+                Ok(tube_playlist_batch(
+                    entries.into_iter(),
+                    more,
+                    page + 1,
+                    url,
+                    language,
+                    path,
+                ))
+            }))
+        } else {
+            None
+        },
+    }
+}
+
+pub(crate) fn remember_playlist_media(parent: HWND, url: &str, title: &str, path: &Path) {
+    let entry = StreamCollectionEntry {
+        url: url.to_owned(),
+        title: title.to_owned(),
+        label: title.to_owned(),
+        position: 1,
+    };
+    set_active_stream_save_context(youtube_selection_save_context(
+        parent,
+        path,
+        &entry,
+        StreamOutputFormat::Auto,
+        StreamQualitySelection::Original,
+    ));
+    crate::menu::update_playback_menu(parent, true);
+}
+
+pub(crate) fn playlist_extractor_path() -> PathBuf {
+    let local = settings_dir().join(YTDLP_EXE_NAME);
+    if local.is_file() {
+        local
+    } else {
+        find_ytdlp_in_path().unwrap_or(local)
+    }
+}
+
 fn choose_youtube_collection_entry(
     parent: HWND,
     language: Language,
@@ -7175,6 +7272,7 @@ fn choose_youtube_collection_entry(
     } = options;
     if !is_youtube_collection_url(url) {
         return Ok(Some(ResolvedStreamSelection {
+            playlist: None,
             url: url.to_string(),
             collection_url: None,
             collection_page: None,
@@ -7191,7 +7289,9 @@ fn choose_youtube_collection_entry(
     let mut restore_label = initial_selected_label;
     let mut page = initial_page.unwrap_or(0);
     let mut shared_progress = initial_progress;
+    let mut navigation_path = ytdlp_path.to_path_buf();
     loop {
+        let ytdlp_path = navigation_path.as_path();
         let url = current_url.as_str();
         let progress = if let Some(existing) = shared_progress.take() {
             report_progress_status(existing, &i18n::tr(language, "podcasts.loading"));
@@ -7222,6 +7322,16 @@ fn choose_youtube_collection_entry(
         }
         let (entries, has_more) = match worker.join() {
             Ok(Ok(result)) => result,
+            Ok(Err(_)) if !ytdlp_path.is_file() => {
+                close_progress_dialog(progress);
+                let Some(installed) =
+                    ensure_ytdlp_available(parent, language, &labels(language), None)?
+                else {
+                    return Ok(None);
+                };
+                navigation_path = installed;
+                continue;
+            }
             Ok(Err(err)) => {
                 close_progress_dialog(progress);
                 restore_stream_parent_after_selection_cancel(parent);
@@ -7234,6 +7344,7 @@ fn choose_youtube_collection_entry(
                         url, direct_url
                     ));
                     return Ok(Some(ResolvedStreamSelection {
+                        playlist: None,
                         url: direct_url,
                         collection_url: None,
                         collection_page: None,
@@ -7250,6 +7361,7 @@ fn choose_youtube_collection_entry(
                         url, seed_url
                     ));
                     return Ok(Some(ResolvedStreamSelection {
+                        playlist: None,
                         url: seed_url,
                         collection_url: None,
                         collection_page: None,
@@ -7306,18 +7418,21 @@ fn choose_youtube_collection_entry(
             }
             label
         });
-        let Some(selected) = choose_stream_collection_entry_page(StreamCollectionPageRequest {
-            parent,
-            language,
-            ytdlp_path,
-            entries: &entries,
-            has_previous: page > 0,
-            has_more,
-            channel_filter: filter.as_deref(),
-            show_playlist_download_action: normalize_youtube_playlist_url_from_input(url).is_some(),
-            initial_selected_label: restore_label.filter(|_| page == initial_page.unwrap_or(0)),
-            download_options: playlist_download_options,
-        }) else {
+        let Some((selected, play_from_here)) =
+            choose_stream_collection_entry_page(StreamCollectionPageRequest {
+                parent,
+                language,
+                ytdlp_path,
+                entries: &entries,
+                has_previous: page > 0,
+                has_more,
+                channel_filter: filter.as_deref(),
+                show_playlist_download_action: normalize_youtube_playlist_url_from_input(url)
+                    .is_some(),
+                initial_selected_label: restore_label.filter(|_| page == initial_page.unwrap_or(0)),
+                download_options: playlist_download_options,
+            })
+        else {
             if context_stream_selector_unwind_pending(parent) {
                 crate::log_debug(&format!(
                     "stream transition [collection_probe.context_unwind]: page={} returning without reopening previous page",
@@ -7353,6 +7468,41 @@ fn choose_youtube_collection_entry(
                 restore_label = None;
             }
             continue;
+        }
+        if play_from_here
+            || (page == 0
+                && selected == i18n::tr(language, "stream_audio.play_all")
+                && normalize_youtube_playlist_url_from_input(url).is_some())
+        {
+            let start = if play_from_here {
+                entries
+                    .iter()
+                    .position(|entry| entry.label == selected)
+                    .unwrap_or(entries.len())
+            } else {
+                0
+            };
+            let Some(first) = entries.get(start) else {
+                continue;
+            };
+            return Ok(Some(ResolvedStreamSelection {
+                url: first.url.clone(),
+                collection_url: Some(url.to_owned()),
+                collection_page: Some(page),
+                selected_label: Some(first.label.clone()),
+                selected_title: Some(first.title.clone()),
+                previous_input: None,
+                previous_collection_page: None,
+                previous_selected_label: None,
+                playlist: Some(tube_playlist_batch(
+                    entries.into_iter().skip(start),
+                    has_more,
+                    page,
+                    url.to_owned(),
+                    language,
+                    ytdlp_path.to_owned(),
+                )),
+            }));
         }
         if selected == i18n::tr(language, STREAM_SELECTION_DOWNLOAD_PLAYLIST_KEY) {
             crate::log_debug(&format!(
@@ -7437,6 +7587,7 @@ fn choose_youtube_collection_entry(
                 page, selected_url
             ));
             return Ok(Some(ResolvedStreamSelection {
+                playlist: None,
                 url: selected_url,
                 collection_url: Some(url.to_string()),
                 collection_page: Some(page),
@@ -7471,7 +7622,9 @@ fn choose_youtube_search_entry(
     let initial_page = initial_collection_page.unwrap_or(0);
     let mut page = initial_page;
     let mut shared_progress = initial_progress;
+    let mut navigation_path = ytdlp_path.to_path_buf();
     loop {
+        let ytdlp_path = navigation_path.as_path();
         let progress = if let Some(existing) = shared_progress.take() {
             report_progress_status(existing, &i18n::tr(language, "podcasts.loading"));
             keep_stream_progress_focus(existing);
@@ -7501,6 +7654,16 @@ fn choose_youtube_search_entry(
         }
         let (entries, has_more) = match worker.join() {
             Ok(Ok(result)) => result,
+            Ok(Err(_)) if !ytdlp_path.is_file() => {
+                close_progress_dialog(progress);
+                let Some(installed) =
+                    ensure_ytdlp_available(parent, language, &labels(language), None)?
+                else {
+                    return Ok(None);
+                };
+                navigation_path = installed;
+                continue;
+            }
             Ok(Err(err)) => {
                 close_progress_dialog(progress);
                 restore_stream_parent_after_selection_cancel(parent);
@@ -7531,18 +7694,20 @@ fn choose_youtube_search_entry(
             };
         }
 
-        let Some(selected) = choose_stream_collection_entry_page(StreamCollectionPageRequest {
-            parent,
-            language,
-            ytdlp_path,
-            entries: &entries,
-            has_previous: page > 0,
-            has_more,
-            channel_filter: None,
-            show_playlist_download_action: false,
-            initial_selected_label: initial_selected_label.filter(|_| page == initial_page),
-            download_options: playlist_download_options,
-        }) else {
+        let Some((selected, _)) =
+            choose_stream_collection_entry_page(StreamCollectionPageRequest {
+                parent,
+                language,
+                ytdlp_path,
+                entries: &entries,
+                has_previous: page > 0,
+                has_more,
+                channel_filter: None,
+                show_playlist_download_action: false,
+                initial_selected_label: initial_selected_label.filter(|_| page == initial_page),
+                download_options: playlist_download_options,
+            })
+        else {
             if context_stream_selector_unwind_pending(parent) {
                 crate::log_debug(&format!(
                     "stream transition [search_probe.context_unwind]: page={} returning without reopening previous page",
@@ -7609,6 +7774,7 @@ fn choose_youtube_search_entry(
                 }
             }
             let mut selection = ResolvedStreamSelection {
+                playlist: None,
                 url: selected_url,
                 collection_url: None,
                 collection_page: None,
@@ -9964,41 +10130,7 @@ fn stream_dialog_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                         return LRESULT(0);
                     }
 
-                    let labels_data = labels(language);
-                    let progress = open_progress_dialog(
-                        hwnd,
-                        language,
-                        "stream_audio.progress_title",
-                        "stream_audio.comments_loading",
-                        false,
-                    );
-                    let ytdlp_path = match ensure_ytdlp_available(
-                        hwnd,
-                        language,
-                        &labels_data,
-                        Some(progress),
-                    ) {
-                        Ok(Some(path)) => path,
-                        Ok(None) => return LRESULT(0),
-                        Err(err) => {
-                            close_progress_dialog(progress);
-                            let message = i18n::tr_f(
-                                language,
-                                "stream_audio.download_failed",
-                                &[("err", &err)],
-                            );
-                            show_error(hwnd, language, &message);
-                            return LRESULT(0);
-                        }
-                    };
-                    close_progress_dialog(progress);
-                    let entry = StreamCollectionEntry {
-                        label: normalized_url.clone(),
-                        title: normalized_url.clone(),
-                        url: normalized_url,
-                        position: 1,
-                    };
-                    show_youtube_comments_for_stream_entry(hwnd, language, &ytdlp_path, &entry);
+                    show_youtube_comments(hwnd, language, &normalized_url, &normalized_url);
                     if with_stream_dialog_state(hwnd, |state| {
                         update_stream_open_comments_button(state);
                     })
@@ -10433,6 +10565,16 @@ fn restore_stream_dialog_focus(parent: HWND) {
         log_stream_focus_snapshot("youtube_comments.closed.after_restore", parent);
         return;
     }
+    // SonarMusic restores its own results focus and has a different GWLP_USERDATA type.
+    let mut class = [0u16; 128];
+    let len = crate::get_class_name_w_safe(parent, &mut class);
+    if len <= 0 || String::from_utf16_lossy(&class[..len as usize]) != STREAM_DIALOG_CLASS_NAME {
+        if crate::is_window_handle_valid(parent) {
+            crate::set_foreground_window_safe(parent);
+            crate::set_focus_safe(parent);
+        }
+        return;
+    }
     let restored = with_stream_dialog_state(parent, |state| {
         let target = if crate::is_window_handle_valid(state.url_edit) {
             state.url_edit
@@ -10663,7 +10805,7 @@ where
     )
 }
 
-fn stream_task_responsive<F, T: Send>(
+pub(crate) fn stream_task_responsive<F, T: Send>(
     parent: HWND,
     title_key: &str,
     status_key: &str,
@@ -13767,6 +13909,21 @@ pub(crate) fn download_active_streaming_audio_media(
     let Some(mut context) = active_stream_save_context_for_url(active_url) else {
         return false;
     };
+    if let Some(id) = crate::dailyemotion::video_id(&context.url)
+        && let Ok(true) = stream_task_responsive(
+            parent,
+            "stream_audio.progress_title",
+            "stream_audio.progress_downloading",
+            || crate::dailyemotion::is_deleted(&id),
+        )
+    {
+        show_error(
+            parent,
+            language,
+            &i18n::tr(language, "dailyemotion.video_deleted"),
+        );
+        return true;
+    }
     let initial_format =
         normalized_stream_save_format(context.dialog_data.format, context.prefer_video);
     let initial_quality = matching_stream_quality(
@@ -14640,9 +14797,9 @@ pub fn play_streaming_audio_from_url(parent: HWND) {
         crate::log_debug("yt-dlp debug mode enabled for streaming (SONARPAD_YTDLP_DEBUG=1)");
     }
 
-    let needs_ytdlp_selection =
+    let needs_stream_selection =
         !looks_like_valid_stream_url(&input) || is_youtube_collection_url(&input);
-    if needs_ytdlp_selection {
+    if needs_stream_selection {
         crate::set_active_youtube_return_context(parent, Some(input.clone()), None);
     } else {
         crate::set_active_youtube_return_context(parent, None, None);
@@ -14656,7 +14813,7 @@ pub fn play_streaming_audio_from_url(parent: HWND) {
     let mut previous_collection_page = dialog_data.previous_collection_page;
     let mut previous_selected_label = dialog_data.previous_selected_label.clone();
     let mut ytdlp_path = None;
-    if needs_ytdlp_selection {
+    if needs_stream_selection {
         let bootstrap_progress = open_progress_dialog(
             parent,
             language,
@@ -14664,27 +14821,8 @@ pub fn play_streaming_audio_from_url(parent: HWND) {
             "podcasts.loading",
             false,
         );
-        let path = match ensure_ytdlp_available(
-            parent,
-            language,
-            &labels_data,
-            Some(bootstrap_progress),
-        ) {
-            Ok(Some(path)) => path,
-            Ok(None) => {
-                post_focus_editor(parent);
-                return;
-            }
-            Err(err) => {
-                restore_stream_parent_after_selection(parent);
-                crate::set_active_youtube_return_context(parent, None, None);
-                let message =
-                    i18n::tr_f(language, "stream_audio.download_failed", &[("err", &err)]);
-                show_error(parent, language, &message);
-                post_focus_editor(parent);
-                return;
-            }
-        };
+        // A missing yt-dlp must not block opening the built-in catalog.
+        let path = playlist_extractor_path();
         let resolved = match resolve_stream_input_url(
             parent,
             language,
@@ -14757,7 +14895,11 @@ pub fn play_streaming_audio_from_url(parent: HWND) {
                 previous_selected_label: previous_selected_label.as_deref(),
             },
         );
-        ytdlp_path = Some(path);
+        if let Some(batch) = resolved.playlist {
+            crate::stream_playlist::start(parent, batch, path);
+            return;
+        }
+        ytdlp_path = path.is_file().then_some(path);
     }
     if collection_page.is_none()
         && let Some(initial_page) = dialog_data.reopen_collection_page
@@ -15086,6 +15228,10 @@ pub fn play_streaming_audio_from_url(parent: HWND) {
                                 previous_selected_label: previous_selected_label.as_deref(),
                             },
                         );
+                        if let Some(batch) = next_selection.playlist {
+                            crate::stream_playlist::start(parent, batch, ytdlp_path.clone());
+                            return;
+                        }
                         continue 'select_video;
                     }
                     None
@@ -16073,6 +16219,7 @@ fn fetch_transcript_list_with_ytdlp(
         .arg("--socket-timeout")
         .arg(YTDLP_SOCKET_TIMEOUT_SECS)
         .arg("--skip-download")
+        .arg("--ignore-no-formats-error")
         .arg("--list-subs")
         .arg("--no-warnings")
         .arg("--force-ipv4")
@@ -16154,6 +16301,7 @@ fn parse_ytdlp_subtitle_list(output: &str) -> Vec<YtSubtitleOption> {
         items.push(YtSubtitleOption {
             language,
             code: code.to_string(),
+            caption_url: None,
             is_generated,
         });
     }
@@ -16184,26 +16332,24 @@ fn fetch_transcript_text_with_fallback(
     ytdlp_path: Option<&Path>,
     download_url: Option<&str>,
 ) -> Result<String, ImportError> {
-    // If this is an InnerTube transcript, use the direct API
-    if is_innertube_transcript(transcript) {
-        crate::log_debug("Fetching transcript via InnerTube API...");
-        if let Some(text) = fetch_transcript_text_innertube(transcript, include_timestamps)
-            && !text.is_empty()
-        {
-            crate::log_debug("InnerTube transcript fetch successful");
-            return Ok(text);
+    // The second pass already has yt-dlp, so do not repeat the same failed URL.
+    if ytdlp_path.is_none()
+        && let Some(url) = &transcript.caption_url
+    {
+        match fetch_transcript_text_innertube(url, include_timestamps) {
+            Ok(text) => return Ok(text),
+            Err(ImportError::RateLimited) => return Err(ImportError::RateLimited),
+            Err(_) => crate::log_debug("InnerTube transcript unavailable, falling back to yt-dlp"),
         }
-        crate::log_debug("InnerTube transcript fetch failed, falling back to yt-dlp...");
     }
 
     // Fallback to yt-dlp
     let ytdlp_path = ytdlp_path.ok_or(ImportError::YtdlpUnavailable)?;
     let download_url = download_url.ok_or(ImportError::InvalidUrl)?;
-    let language_code = get_transcript_language_code(transcript);
     fetch_transcript_text_with_ytdlp(
         ytdlp_path,
         download_url,
-        language_code,
+        &transcript.code,
         transcript.is_generated,
         include_timestamps,
     )
@@ -16229,7 +16375,8 @@ fn fetch_transcript_text_with_ytdlp(
     cmd.arg("--no-playlist")
         .arg("--socket-timeout")
         .arg(YTDLP_SOCKET_TIMEOUT_SECS)
-        .arg("--skip-download");
+        .arg("--skip-download")
+        .arg("--ignore-no-formats-error");
 
     // Use --write-sub for manual subtitles, --write-auto-sub for auto-generated
     if is_generated {
@@ -16698,89 +16845,15 @@ fn fetch_transcript_text_with_retry(
 /// Fetch transcript list using YouTube's InnerTube API directly
 /// Returns None if the API fails (will fallback to yt-dlp)
 fn fetch_transcript_list_innertube(video_id: &str) -> Option<Vec<YtSubtitleOption>> {
-    let client = match reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            crate::log_debug(&format!("InnerTube: failed to create client: {}", e));
-            return None;
-        }
-    };
+    let data = crate::sonarmusic::youtube_caption_player(video_id)
+        .map_err(|error| crate::log_debug(&format!("YouTube caption lookup failed: {error}")))
+        .ok()?;
+    parse_innertube_caption_tracks(&data)
+}
 
-    let payload = serde_json::json!({
-        "context": {
-            "client": {
-                "clientName": INNERTUBE_CLIENT_NAME,
-                "clientVersion": INNERTUBE_CLIENT_VERSION,
-                "hl": "en",
-                "gl": "US"
-            }
-        },
-        "videoId": video_id
-    });
-
-    let response = match client
-        .post(INNERTUBE_API_URL)
-        .json(&payload)
-        .header("Content-Type", "application/json")
-        .header("User-Agent", INNERTUBE_USER_AGENT)
-        .send()
-    {
-        Ok(r) => r,
-        Err(e) => {
-            crate::log_debug(&format!("InnerTube: request failed: {}", e));
-            return None;
-        }
-    };
-
-    if !response.status().is_success() {
-        crate::log_debug(&format!("InnerTube: HTTP error {}", response.status()));
-        return None;
-    }
-
-    let data: serde_json::Value = match response.json() {
-        Ok(d) => d,
-        Err(e) => {
-            crate::log_debug(&format!("InnerTube: JSON parse error: {}", e));
-            return None;
-        }
-    };
-
-    // Check for playability status
-    if let Some(status) = data.get("playabilityStatus")
-        && let Some(reason) = status.get("reason").and_then(|r| r.as_str())
-    {
-        crate::log_debug(&format!("InnerTube: playability error: {}", reason));
-        return None;
-    }
-
-    // Extract caption tracks
-    let captions = match data.get("captions") {
-        Some(c) => c,
-        None => {
-            crate::log_debug("InnerTube: no captions field in response");
-            return None;
-        }
-    };
-
-    let renderer = match captions.get("playerCaptionsTracklistRenderer") {
-        Some(r) => r,
-        None => {
-            crate::log_debug("InnerTube: no playerCaptionsTracklistRenderer");
-            return None;
-        }
-    };
-
-    let caption_tracks = match renderer.get("captionTracks").and_then(|t| t.as_array()) {
-        Some(t) => t,
-        None => {
-            crate::log_debug("InnerTube: no captionTracks array");
-            return None;
-        }
-    };
-
+fn parse_innertube_caption_tracks(data: &serde_json::Value) -> Option<Vec<YtSubtitleOption>> {
+    let caption_tracks =
+        data["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"].as_array()?;
     let mut items = Vec::new();
     for track in caption_tracks {
         // Get required fields - skip track if missing
@@ -16789,10 +16862,19 @@ fn fetch_transcript_list_innertube(video_id: &str) -> Option<Vec<YtSubtitleOptio
             None => continue,
         };
 
-        let base_url = match track.get("baseUrl").and_then(|u| u.as_str()) {
-            Some(u) => u,
-            None => continue,
+        let Some(url) = track["baseUrl"]
+            .as_str()
+            .and_then(|s| reqwest::Url::parse(s).ok())
+        else {
+            continue;
         };
+        if url.scheme() != "https"
+            || !url
+                .host_str()
+                .is_some_and(|host| host == "youtube.com" || host.ends_with(".youtube.com"))
+        {
+            continue;
+        }
 
         // Filter out non-subtitle tracks (like live_chat)
         let vss_id = track.get("vssId").and_then(|v| v.as_str()).unwrap_or("");
@@ -16834,7 +16916,8 @@ fn fetch_transcript_list_innertube(video_id: &str) -> Option<Vec<YtSubtitleOptio
 
         items.push(YtSubtitleOption {
             language: language.to_string(),
-            code: format!("{}|{}", language_code, base_url), // Store both code and URL
+            code: language_code.to_owned(),
+            caption_url: Some(url),
             is_generated,
         });
     }
@@ -16858,59 +16941,77 @@ fn fetch_transcript_list_innertube(video_id: &str) -> Option<Vec<YtSubtitleOptio
 
 /// Fetch transcript text using YouTube's InnerTube API directly
 fn fetch_transcript_text_innertube(
-    transcript: &YtSubtitleOption,
+    base_url: &reqwest::Url,
     include_timestamps: bool,
-) -> Option<String> {
-    // Extract the base URL from the code field
-    let parts: Vec<&str> = transcript.code.splitn(2, '|').collect();
-    if parts.len() != 2 {
-        return None;
-    }
-    let base_url = parts[1];
-
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .ok()?;
-
-    let response = client
-        .get(base_url)
-        .header("User-Agent", "Mozilla/5.0")
+) -> Result<String, ImportError> {
+    let mut url = base_url.clone();
+    url.query_pairs_mut()
+        .clear()
+        .extend_pairs(base_url.query_pairs().filter(|(key, _)| key != "fmt"))
+        .append_pair("fmt", "json3");
+    let response = reqwest::blocking::Client::new()
+        .get(url)
+        .timeout(std::time::Duration::from_secs(10))
         .send()
-        .ok()?;
-
-    if !response.status().is_success() {
-        return None;
+        .map_err(|_| ImportError::Other("Caption request failed".into()))?;
+    let status = response.status();
+    crate::log_debug(&format!("YouTube direct captions HTTP {status}"));
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(ImportError::RateLimited);
     }
-
-    let xml = response.text().ok()?;
-    Some(parse_innertube_transcript(&xml, include_timestamps))
+    if !status.is_success() {
+        return Err(ImportError::NoTranscript);
+    }
+    let body = response.text().map_err(|_| ImportError::NoTranscript)?;
+    let text = parse_innertube_transcript(&body, include_timestamps);
+    if text.is_empty() {
+        return Err(ImportError::NoTranscript);
+    }
+    crate::log_debug("InnerTube transcript fetch successful");
+    Ok(text)
 }
 
-/// Parse the srv3 XML format from InnerTube API
-fn parse_innertube_transcript(xml: &str, include_timestamps: bool) -> String {
+fn parse_innertube_transcript(body: &str, include_timestamps: bool) -> String {
     let mut segments: Vec<(f64, String)> = Vec::new();
-
-    for line in xml.lines() {
-        let line = line.trim();
-        if !line.starts_with("<p ") || !line.contains("t=") {
-            continue;
+    if body.trim_start().starts_with('{') {
+        let Ok(data) = serde_json::from_str::<serde_json::Value>(body) else {
+            return String::new();
+        };
+        for event in data["events"].as_array().into_iter().flatten() {
+            let text = event["segs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|segment| segment["utf8"].as_str())
+                .collect::<String>();
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !text.is_empty() {
+                let start = event["tStartMs"].as_f64().unwrap_or_default() / 1000.0;
+                segments.push((start, text));
+            }
         }
+    } else {
+        // Older caption responses use srv3 XML.
+        for line in body.lines() {
+            let line = line.trim();
+            if !line.starts_with("<p ") || !line.contains("t=") {
+                continue;
+            }
 
-        // Extract timestamp (in milliseconds)
-        let start_ms = extract_xml_attr(line, "t").unwrap_or(0.0);
-        let start_sec = start_ms / 1000.0;
+            // Extract timestamp (in milliseconds)
+            let start_ms = extract_xml_attr(line, "t").unwrap_or(0.0);
+            let start_sec = start_ms / 1000.0;
 
-        // Extract text from <s> tags or directly from <p>
-        let text = extract_transcript_text(line);
-        let text = decode_xml_entities(&text);
-        let text = text.trim().to_string();
+            // Extract text from <s> tags or directly from <p>
+            let text = extract_transcript_text(line);
+            let text = decode_xml_entities(&text);
+            let text = text.trim().to_string();
 
-        if !text.is_empty() {
-            segments.push((start_sec, text));
+            if !text.is_empty() {
+                segments.push((start_sec, text));
+            }
         }
     }
-
     if segments.is_empty() {
         return String::new();
     }
@@ -16982,21 +17083,53 @@ fn decode_xml_entities(text: &str) -> String {
         .replace("&apos;", "'")
 }
 
-/// Check if a YtSubtitleOption was created from InnerTube API (has URL in code)
-fn is_innertube_transcript(transcript: &YtSubtitleOption) -> bool {
-    transcript.code.contains('|')
-}
+#[cfg(test)]
+mod youtube_caption_tests {
+    use super::*;
 
-/// Get the language code from a transcript (handles both yt-dlp and InnerTube formats)
-fn get_transcript_language_code(transcript: &YtSubtitleOption) -> &str {
-    if is_innertube_transcript(transcript) {
-        transcript
-            .code
-            .split('|')
-            .next()
-            .unwrap_or(&transcript.code)
-    } else {
-        &transcript.code
+    #[test]
+    fn caption_list_does_not_require_video_formats_or_display_signed_urls() {
+        let data = serde_json::json!({"captions":{"playerCaptionsTracklistRenderer":{
+            "captionTracks":[
+                {"languageCode":"it","baseUrl":"https://www.youtube.com/api/timedtext?v=example",
+                 "name":{"runs":[{"text":"Italian"}]},"kind":"asr"},
+                {"languageCode":"en","baseUrl":"https://example.org/caption"},
+                {"languageCode":"live_chat","baseUrl":"https://www.youtube.com/api/timedtext"}
+            ]
+        }}});
+        let tracks = parse_innertube_caption_tracks(&data).unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].code, "it");
+        assert_eq!(tracks[0].language, "Italian");
+        assert!(tracks[0].is_generated);
+        assert!(tracks[0].caption_url.is_some());
+    }
+
+    #[test]
+    fn json3_keeps_word_spacing_and_optional_timestamps() {
+        let body = r#"{"events":[
+            {"tStartMs":0,"wWinId":1},
+            {"tStartMs":1500,"segs":[{"utf8":"Ciao"},{"utf8":" a tutti."}]},
+            {"tStartMs":2400,"segs":[{"utf8":"\n"}]},
+            {"tStartMs":3661300,"segs":[{"utf8":"È una prova."}]}
+        ]}"#;
+        assert_eq!(
+            parse_innertube_transcript(body, true),
+            "[00:01] Ciao a tutti.\n[01:01:01] È una prova."
+        );
+        assert_eq!(
+            parse_innertube_transcript(body, false),
+            "Ciao a tutti. È una prova."
+        );
+    }
+
+    #[test]
+    fn older_captions_and_empty_responses_are_handled() {
+        let xml = r#"<p t="62000"><s>Uno</s><s> &amp; due</s></p>"#;
+        assert_eq!(parse_innertube_transcript(xml, true), "[01:02] Uno & due");
+        for invalid in ["", "{}", "{invalid", "<html>error</html>"] {
+            assert!(parse_innertube_transcript(invalid, false).is_empty());
+        }
     }
 }
 
@@ -17005,6 +17138,7 @@ mod stream_search_return_tests {
     use super::ResolvedStreamSelection;
     fn selection(collection: Option<&str>) -> ResolvedStreamSelection {
         ResolvedStreamSelection {
+            playlist: None,
             url: "https://www.youtube.com/watch?v=4K6cvc27_CE".into(),
             collection_url: collection.map(str::to_owned),
             collection_page: collection.map(|_| 3),

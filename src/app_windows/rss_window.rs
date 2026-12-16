@@ -448,6 +448,29 @@ mod tests {
     }
 
     #[test]
+    fn rss_editor_and_copy_keep_feed_body_when_the_page_is_unavailable() {
+        use crate::settings::RssQuickCopyMode;
+        let mut item = test_rss_item("Notícias", "pt");
+        item.link = "https://example.org/pt".into();
+        item.description = "<p>Texto do artigo.</p>".into();
+        let fallback = super::article_preview_fallback_text(&item);
+        assert!(fallback.contains("Texto do artigo."));
+        assert!(!fallback.contains("<p>"));
+        let copy = |mode| super::rss_quick_copy_text(super::HWND(0), &item, mode);
+        assert_eq!(
+            copy(RssQuickCopyMode::All),
+            "Notícias\r\nhttps://example.org/pt\r\nTexto do artigo."
+        );
+        assert_eq!(copy(RssQuickCopyMode::Content), "Texto do artigo.");
+        assert_eq!(copy(RssQuickCopyMode::Url), item.link);
+        assert_eq!(copy(RssQuickCopyMode::Title), item.title);
+        assert_eq!(
+            super::article_body_without_title("Notícias", "Notícias\n\nTexto."),
+            "Texto."
+        );
+    }
+
+    #[test]
     fn deleting_rss_favorite_removes_it_from_persistent_collection() {
         let first = test_rss_item("Primo", "favorite-1");
         let second = test_rss_item("Secondo", "favorite-2");
@@ -5078,6 +5101,10 @@ fn article_preview_fallback_text(item: &RssItem) -> String {
     }
     if !item.link.trim().is_empty() {
         parts.push(item.link.trim().to_string());
+    }
+    let body = clean_html_for_quick_copy(&item.description);
+    if !body.is_empty() && !parts.contains(&body) {
+        parts.push(body);
     }
     normalize_article_text(&parts.join("\n\n"))
 }
@@ -11040,7 +11067,7 @@ fn fetch_full_article_text_for_quick_copy(parent: HWND, item: &RssItem) -> Strin
         language,
     )) {
         Ok((text, _)) => text,
-        Err(_) => item.description.clone(),
+        Err(_) => return clean_html_for_quick_copy(&item.description),
     };
     let normalized = normalize_article_text(&text);
     if normalized.trim().is_empty() {
@@ -11065,6 +11092,7 @@ fn rss_quick_copy_text(
         }
         crate::settings::RssQuickCopyMode::All => {
             let content = fetch_full_article_text_for_quick_copy(parent, item);
+            let content = article_body_without_title(title, &content);
             let mut parts = Vec::new();
             if !title.is_empty() {
                 parts.push(title.to_string());
@@ -11073,45 +11101,30 @@ fn rss_quick_copy_text(
                 parts.push(url.to_string());
             }
             if !content.is_empty() {
-                parts.push(content);
+                parts.push(content.to_owned());
             }
             parts.join("\r\n")
         }
     }
 }
 
-fn clean_html_for_quick_copy(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut in_tag = false;
-    let mut prev_space = false;
-
-    for ch in input.chars() {
-        match ch {
-            '<' => {
-                in_tag = true;
-            }
-            '>' => {
-                in_tag = false;
-                if !prev_space {
-                    out.push(' ');
-                    prev_space = true;
-                }
-            }
-            _ if in_tag => {}
-            '\r' | '\n' | '\t' => {
-                if !prev_space {
-                    out.push(' ');
-                    prev_space = true;
-                }
-            }
-            _ => {
-                out.push(ch);
-                prev_space = ch.is_whitespace();
-            }
-        }
+fn article_body_without_title<'a>(title: &str, text: &'a str) -> &'a str {
+    let text = text.trim();
+    if text == title {
+        return "";
     }
+    if let Some((first, rest)) = text.split_once('\n')
+        && first.trim() == title
+    {
+        return rest.trim_start();
+    }
+    text
+}
 
-    normalize_article_text(out.trim())
+fn clean_html_for_quick_copy(input: &str) -> String {
+    normalize_article_text(&rss::feed_article_text(input))
+        .trim()
+        .to_owned()
 }
 
 fn handle_rss_quick_copy(hwnd: HWND) -> bool {
@@ -11336,7 +11349,7 @@ fn import_item(hwnd: HWND, item: RssItem) {
                     "rss_import_fallback url=\"{}\" error=\"{}\"",
                     url, err
                 ));
-                (format!("{}\n\n{}", item.title, url), None)
+                (article_preview_fallback_text(&item), None)
             }
         };
         let msg = Box::into_raw(Box::new(ImportResult { text, video_url }));

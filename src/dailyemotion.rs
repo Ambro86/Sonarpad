@@ -113,29 +113,43 @@ fn valid_stream(value: &str) -> bool {
         .is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
 }
 
-pub fn resolve(id: &str) -> Result<VideoStatus, String> {
+fn metadata_reports_deletion(metadata: &Value) -> bool {
+    let error = &metadata["error"];
+    error["code"] == "DM002" || error["status_code"] == 410
+}
+
+// None means confirmed deletion. Network errors must leave the download available.
+fn video_metadata(http: &Client, id: &str, timeout: Duration) -> Result<Option<Value>, String> {
     if !valid_id(id) {
         return Err("DailyEmotion: id".into());
     }
-    let http = client()?;
     let response = http
         .get(format!(
             "https://www.dailymotion.com/player/metadata/video/{id}"
         ))
         .query(&[("app", "com.dailymotion.neon")])
+        .timeout(timeout)
         .send()
         .map_err(|e| e.without_url().to_string())?;
     if response.status() == reqwest::StatusCode::GONE {
-        return Ok(VideoStatus::Deleted);
+        return Ok(None);
     }
     let metadata: Value = response
         .error_for_status()
         .and_then(|r| r.json())
         .map_err(|e| e.without_url().to_string())?;
-    let error = &metadata["error"];
-    if error["code"] == "DM002" || error["status_code"] == 410 {
+    Ok((!metadata_reports_deletion(&metadata)).then_some(metadata))
+}
+
+pub fn is_deleted(id: &str) -> Result<bool, String> {
+    Ok(video_metadata(&client()?, id, Duration::from_secs(4))?.is_none())
+}
+
+pub fn resolve(id: &str) -> Result<VideoStatus, String> {
+    let http = client()?;
+    let Some(metadata) = video_metadata(&http, id, Duration::from_secs(18))? else {
         return Ok(VideoStatus::Deleted);
-    }
+    };
     let streams = metadata["qualities"]
         .as_object()
         .ok_or("DailyEmotion: qualities")?;
@@ -198,11 +212,28 @@ mod tests {
         assert!(video_id("https://example.com/video/x123").is_none());
     }
     #[test]
+    fn only_confirmed_deletions_block_saving() {
+        for error in [json!({"code": "DM002"}), json!({"status_code": 410})] {
+            assert!(metadata_reports_deletion(&json!({"error": error})));
+        }
+        for metadata in [
+            json!({"qualities": {"auto": []}}),
+            json!({"error": {"status_code": 403}}),
+            json!({"error": {"status_code": 500}}),
+            json!({}),
+        ] {
+            assert!(!metadata_reports_deletion(&metadata));
+        }
+    }
+
+    #[test]
     #[ignore = "live Dailymotion metadata"]
     fn dailyemotion_deleted_videos() {
-        for id in ["x967i6s", "x923u3w"] {
+        for id in ["xaftkjy", "x967i6s", "x923u3w"] {
+            assert!(is_deleted(id).unwrap(), "{id}");
             assert!(matches!(resolve(id).unwrap(), VideoStatus::Deleted), "{id}");
         }
+        assert!(!is_deleted("x8ob9l9").unwrap());
         assert!(matches!(
             resolve("x8ob9l9").unwrap(),
             VideoStatus::Available(_)

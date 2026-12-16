@@ -1,5 +1,13 @@
 # Catatan perubahan
 
+Version 0.9.38 – 2026-12-13
+
+1. SonarTube kini menggunakan katalog bawaan untuk menjelajahi channel dengan alamat @nama, playlist, dan Mix YouTube. Video di channel dapat diurutkan berdasarkan popularitas atau tanggal. Item yang berulang tidak lagi menghabiskan tempat di halaman berikutnya.
+2. Jika Anda mencoba menyimpan video yang telah dihapus di DailyEmotion, Sonarpad kini memberi tahu Anda sebelum meminta Anda memilih format dan folder tujuan. Sebelumnya, pesan kesalahan teknis muncul saat mengunduh.
+3. Memperbaiki kesalahan yang terkadang menghalangi impor transkrip YouTube setelah Anda memilih bahasa.
+4. SonarTube dan SonarMusic kini dapat memutar seluruh playlist secara berurutan. SonarMusic juga dapat memutar seluruh album. Tekan tombol Aplikasi lalu pilih “Putar dari sini” untuk mulai dari lagu tertentu. Ctrl+Page Down dan Ctrl+Page Up berpindah lagu. Esc menghentikan pemutaran dan kembali ke daftar.
+5. Di SonarTube, “Lihat komentar” kini membuka komentar dan balasan meskipun format video tidak tersedia. Perintah ini juga tersedia di menu konteks lagu di SonarMusic.
+
 Version 0.9.37 – 2026-12-13
 
 1. Saat Anda menyimpan file Markdown sebagai HTML melalui «Simpan sebagai», judul, teks tebal dan miring, daftar, serta tautan kini diubah menjadi elemen HTML yang sesuai.

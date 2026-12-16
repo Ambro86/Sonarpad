@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+Version 0.9.38 – 2026-12-13
+
+1. SonarTube verwendet jetzt den integrierten Katalog für Kanäle mit @Namen, Playlists und YouTube-Mixe. Kanalvideos lassen sich nach Beliebtheit oder Datum sortieren. Doppelte Einträge belegen auf den Folgeseiten keinen Platz mehr.
+2. Wenn du in DailyEmotion ein gelöschtes Video speichern möchtest, weist Sonarpad dich vor der Auswahl von Format und Zielordner darauf hin. Bisher erschien beim Herunterladen eine technische Fehlermeldung.
+3. Ein Fehler wurde behoben, der nach der Sprachauswahl den Import eines YouTube-Transkripts verhindern konnte.
+4. In SonarTube und SonarMusic kannst du ganze Playlists durchgehend abspielen, in SonarMusic auch Alben. Wähle mit der Kontextmenütaste „Ab hier abspielen“, um bei einem bestimmten Titel zu beginnen. Mit Strg+Bild ab und Strg+Bild auf wechselst du den Titel. Esc beendet die Wiedergabe und führt zur Liste zurück.
+5. In SonarTube öffnet „Kommentare anzeigen“ jetzt Kommentare und Antworten, auch wenn das Videoformat nicht verfügbar ist. Den Befehl findest du auch im Kontextmenü für Titel in SonarMusic.
+
 Version 0.9.37 – 2026-12-13
 
 1. Wenn du eine Markdown-Datei über „Speichern unter“ als HTML speicherst, werden Überschriften, Fettdruck, Kursivschrift, Listen und Links jetzt in die entsprechenden HTML-Elemente umgewandelt.

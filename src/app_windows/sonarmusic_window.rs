@@ -36,6 +36,8 @@ const REMOVE_SAVED: usize = 118;
 const COPY_LINK_RESULT: usize = 119;
 const COPY_LINK_FAVORITE: usize = 120;
 const SORT_FAVORITES: usize = 121;
+const PLAY_FROM: usize = 122;
+const COMMENTS: usize = 123;
 #[derive(Clone, Default)]
 struct SearchSnapshot {
     query: String,
@@ -112,6 +114,7 @@ struct State {
     receiver: Option<Receiver<Result<Reply, String>>>,
     selected_action: Option<(String, String, usize)>,
     playback_snapshot: Option<SearchSnapshot>,
+    playlist_start: Option<usize>,
 }
 fn remember_focus(hwnd: HWND, state: &mut State) {
     unsafe {
@@ -190,11 +193,98 @@ fn fill(hwnd: HWND, values: impl Iterator<Item = String>) {
 fn label(s: &State, key: &str) -> String {
     music::label(&s.locale, key)
 }
+fn play_all_row(s: &State) -> bool {
+    s.suggestions.is_none()
+        && !s.pagination.has_previous()
+        && s.request.as_ref().is_some_and(Request::collection)
+        && s.page.items.iter().any(music::Item::playable)
+}
+
+fn result_row(s: &State, index: usize) -> Option<ResultRow> {
+    s.pagination
+        .row(&s.page, index.checked_sub(usize::from(play_all_row(s)))?)
+}
+
+fn snapshot(s: &State, index: usize) -> SearchSnapshot {
+    SearchSnapshot {
+        query: text(s.query),
+        kind: selected(s.kind),
+        page: s.page.clone(),
+        request: s.request.clone(),
+        page_number: s.page_number,
+        pagination: s.pagination.clone(),
+        history: s.history.clone(),
+        selection: index,
+    }
+}
+
+fn music_batch(
+    client: Client,
+    search: SearchSnapshot,
+    start: usize,
+) -> crate::stream_playlist::Batch {
+    use crate::stream_playlist::{Batch, Track};
+    let search = std::sync::Arc::new(search);
+    let tracks = search
+        .page
+        .items
+        .iter()
+        .enumerate()
+        .skip(start)
+        .filter_map(|(i, item)| {
+            let url = item.watch_url()?;
+            let page = search.clone();
+            Some(Track {
+                url: url.clone(),
+                title: item.title.clone(),
+                remember: Box::new(move |parent| {
+                    let mut search = (*page).clone();
+                    // Row zero is Play all on page one and Previous on subsequent pages.
+                    search.selection = i + 1;
+                    *PLAYER_RETURN.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlayerReturn {
+                        parent: parent.0,
+                        url: url.clone(),
+                        search,
+                    });
+                    with_state(parent, |s| {
+                        s.active_youtube_return_context = Default::default()
+                    });
+                    crate::mark_sonarmusic_stream(parent, &url);
+                }),
+            })
+        })
+        .collect();
+    Batch {
+        tracks,
+        more: if let (Some(token), Some(request)) =
+            (search.page.next.clone(), search.request.clone())
+        {
+            Some(Box::new(move || {
+                let mut search = (*search).clone();
+                search.page_number += 1;
+                let next = client.load(&request, Some(&token), search.page_number)?;
+                search.pagination.advance(&mut search.page, next);
+                Ok(music_batch(client, search, 0))
+            }))
+        } else {
+            None
+        },
+    }
+}
+
 fn render(hwnd: HWND, s: &State, index: usize) {
+    let mut labels = s.pagination.labels(&s.page, &s.locale);
+    if play_all_row(s) {
+        let language = with_state(s.parent, |state| state.settings.language).unwrap_or_default();
+        let key = match &s.request {
+            Some(Request::Browse { id, .. }) if id.starts_with("MPRE") => "stream_audio.play_album",
+            _ => "stream_audio.play_all",
+        };
+        labels.insert(0, i18n::tr(language, key));
+    }
     fill(
         s.results,
-        crate::result_labels::accessible_result_labels(s.pagination.labels(&s.page, &s.locale))
-            .into_iter(),
+        crate::result_labels::accessible_result_labels(labels).into_iter(),
     );
     unsafe {
         SendMessageW(s.results, CB_SETCURSEL, WPARAM(index), LPARAM(0));
@@ -267,7 +357,7 @@ fn selected_item(s: &State) -> Option<&music::Item> {
     if s.suggestions.is_some() {
         return None;
     }
-    match s.pagination.row(&s.page, selected(s.results)) {
+    match result_row(s, selected(s.results)) {
         Some(ResultRow::Item(i)) => s.page.items.get(i),
         _ => None,
     }
@@ -294,25 +384,35 @@ fn result_actions(s: &State) -> Vec<usize> {
             Vec::new()
         };
     }
-    let index = match s.pagination.row(&s.page, selected(s.results)) {
+    if play_all_row(s) && selected(s.results) == 0 {
+        return vec![OPEN];
+    }
+    let index = match result_row(s, selected(s.results)) {
         Some(ResultRow::Previous) => return vec![PREVIOUS],
         Some(ResultRow::Next) => return vec![MORE],
         Some(ResultRow::Item(index)) => index,
         None => return Vec::new(),
     };
     match s.page.items.get(index) {
-        Some(item) if item.playable() => vec![
-            OPEN,
-            SAVE,
-            TRANSCRIBE,
-            AD,
-            COPY_LINK_RESULT,
-            if s.favorites.iter().any(|f| music::same_favorite(f, item)) {
-                REMOVE_FAVORITE
-            } else {
-                ADD_FAVORITE
-            },
-        ],
+        Some(item) if item.playable() => {
+            let mut actions = vec![
+                OPEN,
+                SAVE,
+                TRANSCRIBE,
+                AD,
+                COMMENTS,
+                COPY_LINK_RESULT,
+                if s.favorites.iter().any(|f| music::same_favorite(f, item)) {
+                    REMOVE_FAVORITE
+                } else {
+                    ADD_FAVORITE
+                },
+            ];
+            if s.request.as_ref().is_some_and(Request::collection) {
+                actions.insert(1, PLAY_FROM);
+            }
+            actions
+        }
         Some(item) if item.browse_request().is_some() => vec![
             OPEN,
             COPY_LINK_RESULT,
@@ -357,9 +457,11 @@ fn show_result_menu(hwnd: HWND, s: &State, position: LPARAM, favorites: bool) {
                 SORT_FAVORITES => i18n::tr(language, "favorites.sort_alphabetically"),
                 MORE => label(s, "next_results"),
                 PREVIOUS => label(s, "previous_results"),
+                PLAY_FROM => i18n::tr(language, "stream_audio.play_from_here"),
                 SAVE => i18n::tr(language, "playback.download_episode"),
                 TRANSCRIBE => i18n::tr(language, "playback.transcribe_current"),
                 AD => i18n::tr(language, "menu.create_audio_description"),
+                COMMENTS => i18n::tr(language, "stream_audio.view_comments"),
                 COPY_LINK_RESULT | COPY_LINK_FAVORITE => {
                     format!("{} (Ctrl+C)", i18n::tr(language, "stream_audio.copy_link"))
                 }
@@ -513,6 +615,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                             set(s.status, &message);
                             crate::screen_reader_speak(&message);
                         }
+                        COMMENTS => {
+                            if let Some(item) = selected_item(s).cloned()
+                                && let Some(url) = item.watch_url()
+                            {
+                                let language =
+                                    with_state(s.parent, |state| state.settings.language)
+                                        .unwrap_or_default();
+                                super::youtube_transcript_window::show_youtube_comments(
+                                    hwnd,
+                                    language,
+                                    &url,
+                                    &item.title,
+                                );
+                            }
+                        }
                         COPY_LINK_RESULT | COPY_LINK_FAVORITE => {
                             if let Some(url) = selected_share_url(s, id == COPY_LINK_FAVORITE) {
                                 crate::app_windows::rai_audiodescrizioni_window::copy_text_to_clipboard(hwnd, &url);
@@ -632,7 +749,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                             }
                             focus_results(s);
                         }
-                        OPEN | SAVE | TRANSCRIBE | AD => {
+                        OPEN | PLAY_FROM | SAVE | TRANSCRIBE | AD => {
                             let index = selected(s.results);
                             if let Some(suggestions) = s.suggestions.as_ref() {
                                 if let Some(value) = suggestions.get(index).cloned() {
@@ -642,7 +759,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                                     render(hwnd, s, 0);
                                 }
                             } else {
-                                let item_index = match s.pagination.row(&s.page, index) {
+                                if id == OPEN && index == 0 && play_all_row(s) {
+                                    s.playlist_start = Some(0);
+                                    s.playback_snapshot = Some(snapshot(s, index));
+                                    let _ignored = DestroyWindow(hwnd);
+                                    return LRESULT(0);
+                                }
+                                let item_index = match result_row(s, index) {
                                     Some(ResultRow::Previous) => {
                                         crate::log_if_err!(PostMessageW(
                                             hwnd,
@@ -666,6 +789,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                                 };
                                 if let Some(item) = s.page.items.get(item_index).cloned() {
                                     if let Some(url) = item.watch_url() {
+                                        if id == PLAY_FROM {
+                                            s.playlist_start = Some(item_index);
+                                            s.playback_snapshot = Some(snapshot(s, index));
+                                            let _ignored = DestroyWindow(hwnd);
+                                            return LRESULT(0);
+                                        }
                                         let action = match id {
                                             SAVE => 1,
                                             TRANSCRIBE => 2,
@@ -673,16 +802,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                                             _ => 0,
                                         };
                                         if action == 0 {
-                                            s.playback_snapshot = Some(SearchSnapshot {
-                                                query: text(s.query),
-                                                kind: selected(s.kind),
-                                                page: s.page.clone(),
-                                                request: s.request.clone(),
-                                                page_number: s.page_number,
-                                                pagination: s.pagination.clone(),
-                                                history: s.history.clone(),
-                                                selection: index,
-                                            });
+                                            s.playback_snapshot = Some(snapshot(s, index));
                                         }
                                         s.selected_action = Some((url, item.title, action));
                                         let _ignored = DestroyWindow(hwnd);
@@ -974,6 +1094,7 @@ fn open_with_snapshot(parent: HWND, snapshot: Option<SearchSnapshot>) {
             receiver: None,
             selected_action: None,
             playback_snapshot: None,
+            playlist_start: None,
         };
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, &mut state as *mut _ as isize);
         let restoring = snapshot.is_some();
@@ -1071,6 +1192,16 @@ fn open_with_snapshot(parent: HWND, snapshot: Option<SearchSnapshot>) {
         }
         EnableWindow(parent, true);
         crate::restore_editor_focus(parent);
+        if let Some(start) = state.playlist_start
+            && let Some(search) = state.playback_snapshot.take()
+        {
+            crate::stream_playlist::start(
+                parent,
+                music_batch(state.client.clone(), search, start),
+                super::youtube_transcript_window::playlist_extractor_path(),
+            );
+            return;
+        }
         if let Some((url, title, action)) = state.selected_action {
             match super::youtube_transcript_window::sonarmusic_action(parent, &url, &title, action)
             {
@@ -1093,6 +1224,34 @@ fn open_with_snapshot(parent: HWND, snapshot: Option<SearchSnapshot>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stream_playlist_music_starts_at_selected_track_and_skips_unavailable() {
+        let mut search = SearchSnapshot::default();
+        for (id, available) in [
+            ("aaaaaaaaaaa", true),
+            ("bbbbbbbbbbb", true),
+            ("ccccccccccc", false),
+            ("ddddddddddd", true),
+        ] {
+            search.page.items.push(
+                music::Item::parse(&serde_json::json!({
+                    "kind": "song", "video_id": id, "available": available
+                }))
+                .unwrap(),
+            );
+        }
+        let batch = music_batch(Client::new("it", "").unwrap(), search, 1);
+        assert_eq!(
+            batch
+                .tracks
+                .iter()
+                .map(|t| t.title.as_str())
+                .collect::<Vec<_>>(),
+            ["bbbbbbbbbbb", "ddddddddddd"]
+        );
+        assert!(batch.more.is_none());
+    }
+
     #[test]
     fn return_context_preserves_search_page_and_selection_once() {
         let mut stored = Some(PlayerReturn {

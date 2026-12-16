@@ -1,5 +1,13 @@
 # Changelog
 
+Version 0.9.38 – 2026-12-13
+
+1. SonarTube now uses its built-in catalog to browse channels with @handles, playlists and YouTube Mixes. You can sort channel videos by popularity or date. Repeated items no longer take up space on subsequent pages.
+2. When you try to save a deleted video in DailyEmotion, Sonarpad now tells you before asking for the format and destination folder. Previously, a technical error appeared during the download.
+3. Fixed an error that could prevent Sonarpad from importing a YouTube transcript after you selected a language.
+4. SonarTube and SonarMusic can now play an entire playlist continuously. This also works for albums in SonarMusic. Press the Applications key on a track and choose “Play from here” to start there. Ctrl+Page Down and Ctrl+Page Up skip to the next or previous track. Esc stops playback and returns to the list.
+5. In SonarTube, “View comments” now opens comments and replies even when the video format is unavailable. You can also find this command in the context menu for tracks in SonarMusic.
+
 Version 0.9.37 – 2026-12-13
 
 1. When you use Save As to save a Markdown file as HTML, headings, bold and italic text, lists and links are now converted to their HTML equivalents.

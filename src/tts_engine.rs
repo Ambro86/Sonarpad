@@ -11172,6 +11172,9 @@ fn audiobook_segment_failed_message(
     chunk_idx: usize,
     error: &str,
 ) -> String {
+    if engine == "gemini" && error.trim() == "Sonarpad AI: insufficient_credit (HTTP 402)" {
+        return i18n::tr(language, "audiobook.sonarpad_ai_insufficient_credit");
+    }
     i18n::tr(language, "audiobook.segment_failed")
         .replace("{engine}", engine)
         .replace("{chunk}", &(chunk_idx + 1).to_string())

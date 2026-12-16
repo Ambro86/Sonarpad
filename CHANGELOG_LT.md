@@ -1,5 +1,13 @@
 # Pakeitimų žurnalas
 
+Version 0.9.38 – 2026-12-13
+
+1. „SonarTube“ dabar naudoja integruotą katalogą kanalams su adresu @vardas, grojaraščiams ir „YouTube“ rinkiniams naršyti. Kanalo vaizdo įrašus galite rikiuoti pagal populiarumą arba datą. Pasikartojantys įrašai nebeužima vietos kituose puslapiuose.
+2. Jei „DailyEmotion“ bandote įrašyti pašalintą vaizdo įrašą, „Sonarpad“ apie tai praneša prieš prašydama pasirinkti formatą ir paskirties aplanką. Anksčiau siunčiantis buvo rodomas techninės klaidos pranešimas.
+3. Ištaisyta klaida, dėl kurios pasirinkus kalbą kartais nepavykdavo importuoti „YouTube“ transkripto.
+4. „SonarTube“ ir „SonarMusic“ gali paeiliui leisti visą grojaraštį, o „SonarMusic“ ir visą albumą. Norėdami pradėti nuo pasirinkto kūrinio, paspauskite kontekstinio meniu klavišą ir pasirinkite „Leisti nuo čia“. Ctrl+Page Down ir Ctrl+Page Up perjungia kūrinius. Esc sustabdo atkūrimą ir grąžina į sąrašą.
+5. Dabar „SonarTube“ komanda „Peržiūrėti komentarus“ rodo komentarus ir atsakymus net tada, kai vaizdo įrašo formatas nepasiekiamas. Šią komandą taip pat rasite „SonarMusic“ kūrinių kontekstiniame meniu.
+
 Version 0.9.37 – 2026-12-13
 
 1. Kai naudodami komandą „Įrašyti kaip“ įrašote „Markdown“ failą HTML formatu, antraštės, pusjuodis ir pasvirasis tekstas, sąrašai ir nuorodos dabar paverčiami atitinkamais HTML elementais.
