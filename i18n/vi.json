@@ -1046,6 +1046,8 @@
   "options.label.settings_current_dir": "Lưu cài đặt vào thư mục hiện tại",
   "options.label.show_media_save_confirmation": "Hiển thị xác nhận sau khi lưu tập/phát trực tuyến",
   "options.label.auto_advance_folder_media": "Tự động phát tệp phương tiện tiếp theo trong cùng thư mục",
+  "options.label.youtube_firefox_cookies": "Dùng cookie Firefox cho YouTube (thử nghiệm)",
+  "options.youtube_firefox_cookies_confirm": "Cho phép yt-dlp đọc cookie từ Firefox để sử dụng tài khoản YouTube của bạn? YouTube có thể hạn chế hoặc đình chỉ tài khoản của bạn.",
   "options.label.confirm_media_exit_on_escape": "Xác nhận trước khi dừng phát bằng phím Esc",
   "player.confirm_media_exit_title": "Dừng phát?",
   "player.confirm_media_exit_question": "Dừng phát và thoát trình phát?",

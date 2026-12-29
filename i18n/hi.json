@@ -1046,6 +1046,8 @@
   "options.label.settings_current_dir": "सेटिंग्स वर्तमान फ़ोल्डर में सहेजें",
   "options.label.show_media_save_confirmation": "एपिसोड/स्ट्रीम सहेजने के बाद पुष्टि दिखाएँ",
   "options.label.auto_advance_folder_media": "उसी फ़ोल्डर की अगली मीडिया फ़ाइल अपने आप चलाएँ",
+  "options.label.youtube_firefox_cookies": "YouTube के लिए Firefox की कुकी इस्तेमाल करें (प्रायोगिक)",
+  "options.youtube_firefox_cookies_confirm": "क्या आप yt-dlp को अपना YouTube खाता इस्तेमाल करने के लिए Firefox की कुकी पढ़ने देंगे? YouTube आपके खाते को सीमित या निलंबित कर सकता है।",
   "options.label.confirm_media_exit_on_escape": "Esc दबाने पर प्लेबैक रोकने की पुष्टि करें",
   "player.confirm_media_exit_title": "प्लेबैक रोकें?",
   "player.confirm_media_exit_question": "क्या प्लेबैक रोककर प्लेयर से बाहर निकलना है?",

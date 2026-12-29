@@ -1,5 +1,9 @@
 # Catatan perubahan
 
+Version 0.9.39 – 2026-12-29
+
+1. Jika YouTube meminta Anda masuk, masuklah ke YouTube melalui Firefox. Lalu buka Opsi → Audio dan centang “Gunakan kuki Firefox untuk YouTube (eksperimental)”. Dengan begitu, yt-dlp dapat menggunakan kuki peramban untuk memutar konten, mengunduhnya, dan mengambil transkrip. Opsi ini dinonaktifkan secara default. Sonarpad mengingat pilihan Anda setelah dimulai ulang.
+
 Version 0.9.38 – 2026-12-29
 
 1. SonarTube kini menggunakan katalog bawaan untuk menjelajahi channel dengan alamat @nama, playlist, dan Mix YouTube. Video di channel dapat diurutkan berdasarkan popularitas atau tanggal. Item yang berulang tidak lagi menghabiskan tempat di halaman berikutnya.

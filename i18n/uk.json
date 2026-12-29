@@ -1046,6 +1046,8 @@
   "options.label.settings_current_dir": "Зберігати налаштування у поточній папці",
   "options.label.show_media_save_confirmation": "Показувати підтвердження після збереження епізоду/потоку",
   "options.label.auto_advance_folder_media": "Автоматично відтворювати наступний медіафайл у тій самій папці",
+  "options.label.youtube_firefox_cookies": "Використовувати куки Firefox для YouTube (тестова функція)",
+  "options.youtube_firefox_cookies_confirm": "Дозволити yt-dlp читати файли cookie з Firefox для використання вашого облікового запису YouTube? YouTube може обмежити або призупинити дію облікового запису.",
   "options.label.confirm_media_exit_on_escape": "Підтверджувати зупинку відтворення під час натискання Esc",
   "player.confirm_media_exit_title": "Зупинити відтворення?",
   "player.confirm_media_exit_question": "Зупинити відтворення та вийти з програвача?",

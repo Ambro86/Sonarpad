@@ -1,5 +1,9 @@
 # Dnevnik izmena
 
+Version 0.9.39 – 2026-12-29
+
+1. Ako YouTube traži da se prijavite, prijavite se preko Firefox-a. Zatim u odeljku Opcije → Audio označite „Koristi Firefox kolačiće za YouTube (eksperimentalno)“. Tako yt-dlp može da koristi kolačiće pregledača za reprodukciju, preuzimanje sadržaja i pribavljanje transkripata. Opcija je podrazumevano isključena. Sonarpad pamti izbor i nakon ponovnog pokretanja.
+
 Version 0.9.38 – 2026-12-29
 
 1. SonarTube sada koristi ugrađeni katalog za pregled kanala sa adresom @ime, plejlista i YouTube mikseva. Video-snimke na kanalu možete sortirati po popularnosti ili datumu. Duplikati više ne zauzimaju mesta na sledećim stranicama.

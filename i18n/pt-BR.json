@@ -1098,6 +1098,8 @@
   "options.label.settings_current_dir": "Salvar configurações na pasta atual",
   "options.label.show_media_save_confirmation": "Mostrar confirmação após salvar episódio/streaming",
   "options.label.auto_advance_folder_media": "Reproduzir automaticamente o próximo arquivo de mídia na mesma pasta",
+  "options.label.youtube_firefox_cookies": "Usar cookies do Firefox no YouTube (experimental)",
+  "options.youtube_firefox_cookies_confirm": "Permitir que o yt-dlp leia os cookies do Firefox para usar sua conta do YouTube? O YouTube pode limitar ou suspender sua conta.",
   "options.label.confirm_media_exit_on_escape": "Confirmar a interrupção da reprodução ao pressionar Esc",
   "player.confirm_media_exit_title": "Interromper a reprodução?",
   "player.confirm_media_exit_question": "Interromper a reprodução e sair do player?",

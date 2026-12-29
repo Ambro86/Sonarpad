@@ -1,5 +1,9 @@
 # Přehled změn
 
+Version 0.9.39 – 2026-12-29
+
+1. Pokud YouTube vyžaduje přihlášení, přihlaste se na YouTube ve Firefoxu. V nabídce Možnosti → Audio pak zaškrtněte „Použít cookies Firefoxu pro YouTube (experimentální)“. Nástroj yt-dlp tak může při přehrávání, stahování a získávání přepisů použít soubory cookie z prohlížeče. Volba je ve výchozím nastavení vypnutá. Sonarpad si výběr pamatuje i po restartu.
+
 Version 0.9.38 – 2026-12-29
 
 1. SonarTube nyní používá vestavěný katalog k procházení kanálů s adresou @jméno, seznamů videí a mixů YouTube. Videa na kanálu můžete řadit podle oblíbenosti nebo data. Opakované položky už nezabírají místo na dalších stránkách.

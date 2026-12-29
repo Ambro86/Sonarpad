@@ -1046,6 +1046,8 @@
   "options.label.settings_current_dir": "Išsaugoti nustatymus dabartiniame aplanke",
   "options.label.show_media_save_confirmation": "Rodyti patvirtinimą po epizodo/srauto išsaugojimo",
   "options.label.auto_advance_folder_media": "Automatiškai leisti kitą medijos failą tame pačiame aplanke",
+  "options.label.youtube_firefox_cookies": "Naudoti „Firefox“ slapukus „YouTube“ (bandomoji)",
+  "options.youtube_firefox_cookies_confirm": "Ar leisti „yt-dlp“ skaityti „Firefox“ slapukus, kad galėtų naudoti jūsų „YouTube“ paskyrą? „YouTube“ gali apriboti arba sustabdyti paskyros naudojimą.",
   "options.label.confirm_media_exit_on_escape": "Patvirtinti atkūrimo sustabdymą paspaudus Esc",
   "player.confirm_media_exit_title": "Stabdyti atkūrimą?",
   "player.confirm_media_exit_question": "Sustabdyti atkūrimą ir uždaryti grotuvą?",

@@ -1046,6 +1046,8 @@
   "options.label.settings_current_dir": "Sačuvaj podešavanja u trenutnoj fascikli.",
   "options.label.show_media_save_confirmation": "Prikaži potvrdu nakon čuvanja epizode/strimovanja",
   "options.label.auto_advance_folder_media": "Аутоматски пусти следећу медијску датотеку у истој фасцикли",
+  "options.label.youtube_firefox_cookies": "Koristi Firefox kolačiće za YouTube (eksperimentalno)",
+  "options.youtube_firefox_cookies_confirm": "Dozvoliti alatu yt-dlp da čita kolačiće iz pregledača Firefox kako bi koristio vaš YouTube nalog? YouTube može ograničiti ili suspendovati vaš nalog.",
   "options.label.confirm_media_exit_on_escape": "Potvrdi prekid reprodukcije pritiskom na Esc",
   "player.confirm_media_exit_title": "Prekinuti reprodukciju?",
   "player.confirm_media_exit_question": "Prekinuti reprodukciju i izaći iz plejera?",

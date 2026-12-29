@@ -447,7 +447,10 @@ fn play_youtube_video(parent: HWND, url: &str, title: &str, trailer: bool) -> Re
         return Ok(());
     };
 
-    if !trailer && let Err(error) = probe_youtube_stream_playable(&ytdlp_path, &normalized) {
+    if !trailer
+        && let Err(error) = probe_youtube_stream_playable(&ytdlp_path, &normalized)
+        && youtube_cookie_browser(&normalized).is_none()
+    {
         crate::log_debug(&format!("YouTube video preflight failed: {error}"));
     }
 
@@ -583,8 +586,109 @@ fn ytdlp_command(path: &Path) -> Command {
 
 const YOUTUBE_STANDARD_PLAYER_EXTRACTOR_ARGS: &str = "youtube:player_client=android";
 
-fn configure_ytdlp_standard_youtube_client(cmd: &mut Command, url: &str) {
-    if is_youtube_stream_url(url) {
+static YOUTUBE_FIREFOX_COOKIES: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn set_youtube_firefox_cookies(enabled: bool) {
+    YOUTUBE_FIREFOX_COOKIES.store(enabled, Ordering::Relaxed);
+    crate::log_debug(&format!("YouTube cookies: firefox_enabled={enabled}"));
+}
+
+fn browser_for_video(url: &str, enabled: bool) -> Option<&'static str> {
+    (enabled && is_explicit_youtube_video_url(url)).then_some("firefox")
+}
+
+pub(crate) fn youtube_cookie_browser(url: &str) -> Option<&'static str> {
+    browser_for_video(url, YOUTUBE_FIREFOX_COOKIES.load(Ordering::Relaxed))
+}
+
+// Only emit fixed labels. Neither the command line nor the browser output is safe to log.
+pub(crate) struct YoutubeCookieLog {
+    browser: Option<&'static str>,
+    operation: &'static str,
+    pub(crate) outcome: &'static str,
+}
+
+fn cookie_read_error(output: &str) -> bool {
+    output.lines().any(|line| {
+        let line = line.to_ascii_lowercase();
+        (line.contains("error:") || line.contains("warning:"))
+            && (line.contains("cookie database")
+                || line.contains("cookies database")
+                || line.contains("failed to decrypt")
+                || line.contains("could not decrypt")
+                || line.contains("unable to decrypt")
+                || line.contains("failed to extract cookies")
+                || line.contains("could not find cookies")
+                || line.contains("failed to load cookies"))
+    })
+}
+
+impl YoutubeCookieLog {
+    pub(crate) fn start(browser: Option<&'static str>, operation: &'static str) -> Self {
+        if let Some(browser) = browser {
+            crate::log_debug(&format!(
+                "YouTube cookies: operation={operation} browser={browser} requested"
+            ));
+        }
+        Self {
+            browser,
+            operation,
+            outcome: "failed",
+        }
+    }
+
+    fn command(cmd: &Command, operation: &'static str) -> Self {
+        Self::start(Self::browser_arg(cmd), operation)
+    }
+
+    fn browser_arg(cmd: &Command) -> Option<&'static str> {
+        let mut args = cmd.get_args().take_while(|arg| *arg != "--");
+        args.find(|arg| *arg == "--cookies-from-browser")
+            .and_then(|_| args.next())
+            .filter(|name| *name == "firefox")
+            .map(|_| "firefox")
+    }
+
+    fn check_errors(&self, output: &str) {
+        if let Some(browser) = self.browser
+            && cookie_read_error(output)
+        {
+            crate::log_debug(&format!(
+                "YouTube cookies: operation={} browser={browser} cookie_read_error",
+                self.operation
+            ));
+        }
+    }
+
+    fn output(&mut self, cmd: &mut Command) -> std::io::Result<std::process::Output> {
+        let output = cmd.output()?;
+        if self.browser.is_some() {
+            self.check_errors(&String::from_utf8_lossy(&output.stderr));
+        }
+        Ok(output)
+    }
+}
+
+impl Drop for YoutubeCookieLog {
+    fn drop(&mut self) {
+        if let Some(browser) = self.browser {
+            crate::log_debug(&format!(
+                "YouTube cookies: operation={} browser={browser} result={}",
+                self.operation, self.outcome
+            ));
+        }
+    }
+}
+
+fn configure_ytdlp_youtube_client(cmd: &mut Command, url: &str, use_android: bool) {
+    configure_youtube_args(cmd, url, use_android, youtube_cookie_browser(url));
+}
+
+fn configure_youtube_args(cmd: &mut Command, url: &str, use_android: bool, browser: Option<&str>) {
+    if let Some(browser) = browser {
+        // Let yt-dlp choose a client compatible with the user's signed-in session.
+        cmd.args(["--ignore-config", "--cookies-from-browser", browser]);
+    } else if use_android && is_youtube_stream_url(url) {
         // Do not let yt-dlp automatically select android_vr: its signed media
         // URLs can return HTTP 403 even when the same public video works with
         // the regular Android client.
@@ -601,6 +705,44 @@ mod ytdlp_command_tests {
         is_youtube_stream_url, stream_entry_url, unique_stream_media_path, ytdlp_command,
     };
     use std::path::Path;
+
+    #[test]
+    fn cookie_errors_are_distinct_from_login_requests() {
+        for line in [
+            "ERROR: Could not copy Chrome cookie database",
+            "ERROR: could not find firefox cookies database in a profile",
+            "WARNING: Failed to decrypt with DPAPI",
+        ] {
+            assert!(super::cookie_read_error(line));
+        }
+        assert!(!super::cookie_read_error(
+            "ERROR: Sign in. Use --cookies-from-browser or --cookies"
+        ));
+        assert!(!super::cookie_read_error("[Cookies] Extracted 123 cookies"));
+    }
+
+    #[test]
+    fn diagnostic_browser_is_limited_to_supported_options() {
+        let mut cmd = ytdlp_command(Path::new("yt-dlp.exe"));
+        super::configure_youtube_args(&mut cmd, "", false, Some("firefox"));
+        assert_eq!(super::YoutubeCookieLog::browser_arg(&cmd), Some("firefox"));
+        for args in [
+            &["--cookies-from-browser", "firefox:private-profile"][..],
+            &["--", "--cookies-from-browser", "firefox"][..],
+            &["--cookies-from-browser", "chrome"][..],
+        ] {
+            let mut cmd = ytdlp_command(Path::new("yt-dlp.exe"));
+            cmd.args(args);
+            assert_eq!(super::YoutubeCookieLog::browser_arg(&cmd), None);
+        }
+        assert_eq!(
+            super::truncate_debug_text(
+                "ERROR: Could not copy Chrome cookie database in private-profile",
+                100
+            ),
+            "cookie_read_error"
+        );
+    }
 
     fn dialog(format: StreamOutputFormat) -> StreamDialogResult {
         StreamDialogResult {
@@ -829,6 +971,35 @@ mod ytdlp_command_tests {
             configured_selector(false).as_deref(),
             Some("bestaudio/best")
         );
+    }
+
+    #[test]
+    fn browser_choice_is_opt_in_and_limited_to_youtube_videos() {
+        let video = "https://www.youtube.com/watch?v=abcdefghijk";
+        assert_eq!(super::browser_for_video(video, false), None);
+        for url in [
+            video,
+            "https://music.youtube.com/watch?v=abcdefghijk",
+            "https://youtu.be/abcdefghijk",
+        ] {
+            let selected = super::browser_for_video(url, true);
+            assert_eq!(selected, Some("firefox"));
+            for android in [true, false] {
+                let mut cmd = std::process::Command::new("yt-dlp.exe");
+                super::configure_youtube_args(&mut cmd, url, android, selected);
+                assert!(cmd.get_args().eq([
+                    "--ignore-config",
+                    "--cookies-from-browser",
+                    "firefox"
+                ]));
+            }
+        }
+        for url in [
+            "https://example.org/?url=https://youtube.com/watch?v=abcdefghijk",
+            "https://notyoutube.com/watch?v=abcdefghijk",
+        ] {
+            assert_eq!(super::browser_for_video(url, true), None);
+        }
     }
 
     #[test]
@@ -11349,9 +11520,7 @@ fn configure_ytdlp_stream_download_command_with_client(
     } else {
         !automatic_youtube_client && dialog_data.format != StreamOutputFormat::Webm
     };
-    if use_android_client {
-        configure_ytdlp_standard_youtube_client(cmd, url);
-    }
+    configure_ytdlp_youtube_client(cmd, url, use_android_client);
     cmd.arg("--no-playlist")
         .arg("--socket-timeout")
         .arg(YTDLP_SOCKET_TIMEOUT_SECS)
@@ -11361,10 +11530,7 @@ fn configure_ytdlp_stream_download_command_with_client(
         .arg(ytdlp_download_progress_template());
 
     if let Some(credentials) = credentials {
-        crate::log_debug(&format!(
-            "yt-dlp auth args enabled username={} password_arg=true",
-            credentials.username
-        ));
+        crate::log_debug("yt-dlp auth args enabled");
         cmd.arg("--username")
             .arg(&credentials.username)
             .arg("--password")
@@ -11377,13 +11543,10 @@ fn configure_ytdlp_stream_download_command_with_client(
     let youtube_video = is_youtube_stream_url(url)
         && (native_video_selection || dialog_data.format == StreamOutputFormat::Mp4);
     if dailyemotion || is_youtube_stream_url(url) {
-        cmd.args([
-            "--ignore-config",
-            "--downloader",
-            "native",
-            "--fixup",
-            "never",
-        ]);
+        if !cmd.get_args().any(|arg| arg == "--ignore-config") {
+            cmd.arg("--ignore-config");
+        }
+        cmd.args(["--downloader", "native", "--fixup", "never"]);
         // Restrict yt-dlp to fetching tracks. SonarPad's DLLs handle the container.
         let no_external_tools = Path::new(cmd.get_program()).join("no-external-tools");
         cmd.arg("--ffmpeg-location").arg(no_external_tools);
@@ -11705,7 +11868,9 @@ fn run_ytdlp_stream_download_attempt_with_client(
             req.credentials,
         );
     }
-    if req.ytdlp_debug {
+    let mut cookies = YoutubeCookieLog::command(&cmd, "download");
+    let debug_output = req.ytdlp_debug && cookies.browser.is_none();
+    if debug_output {
         let format_for_log = req.selected_audio_format.map_or_else(
             || match req.dialog_data.format {
                 StreamOutputFormat::Auto => i18n::tr(req.language, "stream_audio.format.auto"),
@@ -11758,7 +11923,7 @@ fn run_ytdlp_stream_download_attempt_with_client(
     let stderr_shared = Arc::new(Mutex::new(String::new()));
     let stderr_thread = spawn_ytdlp_output_reader(
         stderr_pipe,
-        req.ytdlp_debug,
+        debug_output,
         "stderr",
         Arc::clone(&stderr_shared),
         Arc::clone(&progress_shared),
@@ -11767,7 +11932,7 @@ fn run_ytdlp_stream_download_attempt_with_client(
     );
     let stdout_thread = spawn_ytdlp_output_reader(
         stdout_pipe,
-        req.ytdlp_debug,
+        debug_output,
         "stdout",
         Arc::clone(&stderr_shared),
         Arc::clone(&progress_shared),
@@ -11797,6 +11962,7 @@ fn run_ytdlp_stream_download_attempt_with_client(
                         req.prefix,
                         started_at.elapsed().as_secs_f64()
                     ));
+                    cookies.outcome = "cancelled";
                     close_progress_dialog(req.progress);
                     if let Err(err) = child.kill() {
                         crate::log_debug(&format!(
@@ -11882,6 +12048,7 @@ fn run_ytdlp_stream_download_attempt_with_client(
         .map(|s| s.clone())
         .unwrap_or_else(|_| String::new());
 
+    cookies.check_errors(&stderr_capture);
     let dailyemotion_video = dailyemotion
         && (req.dialog_data.format == StreamOutputFormat::Mp4
             || (req.dialog_data.format == StreamOutputFormat::Auto && req.prefer_video));
@@ -11990,6 +12157,11 @@ fn run_ytdlp_stream_download_attempt_with_client(
     } else {
         None
     };
+    if primary_path.is_some() {
+        cookies.outcome = "success";
+    } else if stalled {
+        cookies.outcome = "stalled";
+    }
     let file_bytes = primary_path
         .as_ref()
         .and_then(|path| std::fs::metadata(path).ok())
@@ -12028,6 +12200,9 @@ fn parse_ytdlp_named_u64(line: &str, key: &str) -> Option<u64> {
 }
 
 fn truncate_debug_text(text: &str, max_chars: usize) -> String {
+    if cookie_read_error(text) {
+        return "cookie_read_error".to_string();
+    }
     let mut out = String::new();
     for ch in text.chars().take(max_chars) {
         out.push(ch);
@@ -12336,8 +12511,8 @@ fn format_stream_entry_label(entry: &serde_json::Value, language: Language) -> S
 }
 pub(crate) fn probe_stream_media_title(ytdlp_path: &Path, url: &str) -> Option<String> {
     let mut command = ytdlp_command(ytdlp_path);
-    configure_ytdlp_standard_youtube_client(&mut command, url);
-    let output = command
+    configure_ytdlp_youtube_client(&mut command, url, true);
+    command
         .arg("--no-playlist")
         .arg("--no-warnings")
         .arg("--skip-download")
@@ -12346,10 +12521,12 @@ pub(crate) fn probe_stream_media_title(ytdlp_path: &Path, url: &str) -> Option<S
         .arg("--")
         .arg(url)
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !output.status.success() {
+        .stderr(Stdio::piped());
+    let mut cookies = YoutubeCookieLog::command(&command, "title");
+    let output = cookies.output(&mut command).ok()?;
+    if output.status.success() {
+        cookies.outcome = "success";
+    } else {
         return None;
     }
     let raw = match String::from_utf8(output.stdout.clone()) {
@@ -12371,8 +12548,8 @@ pub(crate) fn probe_stream_media_title(ytdlp_path: &Path, url: &str) -> Option<S
 
 fn probe_youtube_stream_playable(ytdlp_path: &Path, url: &str) -> Result<(), String> {
     let mut command = ytdlp_command(ytdlp_path);
-    configure_ytdlp_standard_youtube_client(&mut command, url);
-    let output = command
+    configure_ytdlp_youtube_client(&mut command, url, true);
+    command
         .arg("--no-playlist")
         .arg("--no-warnings")
         .arg("--skip-download")
@@ -12381,10 +12558,13 @@ fn probe_youtube_stream_playable(ytdlp_path: &Path, url: &str) -> Result<(), Str
         .arg("--")
         .arg(url)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
+        .stderr(Stdio::piped());
+    let mut cookies = YoutubeCookieLog::command(&command, "preflight");
+    let output = cookies
+        .output(&mut command)
         .map_err(|err| err.to_string())?;
     if output.status.success() {
+        cookies.outcome = "success";
         return Ok(());
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -12442,31 +12622,30 @@ fn probe_stream_audio_tracks(
     credentials: Option<&YtdlpAuthCredentials>,
 ) -> Result<Vec<StreamAudioTrack>, String> {
     let mut command = ytdlp_command(ytdlp_path);
-    configure_ytdlp_standard_youtube_client(&mut command, url);
+    configure_ytdlp_youtube_client(&mut command, url, true);
     command
         .arg("--dump-single-json")
         .arg("--no-playlist")
         .arg("--no-warnings")
         .arg("--force-ipv4");
     if let Some(credentials) = credentials {
-        crate::log_debug(&format!(
-            "yt-dlp track probe auth args enabled username={} password_arg=true",
-            credentials.username
-        ));
+        crate::log_debug("yt-dlp track probe auth args enabled");
         command
             .arg("--username")
             .arg(&credentials.username)
             .arg("--password")
             .arg(&credentials.password);
     }
-    let output = command
+    command
         .arg("--")
         .arg(url)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !output.status.success() {
+        .stderr(Stdio::piped());
+    let mut cookies = YoutubeCookieLog::command(&command, "audio_tracks");
+    let output = cookies.output(&mut command).map_err(|e| e.to_string())?;
+    if output.status.success() {
+        cookies.outcome = "success";
+    } else {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(if stderr.is_empty() {
             "yt-dlp probe failed".to_string()
@@ -15469,7 +15648,10 @@ pub fn play_streaming_audio_from_url(parent: HWND) {
                 stalled = attempt.stalled;
             }
         }
-        if ytdlp_debug && !stderr_capture.trim().is_empty() {
+        if ytdlp_debug
+            && youtube_cookie_browser(&url).is_none()
+            && !stderr_capture.trim().is_empty()
+        {
             crate::log_debug(&format!(
                 "yt-dlp combined stderr: {}",
                 truncate_debug_text(stderr_capture.trim(), 5000)
@@ -15496,7 +15678,7 @@ pub fn play_streaming_audio_from_url(parent: HWND) {
                 return;
             }
             let should_retry = should_retry_youtube_download_failure(&err, stalled);
-            if ytdlp_debug {
+            if ytdlp_debug && youtube_cookie_browser(&url).is_none() {
                 crate::log_debug(&format!(
                     "yt-dlp primary output missing: stalled={} should_retry={} err={}",
                     stalled,
@@ -15523,9 +15705,7 @@ pub fn play_streaming_audio_from_url(parent: HWND) {
                         // second lets yt-dlp choose alternate supported clients.
                         // This also helps public videos which work in browsers
                         // but return HTTP 403 through a specific extractor client.
-                        if round == 0 {
-                            configure_ytdlp_standard_youtube_client(&mut retry, &url);
-                        }
+                        configure_ytdlp_youtube_client(&mut retry, &url, round == 0);
                         retry
                             .arg("--no-playlist")
                             .arg("--socket-timeout")
@@ -15556,6 +15736,7 @@ pub fn play_streaming_audio_from_url(parent: HWND) {
                                 retry_template.to_string_lossy()
                             ));
                         }
+                        let mut cookies = YoutubeCookieLog::command(&retry, "download_retry");
                         match retry.spawn() {
                             Ok(mut retry_child) => {
                                 let retry_start = std::time::Instant::now();
@@ -15632,6 +15813,7 @@ pub fn play_streaming_audio_from_url(parent: HWND) {
                                             "retry-found",
                                         );
                                     }
+                                    cookies.outcome = "success";
                                     retry_path = Some(found);
                                     break 'retry_rounds;
                                 }
@@ -16275,8 +16457,8 @@ fn fetch_transcript_list_with_ytdlp(
     url: &str,
 ) -> Result<Vec<YtSubtitleOption>, ImportError> {
     let mut command = ytdlp_command(ytdlp_path);
-    configure_ytdlp_standard_youtube_client(&mut command, url);
-    let output = command
+    configure_ytdlp_youtube_client(&mut command, url, true);
+    command
         .arg("--no-playlist")
         .arg("--socket-timeout")
         .arg(YTDLP_SOCKET_TIMEOUT_SECS)
@@ -16287,8 +16469,10 @@ fn fetch_transcript_list_with_ytdlp(
         .arg("--force-ipv4")
         .arg(url)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
+        .stderr(Stdio::piped());
+    let mut cookies = YoutubeCookieLog::command(&command, "transcript_list");
+    let output = cookies
+        .output(&mut command)
         .map_err(|err| ImportError::Other(err.to_string()))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -16297,13 +16481,19 @@ fn fetch_transcript_list_with_ytdlp(
 
     if !output.status.success() {
         if combined.to_lowercase().contains("no subtitles") {
+            cookies.outcome = "no_transcript";
             return Err(ImportError::NoTranscript);
         }
-        return Err(ImportError::Other(combined.trim().to_string()));
+        return Err(ImportError::Other(if cookies.browser.is_some() {
+            "yt-dlp failed with browser cookies".to_string()
+        } else {
+            combined.trim().to_string()
+        }));
     }
 
     let mut items = parse_ytdlp_subtitle_list(&combined);
     if items.is_empty() && combined.to_lowercase().contains("no subtitles") {
+        cookies.outcome = "no_transcript";
         return Err(ImportError::NoTranscript);
     }
 
@@ -16313,6 +16503,7 @@ fn fetch_transcript_list_with_ytdlp(
             .then(a.language.cmp(&b.language))
             .then(a.code.cmp(&b.code))
     });
+    cookies.outcome = if items.is_empty() { "empty" } else { "success" };
     Ok(items)
 }
 
@@ -16433,7 +16624,7 @@ fn fetch_transcript_text_with_ytdlp(
     let output_template = temp_dir.join("yt_transcript_%(id)s.%(ext)s");
     let output_template_str = output_template.to_string_lossy().to_string();
     let mut cmd = ytdlp_command(ytdlp_path);
-    configure_ytdlp_standard_youtube_client(&mut cmd, url);
+    configure_ytdlp_youtube_client(&mut cmd, url, true);
     cmd.arg("--no-playlist")
         .arg("--socket-timeout")
         .arg(YTDLP_SOCKET_TIMEOUT_SECS)
@@ -16457,10 +16648,10 @@ fn fetch_transcript_text_with_ytdlp(
         .arg(output_template_str)
         .arg(url);
 
-    let output = cmd
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut cookies = YoutubeCookieLog::command(&cmd, "transcript_text");
+    let output = cookies
+        .output(&mut cmd)
         .map_err(|err| ImportError::Other(err.to_string()))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -16469,17 +16660,23 @@ fn fetch_transcript_text_with_ytdlp(
         let combined = format!("{stdout}\n{stderr}");
         if combined.contains("No subtitles") || combined.contains("no subtitles") {
             cleanup_ytdlp_temp_dir(&temp_dir);
+            cookies.outcome = "no_transcript";
             return Err(ImportError::NoTranscript);
         }
         if combined.contains("HTTP Error 429")
             || combined.contains("Too Many Requests")
             || combined.contains("too many requests")
         {
+            cookies.outcome = "rate_limited";
             cleanup_ytdlp_temp_dir(&temp_dir);
             return Err(ImportError::RateLimited);
         }
         cleanup_ytdlp_temp_dir(&temp_dir);
-        return Err(ImportError::Other(combined.trim().to_string()));
+        return Err(ImportError::Other(if cookies.browser.is_some() {
+            "yt-dlp failed with browser cookies".to_string()
+        } else {
+            combined.trim().to_string()
+        }));
     }
 
     let mut subtitle_path = parse_ytdlp_subtitle_path(&stdout)
@@ -16493,6 +16690,7 @@ fn fetch_transcript_text_with_ytdlp(
         Some(path) => path,
         None => {
             cleanup_ytdlp_temp_dir(&temp_dir);
+            cookies.outcome = "no_transcript";
             return Err(ImportError::NoTranscript);
         }
     };
@@ -16502,9 +16700,11 @@ fn fetch_transcript_text_with_ytdlp(
     let text = parse_subtitle_text(&content, include_timestamps);
     if text.trim().is_empty() {
         cleanup_ytdlp_temp_dir(&temp_dir);
+        cookies.outcome = "no_transcript";
         return Err(ImportError::NoTranscript);
     }
     cleanup_ytdlp_temp_dir(&temp_dir);
+    cookies.outcome = "success";
     Ok(text)
 }
 

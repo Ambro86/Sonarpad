@@ -1098,6 +1098,8 @@
   "options.label.settings_current_dir": "Ayarları geçerli klasöre kaydedin",
   "options.label.show_media_save_confirmation": "Bir bölümü veya akışı kaydettikten sonra onayı göster",
   "options.label.auto_advance_folder_media": "Aynı klasördeki sonraki medya dosyasına otomatik olarak atla",
+  "options.label.youtube_firefox_cookies": "YouTube için Firefox çerezlerini kullan (deneysel)",
+  "options.youtube_firefox_cookies_confirm": "YouTube hesabınızı kullanmak için yt-dlp aracının Firefox çerezlerini okumasına izin verilsin mi? YouTube hesabınızı kısıtlayabilir veya askıya alabilir.",
   "options.label.confirm_media_exit_on_escape": "Oynatmayı durdurmayı Esc ile onaylayın",
   "player.confirm_media_exit_title": "Oynatma durdurulsun mu?",
   "player.confirm_media_exit_question": "Oynatma durdurulup oynatıcıdan çıkılsın mı?",

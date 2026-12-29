@@ -1046,6 +1046,8 @@
   "options.label.settings_current_dir": "Zapisz ustawienia w bieżącym folderze",
   "options.label.show_media_save_confirmation": "Wyświetl potwierdzenie po zapisaniu odcinka/streamu",
   "options.label.auto_advance_folder_media": "Automatycznie odtwarzaj następny plik multimedialny w tym samym folderze",
+  "options.label.youtube_firefox_cookies": "Używaj ciasteczek Firefoksa w YouTube (eksperymentalne)",
+  "options.youtube_firefox_cookies_confirm": "Zezwolić yt-dlp na odczyt plików cookie z przeglądarki Firefox w celu użycia Twojego konta YouTube? YouTube może ograniczyć lub zawiesić Twoje konto.",
   "options.label.confirm_media_exit_on_escape": "Potwierdzaj zatrzymanie odtwarzania po naciśnięciu Esc",
   "player.confirm_media_exit_title": "Zatrzymać odtwarzanie?",
   "player.confirm_media_exit_question": "Zatrzymać odtwarzanie i zamknąć odtwarzacz?",

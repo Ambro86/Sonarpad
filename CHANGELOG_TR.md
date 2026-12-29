@@ -1,5 +1,9 @@
 # Değişiklik günlüğü
 
+Sürüm 0.9.39 – 2026-12-29
+
+1. YouTube oturum açmanızı isterse Firefox üzerinden YouTube'a giriş yapın. Ardından Seçenekler → Ses bölümünde “YouTube için Firefox çerezlerini kullan (deneysel)” kutusunu işaretleyin. Böylece yt-dlp oynatma, indirme ve transkript alma işlemlerinde tarayıcı çerezlerini kullanabilir. Bu seçenek varsayılan olarak kapalıdır. Sonarpad yeniden başlatıldığında da seçiminizi hatırlar.
+
 Sürüm 0.9.38 – 2026-12-29
 
 1. SonarTube artık @ad biçimindeki kanallara, oynatma listelerine ve YouTube Mix'lerine göz atmak için yerleşik kataloğu kullanıyor. Kanal videolarını popülerliğe veya tarihe göre sıralayabilirsiniz. Yinelenen öğeler artık sonraki sayfalarda yer kaplamıyor.

@@ -1046,6 +1046,8 @@
   "options.label.settings_current_dir": "Ukládat nastavení do aktuální složky",
   "options.label.show_media_save_confirmation": "Zobrazit potvrzení po uložení epizody/streamu",
   "options.label.auto_advance_folder_media": "Automaticky přehrát další mediální soubor ve stejné složce",
+  "options.label.youtube_firefox_cookies": "Použít cookies Firefoxu pro YouTube (experimentální)",
+  "options.youtube_firefox_cookies_confirm": "Povolit yt-dlp číst soubory cookie z prohlížeče Firefox pro použití vašeho účtu YouTube? YouTube může váš účet omezit nebo pozastavit.",
   "options.label.confirm_media_exit_on_escape": "Potvrdit ukončení přehrávání při stisku Esc",
   "player.confirm_media_exit_title": "Potvrdit ukončení přehrávání",
   "player.confirm_media_exit_question": "Chcete zastavit přehrávání a zavřít přehrávač?",

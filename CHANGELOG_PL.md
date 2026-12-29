@@ -1,5 +1,9 @@
 # Dziennik zmian
 
+Version 0.9.39 – 2026-12-29
+
+1. Jeśli YouTube prosi o zalogowanie, zaloguj się w Firefoksie. Następnie w sekcji Opcje → Audio zaznacz „Używaj ciasteczek Firefoksa w YouTube (eksperymentalne)”. Dzięki temu yt-dlp może używać plików cookie przeglądarki do odtwarzania i pobierania materiałów oraz pobierania transkrypcji. Opcja jest domyślnie wyłączona. Sonarpad pamięta wybór po ponownym uruchomieniu.
+
 Version 0.9.38 – 2026-12-29
 
 1. SonarTube korzysta teraz z wbudowanego katalogu podczas przeglądania kanałów z adresem @nazwa, playlist i miksów YouTube. Filmy na kanale można sortować według popularności lub daty. Duplikaty nie zajmują już miejsca na kolejnych stronach.

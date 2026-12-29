@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+Version 0.9.39 – 2026-12-29
+
+1. Wenn YouTube eine Anmeldung verlangt, melden Sie sich in Firefox bei YouTube an. Aktivieren Sie dann unter Optionen → Audio die Option „Firefox-Cookies für YouTube nutzen (experimentell)“. So kann yt-dlp die Browser-Cookies für die Wiedergabe, für Downloads und für den Abruf von Transkripten verwenden. Die Option ist standardmäßig deaktiviert. Sonarpad merkt sich die Auswahl auch nach einem Neustart.
+
 Version 0.9.38 – 2026-12-29
 
 1. SonarTube verwendet jetzt den integrierten Katalog für Kanäle mit @Namen, Playlists und YouTube-Mixe. Kanalvideos lassen sich nach Beliebtheit oder Datum sortieren. Doppelte Einträge belegen auf den Folgeseiten keinen Platz mehr.

@@ -6362,18 +6362,23 @@ fn launch_stream_with_tracks(
     } else {
         url.to_string()
     };
-    // mpv logs its full command line. Never create this diagnostic file when
-    // username/password options are present; IPC still performs the load check.
-    let youtube_log_path = (is_youtube && ytdlp_credentials.is_none()).then(|| {
-        std::env::temp_dir().join(format!(
-            "sonarpad-youtube-mpv-{}-{}.log",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis()
-        ))
-    });
+    let youtube_browser = if direct_input.is_none() {
+        app_windows::youtube_transcript_window::youtube_cookie_browser(url)
+    } else {
+        None
+    };
+    // Keep authenticated playback out of mpv's verbose log. IPC still checks startup.
+    let youtube_log_path = (is_youtube && ytdlp_credentials.is_none() && youtube_browser.is_none())
+        .then(|| {
+            std::env::temp_dir().join(format!(
+                "sonarpad-youtube-mpv-{}-{}.log",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis()
+            ))
+        });
 
     let mut command = std::process::Command::new(&mpv_exe);
     // Regression guard: .arg(if is_youtube { "--pause=no" } else { "--pause=yes" })
@@ -6487,7 +6492,9 @@ fn launch_stream_with_tracks(
         command.arg(format!("--ytdl-format={ytdl_format}"));
     }
     let mut ytdl_raw_options = Vec::new();
-    if is_youtube && !automatic_youtube_client {
+    if let Some(browser) = youtube_browser {
+        ytdl_raw_options.push(format!("cookies-from-browser={browser}"));
+    } else if is_youtube && !automatic_youtube_client {
         // Avoid yt-dlp's automatic android_vr choice: its signed media URLs
         // currently return 403 for otherwise public videos on Windows.
         ytdl_raw_options.push("extractor-args=youtube:player_client=android".to_string());
@@ -6495,10 +6502,7 @@ fn launch_stream_with_tracks(
     if let Some((username, password)) = ytdlp_credentials
         .filter(|(username, password)| !username.trim().is_empty() && !password.trim().is_empty())
     {
-        log_debug(&format!(
-            "Managed mpv yt-dlp auth args enabled username={} password_arg=true",
-            username
-        ));
+        log_debug("Managed mpv yt-dlp auth args enabled");
         ytdl_raw_options.push(format!("username={username}"));
         ytdl_raw_options.push(format!("password={password}"));
     }
@@ -6510,6 +6514,10 @@ fn launch_stream_with_tracks(
     }
     command.creation_flags(CREATE_NO_WINDOW_FLAGS);
 
+    let mut cookies = app_windows::youtube_transcript_window::YoutubeCookieLog::start(
+        youtube_browser,
+        "mpv_playback",
+    );
     let spawn_started = std::time::Instant::now();
     let mut child =
         spawn_mpv_with_runtime_repair(hwnd, &mpv_exe, &mut command).inspect_err(|_| {
@@ -6697,6 +6705,7 @@ fn launch_stream_with_tracks(
             crate::power_awake::set_required("mpv-playback", true);
             menu::update_playback_menu(hwnd, true);
             focus_editor(hwnd);
+            cookies.outcome = "started";
             return Ok(());
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -13017,6 +13026,9 @@ fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESUL
 
                 let find_msg = RegisterWindowMessageW(w!("commdlg_FindReplace"));
                 let settings = load_settings();
+                app_windows::youtube_transcript_window::set_youtube_firefox_cookies(
+                    settings.youtube_firefox_cookies,
+                );
                 let hfont = create_ui_font(&settings.editor_font_face, None, settings.text_size)
                     .unwrap_or_else(|| HFONT(GetStockObject(DEFAULT_GUI_FONT).0));
                 let bookmarks = load_bookmarks();

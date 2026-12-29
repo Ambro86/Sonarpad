@@ -1046,6 +1046,8 @@
   "options.label.settings_current_dir": "Spara inställningar i aktuell mapp",
   "options.label.show_media_save_confirmation": "Visa bekräftelse efter att avsnitt/streaming har sparats",
   "options.label.auto_advance_folder_media": "Spela automatiskt nästa mediefil i samma mapp",
+  "options.label.youtube_firefox_cookies": "Använd Firefox-kakor för YouTube (experimentellt)",
+  "options.youtube_firefox_cookies_confirm": "Vill du låta yt-dlp läsa kakor från Firefox för att använda ditt YouTube-konto? YouTube kan begränsa eller stänga av ditt konto.",
   "options.label.confirm_media_exit_on_escape": "Bekräfta att uppspelningen ska stoppas med Esc",
   "player.confirm_media_exit_title": "Stoppa uppspelningen?",
   "player.confirm_media_exit_question": "Stoppa uppspelningen och avsluta spelaren?",

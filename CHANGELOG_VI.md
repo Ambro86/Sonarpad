@@ -1,5 +1,9 @@
 # Nhật ký thay đổi
 
+Version 0.9.39 – 2026-12-29
+
+1. Nếu YouTube yêu cầu đăng nhập, hãy đăng nhập vào YouTube bằng Firefox. Sau đó, vào Tùy chọn → Âm thanh và đánh dấu “Dùng cookie Firefox cho YouTube (thử nghiệm)”. Khi đó, yt-dlp có thể dùng cookie của trình duyệt để phát, tải nội dung và lấy bản chép lời. Tùy chọn này mặc định bị tắt. Sonarpad ghi nhớ lựa chọn của bạn sau khi khởi động lại.
+
 Version 0.9.38 – 2026-12-29
 
 1. SonarTube hiện dùng danh mục tích hợp để duyệt các kênh có địa chỉ @tên, danh sách phát và bản phối YouTube. Bạn có thể sắp xếp video của kênh theo mức độ phổ biến hoặc ngày đăng. Các mục trùng lặp không còn chiếm chỗ ở các trang tiếp theo.

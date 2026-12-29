@@ -1046,6 +1046,8 @@
   "options.label.settings_current_dir": "将设置保存到当前文件夹",
   "options.label.show_media_save_confirmation": "保存剧集/流媒体后显示确认提示",
   "options.label.auto_advance_folder_media": "自动播放同一文件夹中的下一个媒体文件",
+  "options.label.youtube_firefox_cookies": "为 YouTube 使用 Firefox Cookie（实验性功能）",
+  "options.youtube_firefox_cookies_confirm": "允许 yt-dlp 读取 Firefox 的 Cookie 以使用你的 YouTube 账号吗？YouTube 可能会限制或暂停你的账号。",
   "options.label.confirm_media_exit_on_escape": "按 Esc 键停止播放前先确认",
   "player.confirm_media_exit_title": "停止播放？",
   "player.confirm_media_exit_question": "停止播放并退出播放器吗？",

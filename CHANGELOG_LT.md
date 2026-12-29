@@ -1,5 +1,9 @@
 # Pakeitimų žurnalas
 
+Version 0.9.39 – 2026-12-29
+
+1. Jei „YouTube“ prašo prisijungti, prisijunkite per „Firefox“. Tada skiltyje Pasirinkimai → Garso įrašas pažymėkite parinktį „Naudoti „Firefox“ slapukus „YouTube“ (bandomoji)“. Tuomet „yt-dlp“ gali naudoti naršyklės slapukus įrašams leisti, atsisiųsti ir jų išrašams gauti. Pagal numatytąsias nuostatas ši parinktis išjungta. „Sonarpad“ įsimena pasirinkimą ir paleidus programą iš naujo.
+
 Version 0.9.38 – 2026-12-29
 
 1. „SonarTube“ dabar naudoja integruotą katalogą kanalams su adresu @vardas, grojaraščiams ir „YouTube“ rinkiniams naršyti. Kanalo vaizdo įrašus galite rikiuoti pagal populiarumą arba datą. Pasikartojantys įrašai nebeužima vietos kituose puslapiuose.

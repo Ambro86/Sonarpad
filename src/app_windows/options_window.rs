@@ -1,6 +1,7 @@
 use crate::accessibility::{handle_accessibility, screen_reader_speak, to_wide};
 use crate::app_windows::interpreter_select_window;
 use crate::app_windows::podcasts_window;
+use crate::app_windows::youtube_transcript_window::set_youtube_firefox_cookies;
 use crate::editor_manager::{
     apply_indent_settings_to_all_edits, apply_word_wrap_to_all_edits, insert_pause_tag_at_caret,
     insert_voice_tag_at_caret, update_window_title,
@@ -229,6 +230,7 @@ const OPTIONS_ID_ADD_VOICE_PROFILE: usize = 6117;
 const OPTIONS_ID_DELETE_VOICE_PROFILE: usize = 6118;
 const OPTIONS_ID_MANAGE_GOOGLE_VOICES: usize = 6150;
 const OPTIONS_ID_GROUP_TOOLS_MENU_BY_CATEGORY: usize = 6151;
+const OPTIONS_ID_YOUTUBE_FIREFOX_COOKIES: usize = 6161;
 const OPTIONS_ID_CONFIRM_MEDIA_EXIT_ON_ESCAPE: usize = 6159;
 
 const OPTIONS_ID_OK: usize = 6005;
@@ -1136,6 +1138,7 @@ struct OptionsDialogState {
     checkbox_show_media_save_confirmation: HWND,
     checkbox_auto_advance_folder_media: HWND,
     checkbox_confirm_media_exit_on_escape: HWND,
+    checkbox_youtube_firefox_cookies: HWND,
     checkbox_audio_description_after_tv_recording: HWND,
     label_audio_split: HWND,
     combo_audio_split: HWND,
@@ -1420,6 +1423,7 @@ struct OptionsLabels {
     label_shortcut_change: String,
     label_shortcut_reset: String,
     label_shortcut_reset_all: String,
+    label_youtube_firefox_cookies: String,
     label_audio_skip: String,
     label_sleep_timer: String,
     label_default_save_folder_kind: String,
@@ -1685,6 +1689,7 @@ fn options_labels(language: Language) -> OptionsLabels {
         label_shortcut_change: shortcuts_change_label(language),
         label_shortcut_reset: shortcuts_reset_label(language),
         label_shortcut_reset_all: shortcuts_reset_all_label(language),
+        label_youtube_firefox_cookies: i18n::tr(language, "options.label.youtube_firefox_cookies"),
         label_audio_skip: i18n::tr(language, "options.label.audio_skip"),
         label_sleep_timer: i18n::tr(language, "options.label.sleep_timer"),
         label_default_save_folder_kind: {
@@ -4757,6 +4762,22 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                 );
                 y += 28;
 
+                let checkbox_youtube_firefox_cookies = CreateWindowExW(
+                    Default::default(),
+                    WC_BUTTON,
+                    PCWSTR(to_wide(&labels.label_youtube_firefox_cookies).as_ptr()),
+                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
+                    170,
+                    y,
+                    470,
+                    20,
+                    hwnd,
+                    HMENU(OPTIONS_ID_YOUTUBE_FIREFOX_COOKIES as isize),
+                    HINSTANCE(0),
+                    None,
+                );
+                y += 28;
+
                 let checkbox_audio_description_after_tv_recording = CreateWindowExW(
                     Default::default(),
                     WC_BUTTON,
@@ -6767,6 +6788,7 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     checkbox_show_media_save_confirmation,
                     checkbox_auto_advance_folder_media,
                     checkbox_confirm_media_exit_on_escape,
+                    checkbox_youtube_firefox_cookies,
                     checkbox_audio_description_after_tv_recording,
                     label_audio_split,
                     combo_audio_split,
@@ -6990,6 +7012,7 @@ fn options_wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     checkbox_show_media_save_confirmation,
                     checkbox_auto_advance_folder_media,
                     checkbox_confirm_media_exit_on_escape,
+                    checkbox_youtube_firefox_cookies,
                     checkbox_audio_description_after_tv_recording,
                     label_audio_split,
                     combo_audio_split,
@@ -7826,6 +7849,7 @@ fn initialize_options_dialog(hwnd: HWND) {
             checkbox_show_media_save_confirmation,
             checkbox_auto_advance_folder_media,
             checkbox_confirm_media_exit_on_escape,
+            checkbox_youtube_firefox_cookies,
             checkbox_audio_description_after_tv_recording,
             combo_audio_split,
             combo_audio_split_minutes,
@@ -7984,6 +8008,7 @@ fn initialize_options_dialog(hwnd: HWND) {
                 state.checkbox_show_media_save_confirmation,
                 state.checkbox_auto_advance_folder_media,
                 state.checkbox_confirm_media_exit_on_escape,
+                state.checkbox_youtube_firefox_cookies,
                 state.checkbox_audio_description_after_tv_recording,
                 state.combo_audio_split,
                 state.combo_audio_split_minutes,
@@ -9866,6 +9891,16 @@ fn initialize_options_dialog(hwnd: HWND) {
             checkbox_confirm_media_exit_on_escape,
             BM_SETCHECK,
             WPARAM(if settings.confirm_media_exit_on_escape {
+                BST_CHECKED.0 as usize
+            } else {
+                0
+            }),
+            LPARAM(0),
+        );
+        SendMessageW(
+            checkbox_youtube_firefox_cookies,
+            BM_SETCHECK,
+            WPARAM(if settings.youtube_firefox_cookies {
                 BST_CHECKED.0 as usize
             } else {
                 0
@@ -12414,6 +12449,7 @@ fn apply_options_dialog(hwnd: HWND) {
             checkbox_show_media_save_confirmation,
             checkbox_auto_advance_folder_media,
             checkbox_confirm_media_exit_on_escape,
+            checkbox_youtube_firefox_cookies,
             checkbox_audio_description_after_tv_recording,
             combo_audio_split,
             combo_audio_split_minutes,
@@ -12518,6 +12554,7 @@ fn apply_options_dialog(hwnd: HWND) {
                 state.checkbox_show_media_save_confirmation,
                 state.checkbox_auto_advance_folder_media,
                 state.checkbox_confirm_media_exit_on_escape,
+                state.checkbox_youtube_firefox_cookies,
                 state.checkbox_audio_description_after_tv_recording,
                 state.combo_audio_split,
                 state.combo_audio_split_minutes,
@@ -12610,6 +12647,34 @@ fn apply_options_dialog(hwnd: HWND) {
         };
 
         let mut settings = with_state(parent, |state| state.settings.clone()).unwrap_or_default();
+        let enabled = SendMessageW(
+            checkbox_youtube_firefox_cookies,
+            BM_GETCHECK,
+            WPARAM(0),
+            LPARAM(0),
+        )
+        .0 as u32
+            == BST_CHECKED.0;
+        if enabled && !settings.youtube_firefox_cookies {
+            let prompt = i18n::tr(settings.language, "options.youtube_firefox_cookies_confirm");
+            if MessageBoxW(
+                hwnd,
+                PCWSTR(to_wide(&prompt).as_ptr()),
+                PCWSTR(to_wide(&confirm_title(settings.language)).as_ptr()),
+                MB_YESNO | MB_ICONWARNING | windows::Win32::UI::WindowsAndMessaging::MB_DEFBUTTON2,
+            ) != IDYES
+            {
+                SendMessageW(
+                    checkbox_youtube_firefox_cookies,
+                    BM_SETCHECK,
+                    WPARAM(0),
+                    LPARAM(0),
+                );
+                SetFocus(checkbox_youtube_firefox_cookies);
+                return;
+            }
+        }
+        settings.youtube_firefox_cookies = enabled;
         let old_language = settings.language;
         let old_marker_position = settings.modified_marker_position;
         let old_word_wrap = settings.word_wrap;
@@ -13905,6 +13970,7 @@ fn apply_options_dialog(hwnd: HWND) {
         let keep_default_copy = false;
 
         save_settings_with_default_copy(settings.clone(), keep_default_copy);
+        set_youtube_firefox_cookies(settings.youtube_firefox_cookies);
         crate::libra_tts::preload_if_selected(&settings);
         crate::sync_local_media_autoplay(parent);
         if settings.spellcheck_enabled != old_spellcheck_enabled
@@ -14987,6 +15053,11 @@ fn layout_audio_tab(state: &OptionsDialogState, scroll_offset: i32) -> i32 {
         state.checkbox_confirm_media_exit_on_escape,
         y,
     );
+    y = layout_checkbox(
+        "checkbox_youtube_firefox_cookies",
+        state.checkbox_youtube_firefox_cookies,
+        y,
+    );
     let show_audio_description_after_tv_recording =
         with_state(state.parent, |app| app.settings.language).unwrap_or_default()
             == Language::Italian;
@@ -15709,6 +15780,7 @@ fn set_active_tab(hwnd: HWND, index: i32) {
             state.checkbox_show_media_save_confirmation,
             state.checkbox_auto_advance_folder_media,
             state.checkbox_confirm_media_exit_on_escape,
+            state.checkbox_youtube_firefox_cookies,
             state.label_audio_split,
             state.combo_audio_split,
             state.label_audio_split_minutes,

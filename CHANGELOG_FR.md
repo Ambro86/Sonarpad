@@ -1,5 +1,9 @@
 # Journal des modifications
 
+Version 0.9.39 – 2026-12-29
+
+1. Si YouTube vous demande de vous connecter, faites-le dans Firefox. Dans Options → Audio, cochez ensuite « Utiliser les cookies Firefox pour YouTube (expérimental) ». Ainsi, yt-dlp peut utiliser les cookies du navigateur pour la lecture, les téléchargements et la récupération des transcriptions. L’option est désactivée par défaut. Sonarpad conserve votre choix après le redémarrage.
+
 Version 0.9.38 – 2026-12-29
 
 1. SonarTube utilise désormais son catalogue intégré pour parcourir les chaînes avec une adresse @nom, les playlists et les mix YouTube. Vous pouvez trier les vidéos d’une chaîne par popularité ou par date. Les doublons ne prennent plus de place sur les pages suivantes.

@@ -805,6 +805,8 @@ pub struct AppSettings {
     /// Ask before Esc stops an active media player. Disabled by default.
     #[serde(default)]
     pub confirm_media_exit_on_escape: bool,
+    #[serde(default)]
+    pub youtube_firefox_cookies: bool,
     /// Global reading and media sleep timer; 0 disables it.
     #[serde(default)]
     pub sleep_timer_minutes: u32,
@@ -1450,6 +1452,7 @@ impl Default for AppSettings {
             audiobook_skip_seconds: 60,
             auto_advance_folder_media: false,
             confirm_media_exit_on_escape: false,
+            youtube_firefox_cookies: false,
             sleep_timer_minutes: 0,
             audiobook_playback_speed: 1.0,
             audiobook_playback_pitch: 0.0,
@@ -4392,6 +4395,16 @@ mod audio_description_save_folder_tests {
             settings.audio_description_save_folder,
             default_audio_description_save_folder()
         );
+    }
+
+    #[test]
+    fn youtube_firefox_cookies_default_to_off_and_round_trips() {
+        let mut settings: AppSettings = serde_json::from_str("{}").expect("legacy settings");
+        assert!(!settings.youtube_firefox_cookies);
+        settings.youtube_firefox_cookies = true;
+        let json = serde_json::to_string(&settings).expect("save");
+        let restored: AppSettings = serde_json::from_str(&json).expect("reload");
+        assert!(restored.youtube_firefox_cookies);
     }
 
     #[test]

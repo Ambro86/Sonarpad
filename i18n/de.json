@@ -1098,6 +1098,8 @@
   "options.label.settings_current_dir": "Einstellungen im aktuellen Ordner speichern",
   "options.label.show_media_save_confirmation": "Nach dem Speichern einer Episode oder eines Streams eine Bestätigung anzeigen",
   "options.label.auto_advance_folder_media": "Nächste Mediendatei im selben Ordner automatisch abspielen",
+  "options.label.youtube_firefox_cookies": "Firefox-Cookies für YouTube nutzen (experimentell)",
+  "options.youtube_firefox_cookies_confirm": "Darf yt-dlp Cookies aus Firefox lesen, um dein YouTube-Konto zu verwenden? YouTube kann dein Konto einschränken oder sperren.",
   "options.label.confirm_media_exit_on_escape": "Wiedergabe beim Drücken von Esc nur nach Bestätigung beenden",
   "player.confirm_media_exit_title": "Wiedergabe beenden?",
   "player.confirm_media_exit_question": "Wiedergabe stoppen und den Player verlassen?",

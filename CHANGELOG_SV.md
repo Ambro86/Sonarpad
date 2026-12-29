@@ -1,5 +1,9 @@
 # Ändringslogg
 
+Version 0.9.39 – 2026-12-29
+
+1. Om YouTube ber dig logga in gör du det i Firefox. Markera sedan ”Använd Firefox-kakor för YouTube (experimentellt)” under Alternativ → Ljud. Då kan yt-dlp använda webbläsarens kakor för uppspelning, nedladdning och hämtning av transkriptioner. Alternativet är avstängt som standard. Sonarpad kommer ihåg ditt val efter omstart.
+
 Version 0.9.38 – 2026-12-29
 
 1. SonarTube använder nu den inbyggda katalogen för att bläddra bland kanaler med adressen @namn, spellistor och YouTube-mixar. Du kan sortera kanalens videor efter popularitet eller datum. Dubbletter tar inte längre upp plats på följande sidor.

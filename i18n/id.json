@@ -1046,6 +1046,8 @@
   "options.label.settings_current_dir": "Simpan Pengaturan di Folder Saat Ini",
   "options.label.show_media_save_confirmation": "Tampilkan konfirmasi setelah menyimpan episode/stream",
   "options.label.auto_advance_folder_media": "Putar berkas media berikutnya dalam folder yang sama secara otomatis",
+  "options.label.youtube_firefox_cookies": "Gunakan kuki Firefox untuk YouTube (eksperimental)",
+  "options.youtube_firefox_cookies_confirm": "Izinkan yt-dlp membaca kuki dari Firefox untuk menggunakan akun YouTube Anda? YouTube dapat membatasi atau menangguhkan akun Anda.",
   "options.label.confirm_media_exit_on_escape": "Konfirmasi sebelum menghentikan pemutaran dengan Esc",
   "player.confirm_media_exit_title": "Hentikan pemutaran?",
   "player.confirm_media_exit_question": "Hentikan pemutaran dan keluar dari pemutar?",
