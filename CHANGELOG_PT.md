@@ -7,6 +7,21 @@ Version 0.9.38 – 2026-12-13
 3. Foi corrigido um erro que podia impedir a importação de uma transcrição do YouTube após a escolha do idioma.
 4. No SonarTube e no SonarMusic pode reproduzir listas completas sem interrupção. No SonarMusic também pode reproduzir álbuns inteiros. Prima a tecla Aplicações e escolha «Reproduzir a partir daqui» para começar numa faixa específica. Ctrl+Page Down e Ctrl+Page Up mudam de faixa. Esc para a reprodução e regressa à lista.
 5. No SonarTube, «Ver comentários» mostra agora os comentários e as respostas mesmo quando o formato de vídeo não está disponível. O mesmo comando está também disponível no menu de contexto das faixas do SonarMusic.
+6. Em Ver → Fonte, os leitores de ecrã já podem anunciar qual é o tipo de letra selecionado ao percorrer a lista com as setas.
+
+### Audiodescrições com inteligência artificial
+
+Já pode escolher o Qwen 3.8 Omni Flash como alternativa ao Gemini para criar audiodescrições com o Sonarpad AI, usando o mesmo código pessoal e o saldo disponível.
+
+A 1 de janeiro de 2027, a Google duplicará as tarifas do Gemini 3.8 Flash. O custo das audiodescrições criadas com este modelo será ajustado automaticamente a partir dessa data.
+
+As tarifas do Qwen manter-se-ão inalteradas, pelo que continuará a ser uma alternativa mais económica.
+
+**O Qwen pode aplicar filtros de conteúdo mais restritivos do que o Gemini.** Recomendamos o Gemini para filmes com cenas de sexo explícito, violência particularmente intensa ou outros conteúdos sensíveis.
+
+Nos nossos testes, o Qwen revelou-se particularmente eficaz na audiodescrição de filmes. Destacou-se pela atenção aos pormenores, pela naturalidade da linguagem e pela precisão com que descreveu as cenas no momento certo. Também não mostrou a tendência para antecipar acontecimentos que tivemos de corrigir no Gemini.
+
+O saldo já adquirido manterá integralmente o seu valor em euros.
 
 Version 0.9.37 – 2026-12-13
 

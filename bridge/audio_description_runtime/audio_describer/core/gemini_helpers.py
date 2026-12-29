@@ -241,6 +241,9 @@ def get_gemini_client():
             _GEMINI_CLIENT = SonarpadServiceClient(
                 service_url, access_code, device_id, "Sonarpad Windows"
             )
+            if config_model.get_setting("use_qwen"):
+                from .qwen_helpers import QwenClient
+                _GEMINI_CLIENT = QwenClient(_GEMINI_CLIENT)
             settings = config_model.load_settings()
             settings["gemini_model_override"] = _GEMINI_CLIENT.model
             config_model.save_settings(settings)
@@ -372,7 +375,8 @@ def build_safety_settings():
     if not disable_safety:
         return None
 
-    app_logger.warning("Disabling all configurable Gemini safety filters as per user setting.")
+    if not config_model.get_setting("use_qwen"):
+        app_logger.warning("Disabling all configurable Gemini safety filters as per user setting.")
     # OFF is stronger than BLOCK_NONE when available on this SDK version.
     threshold = getattr(HarmBlockThreshold, "OFF", None) or HarmBlockThreshold.BLOCK_NONE
     # Only categories accepted by generativelanguage v1beta HarmCategory.
@@ -428,7 +432,7 @@ def build_generation_config(system_instruction_text=None, is_json_response=False
                 thinking_budget=8192,
             )
             config_params["thinking_config"] = thinking_config
-        else:
+        elif not config_model.get_setting("use_qwen"):
             app_logger.info(f"Model '{model_name_to_use}' may not support thinking. Disabling thinking_config.")
 
     if is_json_response:
@@ -441,7 +445,10 @@ def build_generation_config(system_instruction_text=None, is_json_response=False
     if system_instruction_text and isinstance(system_instruction_text, str) and system_instruction_text.strip():
         config_params["system_instruction"] = types.Content(parts=[types.Part.from_text(text=system_instruction_text)])
 
-    app_logger.info(f"Built GenerationConfig. JSON: {is_json_response}, Thinking: {enable_thinking}. Params: {config_params}")
+    if config_model.get_setting("use_qwen"):
+        app_logger.info("Qwen config: json=%s effort=low", is_json_response)
+    else:
+        app_logger.info(f"Built GenerationConfig. JSON: {is_json_response}, Thinking: {enable_thinking}. Params: {config_params}")
     return types.GenerateContentConfig(**config_params)
 
 def log_token_usage(context, response):
@@ -545,6 +552,11 @@ def _single_exception_is_retryable(exc: BaseException) -> bool:
         isinstance(exc, ContentBlockedError)
         and str(getattr(exc, "reason", "")).upper() == "PROHIBITED_CONTENT"
     ):
+        return True
+
+    # Qwen opts into persistent retries for all provider errors.
+    # A Gemini 403 must still reach the existing permission-denied handler.
+    if getattr(exc, "retry_qwen", False) is True:
         return True
 
     # Sonarpad's transport marks only HTML 404 pages from its own API.
@@ -1201,7 +1213,7 @@ def save_raw_ai_output(video_filename: str, output_type: str, content: Union[str
     """
     Saves the raw AI response (either string or object) to a file in a debug folder if running in non-frozen mode.
     """
-    if getattr(sys, 'frozen', False):
+    if getattr(sys, 'frozen', False) or config_model.get_setting("use_qwen"):
         return
 
     try:

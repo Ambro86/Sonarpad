@@ -909,6 +909,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub audio_description_use_sonarpad_ai: bool,
     #[serde(default)]
+    pub audio_description_sonarpad_ai_model: Option<String>,
+    #[serde(default)]
     pub sonarpad_ai_access_code: String,
     #[serde(default)]
     pub sonarpad_ai_device_id: String,
@@ -1510,6 +1512,7 @@ impl Default for AppSettings {
             podcast_search_provider: PodcastSearchProvider::Itunes,
             gemini_api_key: String::new(),
             audio_description_use_sonarpad_ai: false,
+            audio_description_sonarpad_ai_model: None,
             sonarpad_ai_access_code: String::new(),
             sonarpad_ai_device_id: format!("spdev_{}", uuid::Uuid::new_v4().simple()),
             gemini_model: default_gemini_model(),

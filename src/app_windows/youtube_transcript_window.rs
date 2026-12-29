@@ -1013,6 +1013,11 @@ mod ytdlp_command_tests {
     fn youtube_verification_suggests_retry_without_prompting_for_credentials() {
         let lang = crate::settings::Language::English;
         let error = "ERROR: [youtube] d0soZ5-zzfk: Sign in to confirm you’re not a bot.";
+        assert!(super::should_retry_audio_description_download(error, false));
+        assert!(!super::should_retry_audio_description_download(
+            "private video",
+            false
+        ));
         let retry = crate::i18n::tr(lang, "stream_audio.youtube_verification_retry");
         assert!(retry.contains("Try again"));
         assert_eq!(super::stream_download_error_message(lang, error), retry);
@@ -14222,6 +14227,11 @@ pub(crate) fn download_active_streaming_video_for_audio_description(
     )
 }
 
+fn should_retry_audio_description_download(error: &str, stalled: bool) -> bool {
+    is_youtube_sign_in_verification_error(error)
+        || should_retry_youtube_download_failure(error, stalled)
+}
+
 fn download_stream_context_for_audio_description(
     parent: HWND,
     mut context: StreamSaveContext,
@@ -14316,7 +14326,7 @@ fn download_stream_context_for_audio_description(
     // YouTube client on temporary failures, retaining video for audio description.
     if downloaded_path.is_none()
         && is_youtube_stream_url(&context.url)
-        && should_retry_youtube_download_failure(&attempt.stderr_capture, attempt.stalled)
+        && should_retry_audio_description_download(&attempt.stderr_capture, attempt.stalled)
     {
         crate::log_debug(&format!(
             "Audio description download [{}]: retrying with alternate YouTube client after temporary failure: {}",
@@ -14430,7 +14440,7 @@ fn download_stream_context_for_audio_description(
             show_error(
                 parent,
                 language,
-                &i18n::tr_f(language, "stream_audio.download_failed", &[("err", &err)]),
+                &stream_download_error_message(language, &err),
             );
             return true;
         }

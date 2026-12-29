@@ -5688,7 +5688,7 @@ fn launch_youtube_stream(
                         log_debug(
                             "SonarTube direct stream has no playable audio; retrying with yt-dlp HLS",
                         );
-                        return launch_youtube_hls_with_startup_retry(hwnd, url, direct_options);
+                        return launch_youtube_hls(hwnd, url, direct_options, true);
                     }
                     Err(_) => log_debug("SonarTube direct playback failed; fallback to yt-dlp"),
                 }
@@ -5853,7 +5853,7 @@ pub(crate) fn try_launch_sonarmusic_direct_in_mpv(
                 log_debug(
                     "SonarMusic direct stream has no playable audio; retrying with existing yt-dlp HLS recovery",
                 );
-                return launch_youtube_hls_with_startup_retry(hwnd, url, options).map(|()| true);
+                return launch_youtube_hls(hwnd, url, options, true).map(|()| true);
             }
             log_debug("SonarMusic direct player failed; retrying yt-dlp");
         }
@@ -6174,15 +6174,21 @@ struct StreamMpvOptions<'a> {
 const YOUTUBE_HTTP_500_HLS_FORMAT: &str =
     "bestvideo[protocol^=m3u8][height<=360]+bestaudio[protocol^=m3u8]/best[protocol^=m3u8]";
 
-fn should_retry_youtube_http500(url: &str, options: StreamMpvOptions<'_>, error: &str) -> bool {
-    matches!(
+fn should_retry_youtube_hls(
+    url: &str,
+    options: StreamMpvOptions<'_>,
+    error: &str,
+    language: Language,
+) -> bool {
+    (matches!(
         error,
         "HTTP 500"
             | "empty audio stream"
             | "http error 403"
             | "no video formats found"
             | "requested format is not available"
-    ) && options.ytdlp_path.is_some()
+    ) || error == i18n::tr(language, "stream_audio.player_load_timeout"))
+        && options.ytdlp_path.is_some()
         && options.ytdlp_credentials.is_none()
         && sonartube::direct_watch_url(url, false).is_some()
 }
@@ -6203,17 +6209,21 @@ fn launch_stream_url_in_mpv_with_client(
 ) -> Result<(), String> {
     let result =
         launch_stream_url_in_mpv_with_input(hwnd, url, options, None, automatic_youtube_client);
-    if result
-        .as_ref()
-        .err()
-        .is_some_and(|error| should_retry_youtube_http500(url, options, error))
-    {
+    let Err(error) = &result else {
+        return result;
+    };
+    let language = with_state(hwnd, |state| state.settings.language).unwrap_or_default();
+    if should_retry_youtube_hls(url, options, error, language) {
         log_debug(
             "Managed mpv YouTube transport error: retrying HLS with automatic yt-dlp clients",
         );
-        // Retry eligible HTTP 403/500 and unavailable-format failures once,
-        // preserving the player, UI, bookmarks and video settings.
-        let retry = launch_youtube_hls_with_startup_retry(hwnd, url, options);
+        // A timeout already consumed one full startup wait.
+        let retry = launch_youtube_hls(
+            hwnd,
+            url,
+            options,
+            error != &i18n::tr(language, "stream_audio.player_load_timeout"),
+        );
         log_debug(if retry.is_ok() {
             "Managed mpv YouTube transport HLS recovery succeeded"
         } else {
@@ -6224,10 +6234,11 @@ fn launch_stream_url_in_mpv_with_client(
     result
 }
 
-fn launch_youtube_hls_with_startup_retry(
+fn launch_youtube_hls(
     hwnd: HWND,
     url: &str,
     options: StreamMpvOptions<'_>,
+    retry_on_timeout: bool,
 ) -> Result<(), String> {
     let video = options.force_video
         || with_state(hwnd, |state| state.settings.show_video_during_playback).unwrap_or(false);
@@ -6243,10 +6254,11 @@ fn launch_youtube_hls_with_startup_retry(
     };
     let language = with_state(hwnd, |state| state.settings.language).unwrap_or_default();
     let result = launch_stream_url_in_mpv_with_input(hwnd, url, options, None, true);
-    if result
-        .as_ref()
-        .err()
-        .is_some_and(|error| error == &i18n::tr(language, "stream_audio.player_load_timeout"))
+    if retry_on_timeout
+        && result
+            .as_ref()
+            .err()
+            .is_some_and(|error| error == &i18n::tr(language, "stream_audio.player_load_timeout"))
     {
         // The failed player has already been stopped. Resolve fresh HLS URLs once;
         // cancellation and permanent errors must not start another player.
@@ -17544,6 +17556,7 @@ fn apply_ui_font(hwnd: HWND, face_name: String) {
     if let Some(settings) = { with_state(hwnd, |state| state.settings.clone()) } {
         save_settings(settings);
     }
+    update_voice_panel_menu_check(hwnd);
 }
 
 fn update_text_preferences(hwnd: HWND, text_color: Option<u32>, text_size: Option<i32>) {
@@ -17585,9 +17598,11 @@ fn update_text_preferences(hwnd: HWND, text_color: Option<u32>, text_size: Optio
 }
 
 pub(crate) fn update_voice_panel_menu_check(hwnd: HWND) {
+    let font_items = IDM_VIEW_FONT_ARIAL..=IDM_VIEW_FONT_GEORGIA;
     let (
         visible,
         favorites_visible,
+        selected_font,
         text_color,
         text_size,
         read_only,
@@ -17600,6 +17615,11 @@ pub(crate) fn update_voice_panel_menu_check(hwnd: HWND) {
             (
                 state.voice_panel_visible,
                 state.voice_favorites_visible,
+                font_items.clone().find(|&id| {
+                    font_face_from_menu_id(id).is_some_and(|face| {
+                        face.eq_ignore_ascii_case(state.settings.editor_font_face.trim())
+                    })
+                }),
                 state.settings.text_color,
                 state.settings.text_size,
                 state.settings.editor_read_only,
@@ -17610,7 +17630,9 @@ pub(crate) fn update_voice_panel_menu_check(hwnd: HWND) {
             )
         })
     }
-    .unwrap_or((false, false, 0x000000, 12, false, true, true, false, false));
+    .unwrap_or((
+        false, false, None, 0x000000, 12, false, true, true, false, false,
+    ));
     let hmenu = crate::get_menu_safe(hwnd);
     if hmenu.0 == 0 {
         return;
@@ -17679,6 +17701,19 @@ pub(crate) fn update_voice_panel_menu_check(hwnd: HWND) {
     ) == 0xFFFFFFFF
     {
         crate::log_debug("CheckMenuItem failed for IDM_AUTOMATIC_BOOKMARK");
+    }
+
+    for item in font_items {
+        let item_flags = if Some(item) == selected_font {
+            MF_CHECKED
+        } else {
+            MF_UNCHECKED
+        };
+        if crate::check_menu_item_safe(hmenu, item as u32, (MF_BYCOMMAND | item_flags).0)
+            == 0xFFFFFFFF
+        {
+            crate::log_debug("CheckMenuItem failed for font item");
+        }
     }
 
     let color_items = [
@@ -24786,7 +24821,7 @@ mod tests {
     }
 
     #[test]
-    fn youtube_http500_hls_fallback_is_restricted_to_the_reported_failure() {
+    fn youtube_hls_fallback_is_restricted_to_recoverable_failures() {
         let options = super::StreamMpvOptions {
             title: None,
             ytdlp_path: Some(std::path::Path::new("yt-dlp.exe")),
@@ -24801,10 +24836,17 @@ mod tests {
             playlist_previous: None,
         };
         let url = "https://www.youtube.com/watch?v=-U8Tu9MkEb4";
-        assert!(super::should_retry_youtube_http500(
-            url, options, "HTTP 500"
-        ));
-        assert!(super::should_retry_youtube_http500(
+        let should_retry = |url: &str, options, error: &str| {
+            super::should_retry_youtube_hls(url, options, error, super::Language::English)
+        };
+        for language in [super::Language::English, super::Language::Italian] {
+            let timeout = super::i18n::tr(language, "stream_audio.player_load_timeout");
+            assert!(super::should_retry_youtube_hls(
+                url, options, &timeout, language
+            ));
+        }
+        assert!(should_retry(url, options, "HTTP 500"));
+        assert!(should_retry(
             url,
             super::StreamMpvOptions {
                 force_video: true,
@@ -24820,14 +24862,14 @@ mod tests {
             "file-loaded timeout",
             "Riproduzione mpv annullata da una richiesta più recente.",
         ] {
-            assert!(!super::should_retry_youtube_http500(url, options, error));
+            assert!(!should_retry(url, options, error));
         }
-        assert!(!super::should_retry_youtube_http500(
+        assert!(!should_retry(
             "https://example.com/live.m3u8",
             options,
             "HTTP 500"
         ));
-        assert!(!super::should_retry_youtube_http500(
+        assert!(!should_retry(
             url,
             super::StreamMpvOptions {
                 ytdlp_path: None,
@@ -24835,7 +24877,7 @@ mod tests {
             },
             "HTTP 500"
         ));
-        assert!(!super::should_retry_youtube_http500(
+        assert!(!should_retry(
             url,
             super::StreamMpvOptions {
                 ytdlp_credentials: Some(("user", "password")),

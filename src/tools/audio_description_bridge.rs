@@ -560,6 +560,103 @@ fn temporary_request_path() -> PathBuf {
     ))
 }
 
+#[derive(Deserialize)]
+struct QwenMinute {
+    chunk: usize,
+    start_sec: f64,
+    end_sec: f64,
+}
+
+// Only for Qwen video refusals. The worker supplies local times and a
+// one-based chunk number. Both filesystem paths are controlled by the host.
+pub(crate) fn prepare_qwen_minute(
+    raw: &str,
+    chunks: &[AudioDescriptionPreparedChunk],
+    output: &Path,
+    cancel: &Arc<AtomicBool>,
+) -> Result<(), String> {
+    let clip: QwenMinute = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    let chunk = clip
+        .chunk
+        .checked_sub(1)
+        .and_then(|index| chunks.get(index))
+        .ok_or("Invalid Qwen chunk number")?;
+    let duration = chunk.end_sec - chunk.start_sec;
+    if clip.start_sec < 0.0
+        || clip.end_sec <= clip.start_sec
+        || clip.end_sec - clip.start_sec > 60.001
+        || clip.end_sec > duration + 0.001
+    {
+        return Err("Invalid Qwen minute boundaries".into());
+    }
+    let plan = crate::media_cutter_export::ExportPlan {
+        input: PathBuf::from(&chunk.path),
+        output: output.to_owned(),
+        parts: vec![crate::media_cutter_model::MediaPart {
+            start: clip.start_sec,
+            end: clip.end_sec.min(duration),
+            keep: true,
+        }],
+        sources: Vec::new(),
+        rotation: 0,
+        track: None,
+        precise_audio: true,
+        still_video: None,
+    };
+    crate::media_cutter_export::export(&plan, cancel.clone(), &mut |_| {})?;
+    crate::log_debug(&format!(
+        "Audio description: Qwen recovery clip {}/{} local {:.3}-{:.3}s",
+        clip.chunk,
+        chunks.len(),
+        clip.start_sec,
+        clip.end_sec,
+    ));
+    Ok(())
+}
+
+// Index zero is the most recently prepared recovery minute. Other indices
+// refer to the same one-based prepared chunks as QWEN_MINUTE.
+pub(crate) fn prepare_qwen_video_only(
+    index: usize,
+    chunks: &[AudioDescriptionPreparedChunk],
+    minute: &Path,
+    output: &Path,
+    cancel: &Arc<AtomicBool>,
+) -> Result<(), String> {
+    let input = if index == 0 {
+        minute
+    } else {
+        Path::new(
+            &chunks
+                .get(index - 1)
+                .ok_or("Invalid Qwen chunk number")?
+                .path,
+        )
+    };
+    let dir = tempfile::tempdir_in(output.parent().ok_or("Missing Qwen output folder")?)
+        .map_err(|e| e.to_string())?;
+    // A prepared chunk fits in a single segment. Copy the video packets only.
+    crate::ffmpeg_export::segment_media_file_for_analysis_video_only(
+        input,
+        &dir.path().join("part%d.mkv"),
+        86400,
+        1,
+        cancel,
+        None,
+    )?;
+    let part = dir.path().join("part1.mkv");
+    if !crate::ffmpeg_source::has_real_video_stream(&part)?
+        || !crate::ffmpeg_source::list_audio_streams(&part)?.is_empty()
+    {
+        return Err("Invalid Qwen video-only copy".into());
+    }
+    fs::rename(part, output).map_err(|e| e.to_string())?;
+    crate::log_debug(&format!(
+        "Audio description: Qwen video-only copy ready (index={index})"
+    ));
+    Ok(())
+}
+
 pub fn run_audio_description_bridge(
     request: &AudioDescriptionBridgeRequest,
     cancel: Arc<AtomicBool>,
@@ -571,6 +668,8 @@ pub fn run_audio_description_bridge(
     }
 
     let request_path = temporary_request_path();
+    let minute_path = request_path.with_extension("minute.mp4");
+    let silent_path = request_path.with_extension("silent.mkv");
     let request_json = serde_json::to_vec(request)
         .map_err(|error| format!("serialize audio-description request failed: {error}"))?;
     fs::write(&request_path, request_json)
@@ -580,6 +679,8 @@ pub fn run_audio_description_bridge(
         let mut child = Command::new(&bridge_path)
             .arg("--request")
             .arg(&request_path)
+            .env("SONARPAD_QWEN_MINUTE_PATH", &minute_path)
+            .env("SONARPAD_QWEN_VIDEO_ONLY_PATH", &silent_path)
             .creation_flags(CREATE_NO_WINDOW)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -686,6 +787,38 @@ pub fn run_audio_description_bridge(
                         {
                             callback(&status.stage, &status.message);
                         }
+                    } else if let Some(raw) = line
+                        .strip_prefix("QWEN_MINUTE:")
+                        .or_else(|| line.strip_prefix("QWEN_VIDEO_ONLY:"))
+                    {
+                        let result = if line.starts_with("QWEN_VIDEO_ONLY:") {
+                            raw.parse::<usize>()
+                                .map_err(|e| e.to_string())
+                                .and_then(|index| {
+                                    prepare_qwen_video_only(
+                                        index,
+                                        &request.chunks,
+                                        &minute_path,
+                                        &silent_path,
+                                        &cancel,
+                                    )
+                                })
+                        } else {
+                            prepare_qwen_minute(raw, &request.chunks, &minute_path, &cancel)
+                        };
+                        if cancel.load(Ordering::Relaxed) {
+                            continue;
+                        }
+                        if let Err(error) = &result {
+                            crate::log_debug(&format!(
+                                "Audio description: Qwen recovery clip failed: {error}"
+                            ));
+                        }
+                        writeln!(child_stdin, "{}", result.is_ok())
+                            .and_then(|_| child_stdin.flush())
+                            .map_err(|error| {
+                                format!("write Qwen recovery result failed: {error}")
+                            })?;
                     } else if let Some(raw_checkpoint) = line.strip_prefix("CHECKPOINT:") {
                         let checkpoint = serde_json::from_str::<AudioDescriptionBridgeCheckpoint>(
                             raw_checkpoint,
@@ -847,6 +980,18 @@ pub fn run_audio_description_bridge(
         Ok(output)
     })();
 
+    if silent_path.exists() {
+        crate::log_if_err!(
+            fs::remove_file(&silent_path),
+            "Audio description: remove temporary Qwen video-only copy failed"
+        );
+    }
+    if minute_path.exists() {
+        crate::log_if_err!(
+            fs::remove_file(&minute_path),
+            "Audio description: remove temporary Qwen minute failed"
+        );
+    }
     crate::log_if_err!(
         fs::remove_file(&request_path),
         "Audio description: remove temporary worker request failed"

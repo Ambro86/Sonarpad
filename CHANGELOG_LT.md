@@ -7,6 +7,21 @@ Version 0.9.38 – 2026-12-13
 3. Ištaisyta klaida, dėl kurios pasirinkus kalbą kartais nepavykdavo importuoti „YouTube“ transkripto.
 4. „SonarTube“ ir „SonarMusic“ gali paeiliui leisti visą grojaraštį, o „SonarMusic“ ir visą albumą. Norėdami pradėti nuo pasirinkto kūrinio, paspauskite kontekstinio meniu klavišą ir pasirinkite „Leisti nuo čia“. Ctrl+Page Down ir Ctrl+Page Up perjungia kūrinius. Esc sustabdo atkūrimą ir grąžina į sąrašą.
 5. Dabar „SonarTube“ komanda „Peržiūrėti komentarus“ rodo komentarus ir atsakymus net tada, kai vaizdo įrašo formatas nepasiekiamas. Šią komandą taip pat rasite „SonarMusic“ kūrinių kontekstiniame meniu.
+6. Meniu Peržiūrėti → Šriftas ekrano skaitytuvai dabar gali pranešti, kuris šriftas pasirinktas, kai naršote sąrašą rodyklių klavišais.
+
+### Garsinis vaizdavimas naudojant dirbtinį intelektą
+
+Kurdami garsinį vaizdavimą su „Sonarpad AI“, dabar vietoj „Gemini“ galite rinktis „Qwen 3.8 Omni Flash“. Galite naudoti tą patį asmeninį kodą ir turimą sąskaitos likutį.
+
+Nuo 2027 m. sausio 1 d. „Google“ dvigubai padidins „Gemini 3.8 Flash“ įkainius. Tą pačią dieną bus automatiškai pakoreguota ir garsinio vaizdavimo naudojant šį modelį kaina.
+
+„Qwen“ įkainiai nesikeis, tad šis modelis bus pigesnė alternatyva.
+
+**„Qwen“ gali taikyti griežtesnius turinio filtrus nei „Gemini“.** Jei filme yra atvirų seksualinių scenų, itin žiauraus smurto ar kito jautraus turinio, garsiniam vaizdavimui rekomenduojame rinktis „Gemini“.
+
+Per mūsų bandymus „Qwen“ ypač gerai sekėsi kurti filmų garsinį vaizdavimą. Modelis pastebėjo smulkias detales, vartojo natūralią kalbą ir apibūdino scenas pačiu laiku. Jis taip pat neatskleidė įvykių anksčiau laiko. Šį „Gemini“ polinkį mums teko taisyti.
+
+Jau įsigyto kredito vertė eurais išliks tokia pati.
 
 Version 0.9.37 – 2026-12-13
 

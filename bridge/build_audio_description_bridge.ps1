@@ -14,6 +14,7 @@ if ($pythonSelector) {
     & $Python $pythonSelector -m pip install `
         "google-genai" `
         "google-api-core" `
+        "httpx" `
         "onnxruntime>=1.20,<2" `
         "numpy>=2,<3" `
         "pyinstaller>=6.10"
@@ -22,6 +23,7 @@ if ($pythonSelector) {
     & $Python -m pip install `
         "google-genai" `
         "google-api-core" `
+        "httpx" `
         "onnxruntime>=1.20,<2" `
         "numpy>=2,<3" `
         "pyinstaller>=6.10"

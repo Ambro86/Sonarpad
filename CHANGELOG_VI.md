@@ -7,6 +7,21 @@ Version 0.9.38 – 2026-12-13
 3. Đã sửa lỗi đôi khi khiến bạn không thể nhập bản phụ đề YouTube sau khi chọn ngôn ngữ.
 4. SonarTube và SonarMusic có thể phát liên tiếp cả danh sách. SonarMusic cũng hỗ trợ phát cả album. Nhấn phím Ứng dụng và chọn “Phát từ đây” để bắt đầu từ bài đã chọn. Ctrl+Page Down và Ctrl+Page Up chuyển bài. Esc dừng phát và quay lại danh sách.
 5. Trong SonarTube, lệnh “Xem bình luận” giờ đây mở các bình luận và phản hồi ngay cả khi định dạng video không khả dụng. Lệnh này cũng có trong menu ngữ cảnh của các bài hát trong SonarMusic.
+6. Trong Hiển thị → Phông chữ, trình đọc màn hình giờ đây có thể thông báo phông chữ đang được chọn khi bạn duyệt danh sách bằng các phím mũi tên.
+
+### Mô tả âm thanh bằng trí tuệ nhân tạo
+
+Giờ đây, bạn có thể chọn Qwen 3.8 Omni Flash thay cho Gemini khi tạo bản mô tả âm thanh qua Sonarpad AI. Bạn vẫn dùng mã cá nhân cũ và số dư hiện có.
+
+Từ ngày 1 tháng 1 năm 2027, Google sẽ tăng gấp đôi mức phí của Gemini 3.8 Flash. Chi phí tạo bản mô tả âm thanh bằng mô hình này cũng sẽ tự động điều chỉnh theo mức phí mới kể từ ngày đó.
+
+Mức phí của Qwen vẫn giữ nguyên, vì vậy đây là lựa chọn tiết kiệm hơn.
+
+**Qwen có thể áp dụng bộ lọc nội dung nghiêm ngặt hơn Gemini.** Chúng tôi khuyên bạn nên dùng Gemini cho những bộ phim có cảnh tình dục rõ ràng, cảnh bạo lực đặc biệt dữ dội hoặc nội dung nhạy cảm khác.
+
+Trong các thử nghiệm của chúng tôi, Qwen đặc biệt hiệu quả khi tạo bản mô tả âm thanh cho phim. Mô hình này chú ý đến từng chi tiết, sử dụng ngôn ngữ tự nhiên và mô tả cảnh phim vào đúng thời điểm. Qwen cũng không tiết lộ trước diễn biến của phim, một điểm mà chúng tôi từng phải khắc phục ở Gemini.
+
+Số dư bạn đã nạp sẽ giữ nguyên toàn bộ giá trị tính bằng euro.
 
 Version 0.9.37 – 2026-12-13
 

@@ -7,6 +7,21 @@ Version 0.9.38 – 2026-12-13
 3. In «Importa trascrizione da YouTube» è stato corretto un errore che poteva impedire il recupero del testo dopo la scelta della lingua.
 4. In SonarTube e SonarMusic puoi riprodurre un’intera playlist di seguito. In SonarMusic puoi farlo anche con gli album. Per iniziare da un brano specifico, premi il tasto Applicazioni e scegli «Riproduci da qui in avanti». Con Ctrl+Pagina giù e Ctrl+Pagina su passi al brano successivo o precedente. Esc interrompe la riproduzione e torna all’elenco.
 5. In SonarTube «Visualizza commenti» ora apre i commenti e le risposte anche quando il formato video non è disponibile. Lo stesso comando è ora disponibile nel menu contestuale dei brani di SonarMusic.
+6. In Visualizza → Carattere, gli screen reader ora possono annunciare qual è il carattere selezionato mentre scorri l’elenco con le frecce.
+
+### Audiodescrizioni con intelligenza artificiale
+
+È ora possibile scegliere Qwen 3.8 Omni Flash come alternativa a Gemini per la creazione delle audiodescrizioni tramite Sonarpad AI, utilizzando lo stesso codice personale e il credito già disponibile.
+
+A partire dal 1° gennaio 2027, a seguito del raddoppio delle tariffe applicate da Google per Gemini 3.8 Flash, anche i costi delle audiodescrizioni effettuate con questo modello verranno adeguati automaticamente.
+
+Le tariffe di Qwen rimarranno invariate, offrendo un’alternativa più economica.
+
+**Nota:** Qwen può applicare filtri sui contenuti più restrittivi rispetto a Gemini. Per l’audiodescrizione di film contenenti scene sessualmente esplicite, violenza particolarmente intensa o altri contenuti sensibili, si consiglia pertanto di utilizzare Gemini.
+
+Tuttavia, nelle prove effettuate, Qwen si è dimostrato particolarmente efficace nell’audiodescrizione dei film, distinguendosi per l’attenzione ai particolari, la naturalezza del linguaggio e la precisione nel descrivere le scene al momento opportuno, senza manifestare quella tendenza ad anticipare gli eventi che è stato necessario correggere in Gemini.
+
+Il credito già acquistato dagli utenti manterrà integralmente il proprio valore in euro.
 
 Version 0.9.37 – 2026-12-13
 

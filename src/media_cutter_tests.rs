@@ -2,7 +2,7 @@ use super::*;
 use crate::media_cutter_model::*;
 use rodio::Source;
 use std::io::Write;
-fn fixtures() -> (PathBuf, PathBuf, PathBuf) {
+pub(super) fn fixtures() -> (PathBuf, PathBuf, PathBuf) {
     let dir = std::env::temp_dir().join(format!("sonarpad-cutter-test-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&dir).unwrap();
     let audio = dir.join("audio, è; test.wav");
@@ -299,6 +299,66 @@ fn simple_audio_copy_precise_and_automatic_retry() -> Result<(), String> {
         assert_eq!(wav.duration(), 576);
     }
     std::fs::remove_dir_all(dir).map_err(|e| e.to_string())
+}
+
+#[test]
+fn qwen_minute_uses_only_requested_frames_and_audio() -> Result<(), String> {
+    use crate::tools::audio_description_bridge::{
+        AudioDescriptionPreparedChunk, prepare_qwen_minute, prepare_qwen_video_only,
+    };
+    let (dir, _, source) = fixtures();
+    let output = dir.join("clip.mp4");
+    let chunks = [AudioDescriptionPreparedChunk {
+        path: source.to_string_lossy().into_owned(),
+        start_sec: 180.0,
+        end_sec: 186.0,
+    }];
+    let cancel = Arc::new(AtomicBool::new(false));
+    let cut = |chunk: usize, start: f64, end: f64| {
+        let request = serde_json::json!({"chunk": chunk, "start_sec": start, "end_sec": end});
+        prepare_qwen_minute(&request.to_string(), &chunks, &output, &cancel)
+    };
+    assert!(cut(0, 0.0, 2.0).is_err());
+    assert!(cut(2, 0.0, 2.0).is_err());
+    assert!(cut(1, -1.0, 2.0).is_err());
+    assert!(cut(1, 3.0, 2.0).is_err());
+    assert!(cut(1, 3.0, 6.1).is_err());
+    assert!(!output.exists());
+    cut(1, 0.0, 2.0)?;
+    let first = super::video::test_frames(&output)?;
+    assert!((49..=51).contains(&first.len()) && first.iter().all(|f| f.2 < 110.0));
+    cut(1, 2.25, 3.75)?;
+    let frames = super::video::test_frames(&output)?;
+    assert!((37..=38).contains(&frames.len()));
+    assert!(frames.iter().all(|f| f.2 > 110.0));
+    let audio = FfmpegSource::try_new_at(&output, 0.0, None, None)?;
+    let channels = audio.channels() as usize;
+    let rate = audio.sample_rate() as usize;
+    let samples: Vec<_> = audio.step_by(channels).collect();
+    assert!((samples.len() as f64 / rate as f64 - 1.5).abs() < 0.1);
+    let crossings = samples[rate / 4..rate * 5 / 4]
+        .windows(2)
+        .filter(|s| s[0] <= 0.0 && s[1] > 0.0)
+        .count();
+    assert!((870..=890).contains(&crossings), "{crossings}");
+    let silent = dir.join("silent.mkv");
+    let video_only = |index| prepare_qwen_video_only(index, &chunks, &output, &silent, &cancel);
+    assert!(video_only(2).is_err());
+    video_only(0)?;
+    assert!(crate::ffmpeg_source::list_audio_streams(&silent)?.is_empty());
+    assert_eq!(super::video::test_frames(&silent)?.len(), frames.len());
+    assert!(!crate::ffmpeg_source::list_audio_streams(&output)?.is_empty());
+    video_only(1)?;
+    assert!(crate::ffmpeg_source::list_audio_streams(&silent)?.is_empty());
+    assert_eq!(
+        super::video::test_frames(&silent)?.len(),
+        super::video::test_frames(&source)?.len()
+    );
+    assert!(!crate::ffmpeg_source::list_audio_streams(&source)?.is_empty());
+    cancel.store(true, Ordering::Relaxed);
+    assert!(cut(1, 4.0, 6.0).is_err());
+    std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[test]

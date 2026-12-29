@@ -1,9 +1,6 @@
-"""Sonarpad AI service transport.
+"""Sonarpad AI sessions, uploads and idempotent generation requests.
 
-The PHP backend never receives media bytes. It only authenticates the user,
-creates a Gemini resumable-upload session, authorizes generateContent, and
-accounts usage. Video bytes are uploaded directly from the user's PC to the
-temporary Google upload URL returned by the backend.
+The Qwen adapter uploads directly to OSS using a short-lived form from PHP.
 """
 from __future__ import annotations
 
@@ -249,7 +246,7 @@ class SonarpadServiceClient:
                 return json.loads(raw)
         except urllib.error.HTTPError as exc:
             raw = exc.read().decode("utf-8", errors="replace")
-            raise SonarpadServiceError(
+            error = SonarpadServiceError(
                 _http_error_message(exc.code, raw), exc.code,
                 retry_after=_http_retry_after(raw),
                 # Only an HTML web-server response on our API qualifies, not
@@ -259,7 +256,28 @@ class SonarpadServiceClient:
                     and url.startswith(self.base_url + "/v1/")
                     and raw.lstrip().lower().startswith(("<!doctype html", "<html"))
                 ),
-            ) from exc
+            )
+            if exc.code == 422 and "qwen_" in str(error):
+                try:
+                    response_body = json.loads(raw)
+                    details = response_body["error"]
+                    error.provider_status = int(details["provider_status"])
+                    cause = details.get("cause")
+                    finish = details.get("finish_reason")
+                    if cause in ("transport_error", "provider_http_error", "invalid_json", "provider_error",
+                                 "missing_choice", "unexpected_finish", "missing_text", "empty_text", "invalid_usage"):
+                        error.qwen_cause = cause
+                    if finish in ("stop", "length", "content_filter", "tool_calls", "function_call",
+                                  "error", "safety", "missing", "other"):
+                        error.qwen_finish = finish
+                    if type(details.get("content_bytes")) is int:
+                        error.qwen_bytes = details["content_bytes"]
+                    usage = response_body.get("usageMetadata")
+                    if isinstance(usage, dict) and type(usage.get("totalTokenCount")) is int:
+                        error.qwen_tokens = usage["totalTokenCount"]
+                except (KeyError, ValueError, TypeError):
+                    pass
+            raise error from exc
         except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
             raise SonarpadServiceError(f"Sonarpad AI network error: {exc}", 503) from exc
         except json.JSONDecodeError as exc:
@@ -374,20 +392,54 @@ class SonarpadServiceClient:
                 generation[camel] = item
         if generation:
             body["generationConfig"] = generation
+        return self.generate_prepared(body)
+
+    def generate_prepared(self, body, *, qwen=False):
+        from ..utils.logger import app_logger
         # The backend treats HTTP 503 generation_in_progress as a *normal poll*.
         # NEVER create another idempotency key here: doing so may start another
         # paid Gemini operation for the same video chunk.
         idem = "ad_" + uuid.uuid4().hex
+        started = time.monotonic()
+        attempts = 0
+        if qwen:
+            app_logger.info("Qwen request=%s model=%s messages=%d", idem, body["model"], len(body["messages"]))
         transient_failures = 0
         refreshed_session = False
         while True:
             try:
+                attempts += 1
                 value = self._request_json(
                     "POST", "/v1/generate", body,
                     headers={"X-Idempotency-Key": idem}, timeout=650,
                 )
+                if qwen:
+                    usage = value.get("usageMetadata") or {}
+                    app_logger.info(
+                        "Qwen request=%s complete attempts=%d elapsed=%.2fs input=%s completion=%s reasoning_included=%s",
+                        idem, attempts, time.monotonic() - started, usage.get("promptTokenCount"),
+                        usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0),
+                        usage.get("thoughtsTokenCount"),
+                    )
                 return _objectify(value)
             except SonarpadServiceError as exc:
+                if qwen:
+                    polling = exc.status_code == 503 and "generation_in_progress" in str(exc)
+                    if not polling or attempts == 1 or attempts % 6 == 0:
+                        reason = str(exc).rsplit(": ", 1)[-1]
+                        app_logger.info(
+                            "Qwen request=%s attempt=%d elapsed=%.2fs http=%s upstream=%s state=%s retry_after=%ss",
+                            idem, attempts, time.monotonic() - started, exc.status_code,
+                            getattr(exc, "provider_status", "-"),
+                            "poll" if polling else reason if re.fullmatch(r"qwen_[a-z_]{1,40}", reason) else "error",
+                            exc.retry_after,
+                        )
+                        if exc.status_code == 422:
+                            app_logger.warning(
+                                "Qwen request=%s cause=%s finish=%s content_bytes=%s reported_tokens=%s", idem,
+                                getattr(exc, "qwen_cause", "-"), getattr(exc, "qwen_finish", "-"),
+                                getattr(exc, "qwen_bytes", "-"), getattr(exc, "qwen_tokens", "-"),
+                            )
                 if (exc.status_code == 401
                         and "invalid_session" in str(exc).lower()
                         and not refreshed_session):

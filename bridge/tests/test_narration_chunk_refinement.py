@@ -3,10 +3,102 @@ import tempfile
 import unittest
 from pathlib import Path
 from contextlib import ExitStack
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audio_description_runtime"))
 from audio_describer.core import audio_describer as ad
+from audio_describer.core import sonarpad_service as service
+
+
+class SharedSegmentTests(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        path = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "segment.mkv"
+        path.write_bytes(b"fixture")
+        self.client = SimpleNamespace(files=mock.Mock())
+        self.files = self.client.files
+        self.files.upload.side_effect = [
+            SimpleNamespace(name=name, uri="https://example.invalid/"+name,
+                            state="ACTIVE", mime_type="video/x-matroska")
+            for name in ("files/first", "files/new")
+        ]
+        self.options = dict(client=self.client, model_name="test", video_path="movie.mkv",
+            prepared_chunk_path=str(path), chunk_start=390, chunk_end=570, chunk_number=3,
+            total_chunks=8, clipped_windows=[], intensive_slots=[], extended_anchors=[],
+            intensive_mode=False, extended_mode=False, user_prompt="", character_continuity={},
+            prior_descriptions=[], status_update_callback=lambda _: None)
+        stack.enter_context(mock.patch.object(ad.config_model, "get_setting", side_effect={"application_language":"it"}.get))
+        stack.enter_context(mock.patch.object(ad.gemini, "_lazy_import_gemini_sdk"))
+        stack.enter_context(mock.patch.object(ad.gemini, "types", SimpleNamespace(
+            Part=SimpleNamespace, FileData=SimpleNamespace, VideoMetadata=SimpleNamespace)))
+        for name in ("build_generation_config", "save_raw_ai_output", "log_token_usage"):
+            stack.enter_context(mock.patch.object(ad.gemini, name, return_value=None))
+        self.send = stack.enter_context(mock.patch.object(ad.gemini, "generate_content_with_retry"))
+        stack.enter_context(mock.patch.object(ad.gemini, "process_gemini_response", return_value=("", False)))
+
+    def windows(self):
+        parts = [service._jsonable(c.kwargs["contents"][1]) for c in self.send.call_args_list]
+        return [(p["fileData"]["fileUri"].split("/")[-1], p["videoMetadata"]["startOffset"],
+                 p["videoMetadata"]["endOffset"]) for p in parts]
+
+    def test_personal_gemini_reuses_file_with_fresh_offsets(self):
+        ad._generate_blocked_chunk_by_minutes(**self.options, clip_ranges=[(390,484.725),(484.725,570)])
+        self.assertEqual(self.windows(), [("first","0.0s","94.725s"),("first","94.725s","180.0s")])
+        self.files.upload.assert_called_once()
+        self.files.delete.assert_called_once_with(name="files/first")
+
+    def test_service_upload_and_cleanup_once_for_gemini_and_vertex(self):
+        for name in ("files/gemini", "files/sp-vertex"):
+            with self.subTest(name=name):
+                svc = service.SonarpadServiceClient.__new__(service.SonarpadServiceClient)
+                svc._uploads = {}
+                svc.direct_google_upload = mock.Mock(return_value=name)
+                svc._request_json = mock.Mock(side_effect=[
+                    {"upload_id":"u1", "upload_url":"https://example.invalid/bytes"},
+                    {"file_uri":"https://example.invalid/"+name, "state":"ACTIVE"}, {}])
+                self.client.files = service._FilesApi(svc)
+                self.send.reset_mock()
+                ad._generate_blocked_chunk_by_minutes(**self.options)
+                svc.direct_google_upload.assert_called_once()
+                self.assertEqual([c.args[1] for c in svc._request_json.call_args_list],
+                    ["/v1/upload/start","/v1/upload/complete","/v1/upload/delete"])
+                self.assertEqual(self.windows(), [(name.split("/")[-1], f"{t}.0s", f"{t+60}.0s")
+                                                   for t in (0,60,120)])
+                self.assertFalse(svc._uploads)
+
+    def test_expired_upload_refreshes_current_window_only(self):
+        self.send.side_effect = [object(), service.SonarpadServiceError("file_not_owned_by_user",403),
+                                 object(),object()]
+        ad._generate_blocked_chunk_by_minutes(**self.options)
+        self.assertEqual(self.windows(), [("first","0.0s","60.0s"),("first","60.0s","120.0s"),
+                                          ("new","60.0s","120.0s"),("new","120.0s","180.0s")])
+        self.assertEqual(self.files.upload.call_count, 2)
+        self.assertCountEqual(self.files.delete.call_args_list,
+                              [mock.call(name="files/first"),mock.call(name="files/new")])
+
+    def test_stale_reference_retry_is_bounded(self):
+        error = RuntimeError("File files/first has expired")
+        self.send.side_effect = [object(),error,error]
+        with self.assertRaises(RuntimeError):
+            ad._generate_blocked_chunk_by_minutes(**self.options)
+        self.assertEqual(self.files.upload.call_count, 2)
+        self.assertEqual(self.files.delete.call_count, 2)
+
+    def test_cancellation_releases_upload(self):
+        self.send.side_effect = [object(), ad.gemini.GeminiRetryCancelledError("cancelled")]
+        with self.assertRaises(ad.gemini.GeminiRetryCancelledError):
+            ad._generate_blocked_chunk_by_minutes(**self.options)
+        self.files.upload.assert_called_once()
+        self.files.delete.assert_called_once_with(name="files/first")
+
+    def test_borrowed_upload_is_released_only_by_full_chunk_owner(self):
+        upload = SimpleNamespace(name="files/full", uri="https://example.invalid/full", mime_type="video/mp4")
+        ad._generate_blocked_chunk_by_minutes(**self.options, existing_upload=upload)
+        self.assertEqual([w[0] for w in self.windows()], ["full"]*3)
+        self.files.upload.assert_not_called()
+        self.files.delete.assert_not_called()
 
 
 class NarrationRestartTests(unittest.TestCase):

@@ -966,23 +966,22 @@ pub fn youtube_audio_tracks(id: &str, lang: &str) -> Option<Vec<YoutubeAudioTrac
     })
 }
 
-fn vision_player(id: &str, lang: &str, visitor: &str) -> Option<Value> {
+fn vision_player(id: &str, lang: &str, visitor: &str) -> Result<Value, reqwest::Error> {
     const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
     static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
     let client = CLIENT.get_or_init(reqwest::blocking::Client::new);
-    let data: Value = client.post(PLAYER_ENDPOINT)
+    client.post(PLAYER_ENDPOINT)
         .timeout(Duration::from_secs(10)).header("User-Agent", UA)
         .json(&serde_json::json!({"context":{"client":{"hl":lang,"gl":"US","visitorData":visitor,"clientName":"VISIONOS","clientVersion":"1.02",
             "deviceMake":"Apple","deviceModel":"RealityDevice17,1","userAgent":UA,"osName":"visionOS","osVersion":"26.5.23O471"}},
             "videoId":id,"playbackContext":{"contentPlaybackContext":{"html5Preference":"HTML5_PREF_WANTS"}},"contentCheckOk":true,"racyCheckOk":true}))
-        .send().ok()?.error_for_status().ok()?.json().ok()?;
-    Some(data)
+        .send()?.error_for_status()?.json()
 }
 
 fn vision_audio_tracks(id: &str, lang: &str, visitor: &str) -> Option<Vec<YoutubeAudioTrack>> {
     static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
     let client = CLIENT.get_or_init(reqwest::blocking::Client::new);
-    let data = vision_player(id, lang, visitor)?;
+    let data = vision_player(id, lang, visitor).ok()?;
     let hls_tracks = data["streamingData"]["hlsManifestUrl"]
         .as_str()
         .and_then(|url| reqwest::Url::parse(url).ok())
@@ -1073,8 +1072,8 @@ pub fn resolve_playback_with_title(
     watch_url: &str,
     video: bool,
 ) -> Result<(String, Option<String>, String), String> {
-    let data = player_for_watch_url(watch_url, video)?;
-    let (url, audio) = native_playback_streams(&data, video)?;
+    let (data, (url, audio)) =
+        player_for_watch_url(watch_url, |data| native_playback_streams(data, video))?;
     crate::log_debug(&format!(
         "YouTube direct tracks: video={video} external_audio={}",
         audio.is_some()
@@ -1082,7 +1081,10 @@ pub fn resolve_playback_with_title(
     Ok((url, audio, string(&data["videoDetails"], "title")))
 }
 
-fn player_for_watch_url(watch_url: &str, video: bool) -> Result<Value, String> {
+fn player_for_watch_url<T>(
+    watch_url: &str,
+    resolve: impl Fn(&mut Value) -> Result<T, String>,
+) -> Result<(Value, T), String> {
     let url = reqwest::Url::parse(watch_url).map_err(|_| "Invalid watch URL")?;
     if url.host_str() != Some("www.youtube.com") || url.path() != "/watch" {
         return Err("Unsupported watch URL".into());
@@ -1093,11 +1095,11 @@ fn player_for_watch_url(watch_url: &str, video: bool) -> Result<Value, String> {
         .map(|(_, value)| value.into_owned())
         .filter(|id| valid_video_id(id))
         .ok_or("Invalid video ID")?;
-    let data = android_player(&id, Some(video))?;
+    let (data, streams) = player_response(&id, true, resolve)?;
     if let Ok(mut last) = LAST_AUDIO_VISITOR.lock() {
         *last = Some((id, audio_track_visitor(&data)));
     }
-    Ok(data)
+    Ok((data, streams))
 }
 
 pub fn resolve_download(
@@ -1106,20 +1108,22 @@ pub fn resolve_download(
     max_height: Option<u64>,
     webm: bool,
 ) -> Result<(String, Option<String>), String> {
-    let mut data = player_for_watch_url(watch_url, video)?;
-    if webm {
-        data["streamingData"]["hlsManifestUrl"] = Value::Null;
-        for key in ["formats", "adaptiveFormats"] {
-            if let Some(formats) = data["streamingData"][key].as_array_mut() {
-                formats.retain(|f| {
-                    f["mimeType"].as_str().is_some_and(|mime| {
-                        mime.starts_with("video/webm") || mime.starts_with("audio/webm")
-                    })
-                });
+    let (_, streams) = player_for_watch_url(watch_url, |data| {
+        if webm {
+            data["streamingData"]["hlsManifestUrl"] = Value::Null;
+            for key in ["formats", "adaptiveFormats"] {
+                if let Some(formats) = data["streamingData"][key].as_array_mut() {
+                    formats.retain(|f| {
+                        f["mimeType"].as_str().is_some_and(|mime| {
+                            mime.starts_with("video/webm") || mime.starts_with("audio/webm")
+                        })
+                    });
+                }
             }
         }
-    }
-    native_streams(&data, video, max_height, false)
+        native_streams(data, video, max_height, false)
+    })?;
+    Ok(streams)
 }
 
 pub(crate) fn is_youtube_copyright_block(reason: &str) -> bool {
@@ -1142,6 +1146,7 @@ fn android_player(id: &str, video: Option<bool>) -> Result<Value, String> {
         Some(video) => playback_streams(data, video).map(|_| ()),
         None => Ok(()),
     })
+    .map(|(data, ())| data)
 }
 
 pub(crate) fn youtube_caption_player(id: &str) -> Result<Value, String> {
@@ -1163,35 +1168,80 @@ pub(crate) fn youtube_caption_player(id: &str) -> Result<Value, String> {
             Err("No caption tracks".to_owned())
         }
     })
+    .map(|(data, ())| data)
 }
 
-fn player_response(
+fn vision_attempts<T>(
+    mut request: impl FnMut(&str) -> Result<Value, reqwest::Error>,
+    validate: &impl Fn(&mut Value) -> Result<T, String>,
+) -> Result<Option<(Value, T)>, String> {
+    let mut visitor = String::new();
+    for attempt in 1..=2 {
+        let mut data = match request(&visitor) {
+            Ok(data) => data,
+            Err(error) => {
+                let kind = if error.is_timeout() {
+                    "timeout"
+                } else if error.is_decode() {
+                    "invalid JSON"
+                } else if error.is_status() {
+                    "HTTP"
+                } else {
+                    "network"
+                };
+                crate::log_debug(&format!(
+                    "YouTube VISIONOS attempt={attempt} error={kind} status={:?}",
+                    error.status()
+                ));
+                continue;
+            }
+        };
+        if let Some(reason) = youtube_copyright_player_error(&data) {
+            crate::log_debug(&format!(
+                "YouTube VISIONOS attempt={attempt} copyright block"
+            ));
+            return Err(reason);
+        }
+        let status = data["playabilityStatus"]["status"]
+            .as_str()
+            .unwrap_or("unknown");
+        let next = data["responseContext"]["visitorData"]
+            .as_str()
+            .unwrap_or_default();
+        crate::log_debug(&format!(
+            "YouTube VISIONOS attempt={attempt} status={status} visitor_sent={} visitor_received={} hls={}",
+            !visitor.is_empty(),
+            !next.is_empty(),
+            data["streamingData"]["hlsManifestUrl"].is_string()
+        ));
+        visitor = next.to_owned();
+        if status == "OK" {
+            match validate(&mut data) {
+                Ok(result) => {
+                    crate::log_debug("YouTube direct player client: VISIONOS 1.02");
+                    return Ok(Some((data, result)));
+                }
+                Err(error) => crate::log_debug(&format!(
+                    "YouTube VISIONOS attempt={attempt} failed: {error}"
+                )),
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn player_response<T>(
     id: &str,
     try_vision: bool,
-    validate: impl Fn(&Value) -> Result<(), String>,
-) -> Result<Value, String> {
+    validate: impl Fn(&mut Value) -> Result<T, String>,
+) -> Result<(Value, T), String> {
     static HTTP: OnceLock<reqwest::blocking::Client> = OnceLock::new();
     let client = HTTP.get_or_init(reqwest::blocking::Client::new);
-    let mut visitor = None;
     if try_vision {
-        // Bootstrap visitor data with VISIONOS itself, without trying Android first.
-        for _ in 0..2 {
-            let Some(data) = vision_player(id, "en", visitor.as_deref().unwrap_or("")) else {
-                break;
-            };
-            if let Some(reason) = youtube_copyright_player_error(&data) {
-                return Err(reason);
-            }
-            if data["playabilityStatus"]["status"] == "OK" && validate(&data).is_ok() {
-                crate::log_debug("YouTube direct player client: VISIONOS 1.02");
-                return Ok(data);
-            }
-            visitor = data["responseContext"]["visitorData"]
-                .as_str()
-                .map(str::to_owned);
-            if visitor.is_none() {
-                break;
-            }
+        if let Some(result) =
+            vision_attempts(|visitor| vision_player(id, "en", visitor), &validate)?
+        {
+            return Ok(result);
         }
         crate::log_debug("YouTube direct player VISIONOS failed; trying Android fallbacks");
     }
@@ -1237,21 +1287,21 @@ fn player_response(
             .and_then(|response| response.error_for_status().map_err(|_| "Direct resolver HTTP failure"))
             .and_then(|response| response.json::<Value>().map_err(|_| "Direct resolver invalid response"));
         match response {
-            Ok(data) => {
+            Ok(mut data) => {
                 if let Some(reason) = youtube_copyright_player_error(&data) {
                     return Err(reason);
                 }
                 let usable = if data["playabilityStatus"]["status"] != "OK" {
                     Err("Direct playback unavailable".to_owned())
                 } else {
-                    validate(&data)
+                    validate(&mut data)
                 };
                 match usable {
-                    Ok(()) => {
+                    Ok(result) => {
                         crate::log_debug(&format!(
                             "YouTube direct player client: {name} {version}"
                         ));
-                        return Ok(data);
+                        return Ok((data, result));
                     }
                     Err(error) => last_error = error,
                 }
@@ -1330,6 +1380,9 @@ fn native_streams(
     max_height: Option<u64>,
     prefer_progressive: bool,
 ) -> Result<(String, Option<String>), String> {
+    if data["videoDetails"]["isLiveContent"] == true {
+        return Err("Direct playback unavailable".to_owned());
+    }
     if let Some(id) = original_audio_track_id(data) {
         crate::log_debug(&format!("YouTube original audio track: {id}"));
     }
@@ -1346,10 +1399,17 @@ fn native_streams(
             .send()
             .and_then(reqwest::blocking::Response::error_for_status)
             .and_then(reqwest::blocking::Response::text);
-        if let Ok(playlist) = playlist
+        if let Err(error) = &playlist {
+            crate::log_debug(&format!(
+                "YouTube HLS manifest failed: status={:?} timeout={}",
+                error.status(),
+                error.is_timeout()
+            ));
+        }
+        if let Ok(playlist) = &playlist
             && let Some(streams) = youtube_hls_playback_urls(
                 &master,
-                &playlist,
+                playlist,
                 video,
                 max_height,
                 original_audio_track_id(data),
@@ -1357,6 +1417,8 @@ fn native_streams(
         {
             crate::log_debug("YouTube direct transport: matched HLS video/audio playlists");
             return Ok(streams);
+        } else if playlist.is_ok() {
+            crate::log_debug("YouTube HLS manifest has no matching tracks");
         }
     }
     adaptive_streams(data, video, max_height, prefer_progressive)
@@ -1614,6 +1676,60 @@ mod playback_tests {
             {"itag":135,"mimeType":"video/mp4","height":480,"url":"https://rr1.googlevideo.com/video"}
         ]}})
     }
+    #[test]
+    fn vision_retries_once_with_or_without_visitor() {
+        for token in [Value::Null, json!("test-visitor")] {
+            let mut attempts = 0;
+            let result = vision_attempts(
+                |visitor| {
+                    attempts += 1;
+                    if attempts == 1 {
+                        assert!(visitor.is_empty());
+                        return Ok(json!({"playabilityStatus":{"status":"LOGIN_REQUIRED"},
+                        "responseContext":{"visitorData":token}}));
+                    }
+                    assert_eq!(visitor, token.as_str().unwrap_or_default());
+                    Ok(adaptive_data())
+                },
+                &|data| native_playback_streams(data, true),
+            )
+            .unwrap();
+            assert_eq!(attempts, 2);
+            let (_, (_, audio)) = result.unwrap();
+            assert!(audio.is_some());
+        }
+    }
+
+    #[test]
+    fn vision_stops_after_two_unusable_responses() {
+        let mut attempts = 0;
+        let result = vision_attempts(
+            |_| {
+                attempts += 1;
+                Ok(json!({"playabilityStatus":{"status":"OK"},
+                "streamingData":{"hlsManifestUrl":"https://googlevideo.com.evil.test/master"}}))
+            },
+            &|data| native_playback_streams(data, true),
+        )
+        .unwrap();
+        assert!(result.is_none());
+        assert_eq!(attempts, 2);
+    }
+
+    #[test]
+    #[ignore = "Checks the real VisionOS manifest without downloading media"]
+    fn real_vision_hls_only() -> Result<(), String> {
+        let id = std::env::var("SONARPAD_TEST_VIDEO_ID").map_err(|e| e.to_string())?;
+        let result = vision_attempts(|visitor| vision_player(&id, "en", visitor), &|data| {
+            data["streamingData"]["formats"] = Value::Null;
+            data["streamingData"]["adaptiveFormats"] = Value::Null;
+            native_streams(data, true, None, false)
+        })?;
+        let (_, (_, audio)) = result.ok_or("No usable VisionOS HLS manifest")?;
+        assert!(audio.is_some());
+        Ok(())
+    }
+
     #[test]
     fn adaptive_audio_plays_without_video() {
         let (url, audio) = playback_streams(&adaptive_data(), false).unwrap();
@@ -2054,8 +2170,7 @@ https://rr1.googlevideo.com/video.m3u8
         let visitor = initial["responseContext"]["visitorData"]
             .as_str()
             .ok_or("Missing visitor data")?;
-        let mut data = vision_player("dQw4w9WgXcQ", "en", visitor)
-            .ok_or("Missing adaptive player response")?;
+        let mut data = vision_player("dQw4w9WgXcQ", "en", visitor)?;
         data["streamingData"]["hlsManifestUrl"] = Value::Null;
         data["streamingData"]["formats"] = json!([]);
         data["streamingData"]["adaptiveFormats"]

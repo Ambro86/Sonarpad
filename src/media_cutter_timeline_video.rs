@@ -4,6 +4,10 @@ use crate::media_cutter_model::MediaPart;
 use crate::media_cutter_timeline::SourceClip;
 use std::{path::Path, sync::atomic::AtomicBool};
 
+#[cfg(test)]
+#[path = "qwen_media_probe.rs"]
+mod qwen_media_probe;
+
 fn dimensions(path: &Path) -> Result<(i32, i32), String> {
     use crate::ffmpeg_dyn::*;
     let api = crate::ffmpeg_source::ffmpeg_api()?;
@@ -94,6 +98,8 @@ pub(super) fn prepare(
                 Some(size),
                 cancel,
                 &mut report,
+                #[cfg(test)]
+                false,
             )?;
         } else {
             crate::media_conversion::encode_video_sized(

@@ -51,10 +51,7 @@ use crate::audio_description::{
 };
 use crate::bass_output::BassOutput;
 use crate::i18n;
-use crate::settings::{
-    DEFAULT_AUDIO_DESCRIPTION_GEMINI_MODEL, Language, TtsEngine, VoiceInfo,
-    default_audio_description_save_folder,
-};
+use crate::settings::{Language, TtsEngine, VoiceInfo, default_audio_description_save_folder};
 use crate::tools::audio_description_bridge::{
     AudioDescriptionOverloadDecision, AudioDescriptionQuotaDecision,
 };
@@ -228,6 +225,7 @@ struct WindowState {
     reanalyze_show_credential_checkbox: HWND,
     reanalyze_balance_edit: HWND,
     reanalyze_model_combo: HWND,
+    reanalyze_model_label: HWND,
     reanalyze_button: HWND,
     apply_reanalyzed_button: HWND,
     reanalyze_personal_api_key: String,
@@ -946,11 +944,33 @@ fn refresh_reanalysis_balance(hwnd: HWND, state: &WindowState) {
     });
 }
 
+fn fill_reanalysis_models(parent: HWND, combo: HWND, service: bool, project: &str, personal: &str) {
+    use super::audio_description_window::{
+        fill_preferred_service_models, refill_gemini_model_combo,
+    };
+    if service {
+        fill_preferred_service_models(parent, combo, project);
+    } else {
+        let selected = if personal.trim().is_empty() {
+            project
+        } else {
+            personal
+        };
+        refill_gemini_model_combo(combo, vec![project.to_string()], selected);
+    }
+}
+
 fn update_reanalysis_ai_mode(hwnd: HWND, state: &mut WindowState) {
     capture_reanalysis_credential(state);
     let service = using_reanalysis_sonarpad_ai(state);
     state.reanalyze_mode_sonarpad = service;
     let language_labels = labels(state.language);
+    let model_label = if service {
+        i18n::tr(state.language, "audio_description.resume.model")
+    } else {
+        language_labels.reanalyze_model
+    };
+    set_text(state.reanalyze_model_label, &model_label);
     if service {
         set_text(
             state.reanalyze_credential_label,
@@ -970,9 +990,17 @@ fn update_reanalysis_ai_mode(hwnd: HWND, state: &mut WindowState) {
             &state.reanalyze_personal_api_key,
         );
     }
-    unsafe {
-        EnableWindow(state.reanalyze_model_combo, !service && !state.running);
-    }
+    let personal = with_state(state.parent, |app| {
+        app.settings.audio_description_gemini_model.clone()
+    })
+    .unwrap_or_default();
+    fill_reanalysis_models(
+        state.parent,
+        state.reanalyze_model_combo,
+        service,
+        &state.project.gemini_model,
+        &personal,
+    );
     update_reanalysis_credential_visibility(state);
     refresh_reanalysis_balance(hwnd, state);
 }
@@ -1627,10 +1655,7 @@ fn set_controls_enabled(state: &WindowState, enabled: bool) {
         ] {
             EnableWindow(control, enabled);
         }
-        EnableWindow(
-            state.reanalyze_model_combo,
-            enabled && !using_reanalysis_sonarpad_ai(state),
-        );
+        EnableWindow(state.reanalyze_model_combo, enabled);
         EnableWindow(
             state.apply_button,
             enabled && state.reanalysis_base_project.is_none(),
@@ -1846,17 +1871,14 @@ fn start_segment_reanalysis(hwnd: HWND, state: &mut WindowState) {
         return;
     }
 
-    let Some((use_sonarpad_ai, gemini_api_key, sonarpad_code, device_id, selected_model)) =
-        with_state(state.parent, |app| {
-            (
-                app.settings.audio_description_use_sonarpad_ai,
-                app.settings.gemini_api_key.clone(),
-                app.settings.sonarpad_ai_access_code.clone(),
-                app.settings.sonarpad_ai_device_id.clone(),
-                app.settings.audio_description_gemini_model.clone(),
-            )
-        })
-    else {
+    capture_reanalysis_credential(state);
+    let use_sonarpad_ai = using_reanalysis_sonarpad_ai(state);
+    let gemini_api_key = state.reanalyze_personal_api_key.clone();
+    let sonarpad_code = state.reanalyze_sonarpad_code.clone();
+    let selected_model = get_text(state.reanalyze_model_combo);
+    let Some(device_id) = with_state(state.parent, |app| {
+        app.settings.sonarpad_ai_device_id.clone()
+    }) else {
         show_project_error(
             hwnd,
             state.language,
@@ -1885,7 +1907,7 @@ fn start_segment_reanalysis(hwnd: HWND, state: &mut WindowState) {
             SONARPAD_AI_SERVICE_URL.to_string(),
             sonarpad_code,
             device_id,
-            "gemini-3.8-flash".to_string(),
+            super::audio_description_window::service_model_id(&selected_model).to_string(),
         )
     } else {
         let model = selected_model.trim().to_string();
@@ -2757,10 +2779,15 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     HINSTANCE(0),
                     None,
                 );
+                let model_caption = if use_sonarpad_ai {
+                    i18n::tr(language, "audio_description.resume.model")
+                } else {
+                    labels.reanalyze_model.clone()
+                };
                 let model_label = CreateWindowExW(
                     Default::default(),
                     WC_STATIC,
-                    PCWSTR(to_wide(&labels.reanalyze_model).as_ptr()),
+                    PCWSTR(to_wide(&model_caption).as_ptr()),
                     WS_CHILD,
                     380,
                     252,
@@ -2785,37 +2812,13 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     HINSTANCE(0),
                     None,
                 );
-                let mut reanalysis_models = vec![
-                    DEFAULT_AUDIO_DESCRIPTION_GEMINI_MODEL.to_string(),
-                    project.gemini_model.clone(),
-                    selected_ai_model.clone(),
-                ];
-                reanalysis_models.retain(|model| !model.trim().is_empty());
-                reanalysis_models.sort();
-                reanalysis_models.dedup();
-                let preferred_model = if selected_ai_model.trim().is_empty() {
-                    if project.gemini_model.trim().is_empty() {
-                        DEFAULT_AUDIO_DESCRIPTION_GEMINI_MODEL.to_string()
-                    } else {
-                        project.gemini_model.clone()
-                    }
-                } else {
-                    selected_ai_model.clone()
-                };
-                let mut preferred_index = 0usize;
-                for (model_index, model) in reanalysis_models.iter().enumerate() {
-                    add_combo_item(reanalyze_model_combo, model);
-                    if model == &preferred_model {
-                        preferred_index = model_index;
-                    }
-                }
-                SendMessageW(
+                fill_reanalysis_models(
+                    parent,
                     reanalyze_model_combo,
-                    CB_SETCURSEL,
-                    WPARAM(preferred_index),
-                    LPARAM(0),
+                    use_sonarpad_ai,
+                    &project.gemini_model,
+                    &selected_ai_model,
                 );
-                EnableWindow(reanalyze_model_combo, !use_sonarpad_ai);
                 let reanalyze_button = CreateWindowExW(
                     Default::default(),
                     WC_BUTTON,
@@ -3257,6 +3260,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     reanalyze_show_credential_checkbox,
                     reanalyze_balance_edit,
                     reanalyze_model_combo,
+                    reanalyze_model_label: model_label,
                     reanalyze_button,
                     apply_reanalyzed_button,
                     reanalyze_personal_api_key: personal_api_key,
@@ -3356,6 +3360,14 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     }
                     ID_REANALYZE_AI_MODE if notification == CBN_SELCHANGE && !state.running => {
                         update_reanalysis_ai_mode(hwnd, state);
+                    }
+                    ID_REANALYZE_MODEL if notification == CBN_SELCHANGE && !state.running => {
+                        if using_reanalysis_sonarpad_ai(state) {
+                            super::audio_description_window::remember_service_model(
+                                state.parent,
+                                state.reanalyze_model_combo,
+                            );
+                        }
                     }
                     ID_REANALYZE_SHOW_CREDENTIAL if !state.running => {
                         update_reanalysis_credential_visibility(state);
@@ -3939,6 +3951,10 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                         (*pointer).language,
                         &stage,
                         &message,
+                    );
+                    let localized = super::audio_description_window::provider_status(
+                        localized,
+                        &get_text((*pointer).reanalyze_model_combo),
                     );
                     set_text((*pointer).status, &localized);
                     if (*pointer).export_progress_dialog.0 != 0 {

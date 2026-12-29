@@ -7,6 +7,21 @@ Version 0.9.38 – 2026-12-13
 3. Opravena chyba, která po výběru jazyka mohla zabránit importu přepisu z YouTube.
 4. SonarTube a SonarMusic umí přehrát celý seznam skladeb v řadě, SonarMusic také celá alba. Chcete-li začít vybranou skladbou, stiskněte klávesu místní nabídky a zvolte „Přehrát odtud“. Ctrl+Page Down a Ctrl+Page Up přepínají skladby. Esc zastaví přehrávání a vrátí vás do seznamu.
 5. V SonarTube nyní příkaz „Zobrazit komentáře“ otevře komentáře a odpovědi, i když formát videa není dostupný. Stejný příkaz najdete také v kontextové nabídce skladeb v SonarMusic.
+6. V nabídce Zobrazení → Písmo mohou nyní odečítače obrazovky při procházení seznamu šipkami oznámit, které písmo je vybrané.
+
+### Audiopopis s využitím umělé inteligence
+
+Při vytváření audiopopisu přes Sonarpad AI si nyní můžete místo Gemini zvolit Qwen 3.8 Omni Flash. Použijete stejný osobní kód a kredit, který už máte k dispozici.
+
+Od 1. ledna 2027 Google zdvojnásobí sazby za Gemini 3.8 Flash. Od stejného data se automaticky upraví i cena audiopopisu vytvořeného tímto modelem.
+
+Sazby za Qwen zůstanou beze změny. Qwen tak nabízí levnější alternativu.
+
+**Qwen může uplatňovat přísnější filtry obsahu než Gemini.** Pro audiopopis filmů se sexuálně explicitními scénami, zvlášť drsným násilím nebo jiným citlivým obsahem proto doporučujeme Gemini.
+
+Při našich testech se Qwen mimořádně osvědčil při vytváření audiopopisu filmů. Všímal si detailů, vyjadřoval se přirozeně a popisoval scény ve správný okamžik. Neprozrazoval ani děj předem, což byl problém, který jsme u Gemini museli napravit.
+
+Již zakoupený kredit si zachová plnou hodnotu v eurech.
 
 Version 0.9.37 – 2026-12-13
 

@@ -94,6 +94,21 @@ fn apply_tls_ca(easy: &mut Easy) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn apply_page_tls_ca(easy: &mut Easy, url: &str) -> anyhow::Result<()> {
+    if url.starts_with("https://cpb.org.br/noticias/")
+        || url.starts_with("https://www.cpb.org.br/noticias/")
+    {
+        // CPB omits the Sectigo DV R36 intermediate. Keep the usual roots and
+        // peer/hostname checks, and supply the missing chain for this request.
+        let mut bundle = crate::embedded_deps::cacert_bytes().to_vec();
+        bundle.push(b'\n');
+        bundle.extend_from_slice(include_bytes!("cpb_sectigo_dv_r36.pem"));
+        easy.ssl_cainfo_blob(&bundle)?;
+        return Ok(());
+    }
+    apply_tls_ca(easy)
+}
+
 impl CurlClient {
     pub fn fetch_url_impersonated(url: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
         Self::fetch_url_impersonated_with_progress(url, |_| {})
@@ -256,7 +271,7 @@ impl CurlClient {
         easy.cookie_file("")?;
         easy.progress(true)?;
 
-        apply_tls_ca(&mut easy)?;
+        apply_page_tls_ca(&mut easy, url)?;
 
         // Cipher list compatibile con curl/OpenSSL
         easy.ssl_cipher_list("ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305")?;
@@ -499,7 +514,7 @@ fn fetch_url_chrome_advanced<F: FnMut(u32)>(
     easy.timeout(std::time::Duration::from_secs(600))?; // 10m per file grandi
     easy.progress(true)?;
 
-    apply_tls_ca(&mut easy)?;
+    apply_page_tls_ca(&mut easy, url)?;
 
     unsafe {
         let handle = easy.raw();

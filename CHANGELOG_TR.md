@@ -7,6 +7,21 @@ Sürüm 0.9.38 – 2026-12-13
 3. Dil seçildikten sonra YouTube transkriptinin içe aktarılmasını engelleyebilen bir hata giderildi.
 4. SonarTube ve SonarMusic artık oynatma listesinin tamamını sırayla çalabiliyor. SonarMusic albümleri de destekliyor. Seçili parçadan başlamak için Uygulamalar tuşuna basıp “Buradan itibaren çal” seçeneğini seçin. Ctrl+Page Down ve Ctrl+Page Up ile parça değiştirebilirsiniz. Esc çalmayı durdurur ve listeye döner.
 5. SonarTube’da “Yorumları görüntüle” komutu artık video biçimi kullanılamadığında da yorumları ve yanıtları açıyor. Aynı komut SonarMusic’te şarkıların bağlam menüsüne de eklendi.
+6. Görüntüle → Karakter menüsünde ok tuşlarıyla gezinirken ekran okuyucular artık hangi yazı tipinin seçili olduğunu bildirebilir.
+
+### Yapay zekâ ile sesli betimleme
+
+Sonarpad AI ile sesli betimleme oluştururken artık Gemini yerine Qwen 3.8 Omni Flash modelini seçebilirsiniz. Aynı kişisel kodu ve mevcut bakiyenizi kullanabilirsiniz.
+
+Google, 1 Ocak 2027'de Gemini 3.8 Flash ücretlerini iki katına çıkaracak. Bu modelle oluşturulan sesli betimlemelerin ücretleri de aynı tarihte otomatik olarak güncellenecek.
+
+Qwen ücretleri değişmeyeceği için bu model daha ekonomik bir seçenek olacak.
+
+**Qwen, Gemini'ye göre daha katı içerik filtreleri uygulayabilir.** Açık cinsel sahneler, yoğun şiddet veya başka hassas içerikler barındıran filmlerin sesli betimlemesinde Gemini'yi kullanmanızı öneririz.
+
+Denemelerimizde Qwen, özellikle filmlerin sesli betimlemesinde başarılı oldu. Ayrıntılara gösterdiği özen, doğal anlatımı ve sahneleri tam zamanında betimlemesiyle öne çıktı. Gemini'de düzeltmemiz gereken olayları önceden anlatma eğilimini Qwen'de gözlemlemedik.
+
+Daha önce satın aldığınız kredinin avro cinsinden değeri tamamen korunacak.
 
 Sürüm 0.9.37 – 2026-12-13
 

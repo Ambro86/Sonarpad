@@ -7,6 +7,21 @@ Version 0.9.38 – 2026-12-13
 3. Ispravljena je greška zbog koje uvoz YouTube transkripta ponekad nije uspevao nakon izbora jezika.
 4. SonarTube i SonarMusic sada mogu da reprodukuju celu plejlistu redom, a SonarMusic i ceo album. Da biste počeli od izabrane pesme, pritisnite taster za kontekstni meni i izaberite „Reprodukuj odavde“. Ctrl+Page Down i Ctrl+Page Up menjaju pesmu. Esc zaustavlja reprodukciju i vraća vas na listu.
 5. U odeljku SonarTube komanda „Prikaži komentare“ sada otvara komentare i odgovore čak i kada format video-snimka nije dostupan. Ista komanda je dostupna i u kontekstnom meniju pesama u odeljku SonarMusic.
+6. U meniju Prikaz → Font čitači ekrana sada mogu da najave koji je font izabran dok se krećete kroz listu pomoću strelica.
+
+### Audio-deskripcija uz pomoć veštačke inteligencije
+
+Za izradu audio-deskripcije putem usluge Sonarpad AI sada umesto modela Gemini možete da izaberete Qwen 3.8 Omni Flash. Možete da koristite isti lični kod i kredit koji već imate na računu.
+
+Google će od 1. januara 2027. udvostručiti tarife za Gemini 3.8 Flash. Od tog datuma će se i cena izrade audio-deskripcije pomoću ovog modela automatski uskladiti sa novim tarifama.
+
+Tarife za Qwen ostaju nepromenjene, pa je ovaj model povoljnija alternativa.
+
+**Qwen može da primenjuje strože filtere sadržaja od modela Gemini.** Za filmove sa seksualno eksplicitnim scenama, naročito brutalnim nasiljem ili drugim osetljivim sadržajem preporučujemo Gemini.
+
+Na našim testovima Qwen se posebno dobro pokazao pri izradi audio-deskripcije filmova. Zapažao je detalje, koristio prirodan jezik i opisivao scene u pravom trenutku. Nije unapred otkrivao šta će se dogoditi, što smo kod modela Gemini morali da ispravimo.
+
+Kredit koji ste već kupili zadržaće punu vrednost u evrima.
 
 Version 0.9.37 – 2026-12-13
 

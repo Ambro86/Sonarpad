@@ -7,6 +7,21 @@ Version 0.9.38 – 2026-12-13
 3. Åtgärdade ett fel som kunde hindra importen av en YouTube-transkription efter att du valt språk.
 4. SonarTube och SonarMusic kan spela hela spellistor i följd, och SonarMusic kan även spela hela album. Tryck på menytangenten och välj ”Spela härifrån” för att börja vid ett visst spår. Ctrl+Page Down och Ctrl+Page Up byter spår. Esc stoppar uppspelningen och återgår till listan.
 5. I SonarTube visar ”Visa kommentarer” nu kommentarer och svar även när videoformatet inte är tillgängligt. Kommandot finns också i snabbmenyn för låtar i SonarMusic.
+6. I Visa → Typsnitt kan skärmläsare nu meddela vilket typsnitt som är valt när du går igenom listan med piltangenterna.
+
+### Syntolkning med artificiell intelligens
+
+Du kan nu välja Qwen 3.8 Omni Flash som alternativ till Gemini när du skapar syntolkningar med Sonarpad AI. Du kan använda samma personliga kod och det saldo du redan har.
+
+Den 1 januari 2027 fördubblar Google priserna för Gemini 3.8 Flash. Kostnaden för att skapa syntolkningar med den här modellen justeras automatiskt samma dag.
+
+Priserna för Qwen förblir oförändrade, vilket gör modellen till ett billigare alternativ.
+
+**Qwen kan ha striktare innehållsfilter än Gemini.** Vi rekommenderar Gemini för syntolkning av filmer med sexuellt explicita scener, särskilt grovt våld eller annat känsligt innehåll.
+
+I våra tester fungerade Qwen särskilt bra för syntolkning av film. Modellen lade märke till detaljer, använde ett naturligt språk och beskrev scenerna vid precis rätt tillfälle. Den avslöjade inte heller händelser i förväg, något vi fick korrigera i Gemini.
+
+Det belopp som du redan har betalat in behåller hela sitt värde i euro.
 
 Version 0.9.37 – 2026-12-13
 

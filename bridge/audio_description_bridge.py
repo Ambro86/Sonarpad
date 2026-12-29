@@ -12,6 +12,8 @@ Stdout contains line-oriented events. Only these prefixes are protocol data:
     PROGRESS:<0-100>
     QUOTA:{...json...}
     OVERLOAD:{...json...}
+    QWEN_MINUTE:{...json...}
+    QWEN_VIDEO_ONLY:<chunk number, or 0 for the current minute>
     RESULT:{...json...}
 
 All logging goes to stderr and is merged by the Rust host into Sonarpad's main log. The worker performs Pyannote ONNX
@@ -34,7 +36,7 @@ if str(RUNTIME_DIR) not in sys.path:
     sys.path.insert(0, str(RUNTIME_DIR))
 
 from audio_describer.core import audio_describer, speech_detector  # noqa: E402
-from audio_describer.core import gemini_helpers  # noqa: E402
+from audio_describer.core import gemini_helpers, qwen_helpers  # noqa: E402
 from audio_describer.models import config_model  # noqa: E402
 from audio_describer.utils.logger import app_logger  # noqa: E402
 
@@ -241,11 +243,62 @@ def _normalise_initial_character_glossary(value) -> list[dict]:
             + [item for item in rows if item.get("tmdb") or item.get("anilist")][:96])
 
 
+def _qwen_minute(chunk, start_sec, end_sec):
+    """Ask the host to cut only a refused Qwen video, using its local timeline."""
+    path = os.environ.get("SONARPAD_QWEN_MINUTE_PATH")
+    if not path:
+        raise RuntimeError("Per recuperare il video rifiutato da Qwen, riavvia Sonarpad aggiornato.")
+    _emit("QWEN_MINUTE", {"chunk": chunk, "start_sec": start_sec, "end_sec": end_sec})
+    if sys.stdin.readline().strip() != "true" or not Path(path).is_file():
+        raise RuntimeError("Sonarpad non ha potuto preparare il minuto di video per Qwen.")
+    return path
+
+
+def _qwen_video_only(source, chunks):
+    output = os.environ.get("SONARPAD_QWEN_VIDEO_ONLY_PATH")
+    if not output:
+        return None
+    minute = os.environ.get("SONARPAD_QWEN_MINUTE_PATH")
+    source = Path(source).resolve()
+    if minute and source == Path(minute).resolve():
+        index = 0
+    else:
+        index = next((i for i, chunk in enumerate(chunks, 1)
+                      if Path(chunk["path"]).resolve() == source), None)
+        if index is None:
+            return None
+    _emit("QWEN_VIDEO_ONLY", index)
+    if sys.stdin.readline().strip() == "true" and Path(output).is_file():
+        return output
+    return None
+
+
+def _provider_log_labels(record):
+    # The shared describer also uses these messages for status callbacks.
+    # Relabel only the diagnostic template, never callback text or arguments.
+    if config_model.get_setting("use_qwen") and isinstance(record.msg, str):
+        if "Gemini SDK" not in record.msg:
+            record.msg = re.sub(r"\bGemini\b", "Qwen", record.msg)
+    return True
+
+
 def _configure_omni(request: dict) -> None:
     language = str(request.get("language") or "it").strip() or "it"
     model = str(request.get("gemini_model") or "gemini-3.5-flash-lite").strip()
+    use_qwen = (
+        model == qwen_helpers.MODEL
+        and bool(str(request.get("sonarpad_ai_service_url") or "").strip())
+        and request.get("ai_access_mode", "sonarpad") == "sonarpad"
+    )
+    if not use_qwen and model == qwen_helpers.MODEL:
+        # A resumed experimental checkpoint may still name the Qwen model.
+        model = "gemini-3.5-flash-lite"
     config_model.configure(
         {
+            "use_qwen": use_qwen,
+            "qwen_minute": _qwen_minute if use_qwen else None,
+            "qwen_video_only": (lambda source: _qwen_video_only(source, request.get("chunks", [])))
+            if use_qwen else None,
             "user_gemini_api_key": str(request.get("gemini_api_key") or ""),
             "sonarpad_ai_service_url": str(request.get("sonarpad_ai_service_url") or "").strip(),
             "sonarpad_ai_access_code": str(request.get("sonarpad_ai_access_code") or "").strip(),
@@ -273,8 +326,9 @@ def _configure_omni(request: dict) -> None:
             "verify_chunk_timing_with_gemini": True,
         }
     )
+    app_logger.addFilter(_provider_log_labels)
     audio_describer.reset_gemini_client()
-    if str(request.get("sonarpad_ai_service_url") or "").strip():
+    if use_qwen or str(request.get("sonarpad_ai_service_url") or "").strip():
         # The service fixes the model and cost tier server-side. A quota/rate-limit
         # event must never invite the user to switch model; let the existing retry
         # policy retry the same request or preserve the checkpoint on final failure.

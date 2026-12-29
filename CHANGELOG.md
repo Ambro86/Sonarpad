@@ -7,6 +7,21 @@ Version 0.9.38 – 2026-12-13
 3. Fixed an error that could prevent Sonarpad from importing a YouTube transcript after you selected a language.
 4. SonarTube and SonarMusic can now play an entire playlist continuously. This also works for albums in SonarMusic. Press the Applications key on a track and choose “Play from here” to start there. Ctrl+Page Down and Ctrl+Page Up skip to the next or previous track. Esc stops playback and returns to the list.
 5. In SonarTube, “View comments” now opens comments and replies even when the video format is unavailable. You can also find this command in the context menu for tracks in SonarMusic.
+6. In View → Font, screen readers can now announce which font is selected as you move through the list with the arrow keys.
+
+### AI audio descriptions
+
+You can now choose Qwen 3.8 Omni Flash as an alternative to Gemini when creating audio descriptions with Sonarpad AI. You can use the same personal code and your existing credit.
+
+On January 1, 2027, Google will double its rates for Gemini 3.8 Flash. The cost of creating audio descriptions with this model will adjust automatically on that date.
+
+Qwen’s rates will stay the same, making it a more affordable option.
+
+**Qwen may apply stricter content filters than Gemini.** We recommend Gemini for films with sexually explicit scenes, particularly intense violence or other sensitive content.
+
+In our tests, Qwen was particularly good at describing films. It picked up on fine details, used natural language and described scenes at just the right moment. It also avoided revealing events too early, a tendency we had to correct in Gemini.
+
+Any credit you have already purchased will retain its full value in euros.
 
 Version 0.9.37 – 2026-12-13
 

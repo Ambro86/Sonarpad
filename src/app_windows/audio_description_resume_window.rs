@@ -253,7 +253,7 @@ fn add_model_if_missing(models: &mut Vec<String>, model: &str) {
     models.push(model.to_string());
 }
 
-fn combo_selected_text(combo: HWND) -> String {
+pub(super) fn combo_selected_text(combo: HWND) -> String {
     let index = unsafe { SendMessageW(combo, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
     if index < 0 {
         return String::new();
@@ -296,7 +296,19 @@ fn select_combo_text(combo: HWND, text: &str) {
     }
 }
 
-fn append_candidate(state: &mut ResumeSelectorState, candidate: ResumeCandidate) {
+fn scope_candidate_model(candidate: &mut ResumeCandidate, models: &[String]) {
+    use super::audio_description_window::{
+        QWEN_ID, QWEN_LABEL, service_model_id, service_model_label,
+    };
+    if models.iter().any(|m| m == QWEN_LABEL) {
+        candidate.gemini_model = service_model_label(&candidate.gemini_model).to_string();
+    } else if service_model_id(&candidate.gemini_model) == QWEN_ID {
+        candidate.gemini_model.clear();
+    }
+}
+
+fn append_candidate(state: &mut ResumeSelectorState, mut candidate: ResumeCandidate) {
+    scope_candidate_model(&mut candidate, &state.available_models);
     add_model_if_missing(&mut state.available_models, &candidate.gemini_model);
     if !candidate.gemini_model.trim().is_empty() {
         let model_wide = to_wide(&candidate.gemini_model);
@@ -352,7 +364,10 @@ pub(crate) fn choose_resume_checkpoint(
     available_models: Vec<String>,
     selected_model: String,
 ) -> Option<ResumeSelection> {
-    let candidates = discover_resume_candidates(app_parent);
+    let mut candidates = discover_resume_candidates(app_parent);
+    for candidate in &mut candidates {
+        scope_candidate_model(candidate, &available_models);
+    }
     let hinstance = HINSTANCE(crate::get_module_handle_raw_default());
     let class_name = to_wide(CLASS_NAME);
     let wc = WNDCLASSW {
@@ -688,6 +703,16 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                 }
                 let state = &mut *pointer;
                 match id {
+                    ID_MODEL if notification == CBN_SELCHANGE => {
+                        use super::audio_description_window::{QWEN_LABEL, remember_service_model};
+                        if state
+                            .available_models
+                            .iter()
+                            .any(|model| model == QWEN_LABEL)
+                        {
+                            remember_service_model(state.app_parent, state.model_combo);
+                        }
+                    }
                     ID_PROJECT if notification == CBN_SELCHANGE => {
                         let index = SendMessageW(state.combo, CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
                         if index >= 0

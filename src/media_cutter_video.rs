@@ -51,7 +51,17 @@ pub(super) fn encode_video(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(u32),
 ) -> Result<(), String> {
-    encode_video_sized(input, output, parts, rotation, None, cancel, progress)
+    encode_video_sized(
+        input,
+        output,
+        parts,
+        rotation,
+        None,
+        cancel,
+        progress,
+        #[cfg(test)]
+        false,
+    )
 }
 
 pub(super) fn encode_video_sized(
@@ -62,6 +72,7 @@ pub(super) fn encode_video_sized(
     dimensions: Option<(i32, i32)>,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(u32),
+    #[cfg(test)] gray_5fps: bool,
 ) -> Result<(), String> {
     let duration = Some(kept_duration(parts));
     let api = ffmpeg_api()?;
@@ -164,6 +175,12 @@ pub(super) fn encode_video_sized(
             }
             let ticks_per_second =
                 (*encoder).time_base.den as f64 / (*encoder).time_base.num as f64;
+            #[cfg(test)]
+            if gray_5fps {
+                // Keep source timestamps precise when cutting between frame boundaries.
+                (*encoder).framerate = AVRational { num: 5, den: 1 };
+                (*encoder).time_base = AVRational { num: 1, den: 5 };
+            }
             (*encoder).sample_aspect_ratio = if dimensions.is_some() {
                 AVRational { num: 1, den: 1 }
             } else {
@@ -222,6 +239,10 @@ pub(super) fn encode_video_sized(
                     }
                     ffcheck(api, ret)?;
                     (*encoded).stream_index = (*stream).index;
+                    #[cfg(test)]
+                    if gray_5fps {
+                        (*encoded).duration = 1;
+                    }
                     (api.av_packet_rescale_ts)(encoded, (*encoder).time_base, (*stream).time_base);
                     let ret = (api.av_interleaved_write_frame)(destination, encoded);
                     (api.av_packet_unref)(encoded);
@@ -235,6 +256,8 @@ pub(super) fn encode_video_sized(
             };
             let mut last_pts = -1;
             let mut count = 0_u64;
+            #[cfg(test)]
+            let target_frames = (kept_duration(parts) * 5.0).round().max(1.0) as u64;
             let finished = std::cell::Cell::new(false);
             let mut decoded_count = 0_u64;
             let last_end = parts.last().map_or(0.0, |p| p.end);
@@ -299,6 +322,13 @@ pub(super) fn encode_video_sized(
                         continue;
                     };
                     let pts = (edited_seconds * ticks_per_second).round() as i64;
+                    #[cfg(test)]
+                    if gray_5fps
+                        && (count >= target_frames || edited_seconds * 5.0 + 1e-6 < count as f64)
+                    {
+                        (api.av_frame_unref)(decoded);
+                        continue;
+                    }
                     {
                         check_cancel(cancel)?;
                         ffcheck(api, (api.av_frame_make_writable)(scaled))?;
@@ -314,6 +344,31 @@ pub(super) fn encode_video_sized(
                                 (*scaled).linesize.as_ptr(),
                             ),
                         )?;
+                        #[cfg(test)]
+                        if gray_5fps {
+                            // Retain luminance and neutralize both chroma planes of YUV420P.
+                            for plane in [1, 2] {
+                                for y in 0..source_height / 2 {
+                                    ptr::write_bytes(
+                                        (*scaled).data[plane]
+                                            .offset((y * (*scaled).linesize[plane]) as isize),
+                                        128,
+                                        (source_width / 2) as usize,
+                                    );
+                                }
+                            }
+                            (*scaled).quality = (*encoder).global_quality;
+                            while count < target_frames
+                                && count as f64 <= edited_seconds * 5.0 + 1e-6
+                            {
+                                (*scaled).pts = count as i64;
+                                ffcheck(api, (api.avcodec_send_frame)(encoder, scaled))?;
+                                drain_encoder()?;
+                                count += 1;
+                            }
+                            (api.av_frame_unref)(decoded);
+                            continue;
+                        }
                         (*scaled).pts = pts.max(last_pts + 1);
                         (*scaled).quality = (*encoder).global_quality;
                         last_pts = (*scaled).pts;
@@ -358,6 +413,15 @@ pub(super) fn encode_video_sized(
             if count == 0 {
                 return Err("No video frames decoded".to_string());
             }
+            #[cfg(test)]
+            if gray_5fps {
+                while count < target_frames {
+                    (*scaled).pts = count as i64;
+                    ffcheck(api, (api.avcodec_send_frame)(encoder, scaled))?;
+                    drain_encoder()?;
+                    count += 1;
+                }
+            }
             ffcheck(api, (api.avcodec_send_frame)(encoder, ptr::null()))?;
             drain_encoder()?;
             ffcheck(api, (api.av_write_trailer)(destination))?;
@@ -387,6 +451,14 @@ pub(super) fn encode_video_sized(
 
 #[cfg(test)]
 pub(super) fn test_frames(path: &Path) -> Result<Vec<(i32, i32, f64)>, String> {
+    inspect_test_frames(path, false)
+}
+
+#[cfg(test)]
+pub(super) fn inspect_test_frames(
+    path: &Path,
+    gray_5fps: bool,
+) -> Result<Vec<(i32, i32, f64)>, String> {
     let api = ffmpeg_api()?;
     let mut source = ptr::null_mut();
     let mut decoder = ptr::null_mut();
@@ -435,6 +507,29 @@ pub(super) fn test_frames(path: &Path) -> Result<Vec<(i32, i32, f64)>, String> {
                         return Ok(());
                     }
                     ffcheck(api, r)?;
+                    if gray_5fps {
+                        let tb = (*stream).time_base;
+                        let t =
+                            (*frame).best_effort_timestamp as f64 * tb.num as f64 / tb.den as f64;
+                        if (t - out.len() as f64 / 5.0).abs() > 0.002 {
+                            return Err(format!("Timestamp a 5 fps non valido: {t:.3}"));
+                        }
+                        if (*frame).format != AVPixelFormat_AV_PIX_FMT_YUV420P {
+                            return Err("Formato del campione non valido".into());
+                        }
+                        for plane in [1, 2] {
+                            for y in 0..(*frame).height / 2 {
+                                let row = std::slice::from_raw_parts(
+                                    (*frame).data[plane]
+                                        .offset((y * (*frame).linesize[plane]) as isize),
+                                    (*frame).width as usize / 2,
+                                );
+                                if row.iter().any(|&v| v != 128) {
+                                    return Err("Campione non in scala di grigi".into());
+                                }
+                            }
+                        }
+                    }
                     let mut sum = 0u64;
                     for y in 0..(*frame).height {
                         for x in 0..(*frame).width {

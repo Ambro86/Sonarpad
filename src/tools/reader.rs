@@ -485,6 +485,24 @@ pub(super) fn author_prefix(language: Language) -> &'static str {
     }
 }
 
+fn brazilian_article_selector(document: &Html) -> Option<&'static str> {
+    let canonical = Selector::parse("link[rel=canonical]").ok()?;
+    let href = document.select(&canonical).next()?.value().attr("href")?;
+    let url = url::Url::parse(href).ok()?;
+    match url.host_str()?.trim_start_matches("www.") {
+        "portasabertas.org.br" if url.path().starts_with("/noticias/") => {
+            Some("body.single-noticias main .brxe-text.global__text-large :is(p,h2,h3,li)")
+        }
+        "revistaoeste.com" => Some(
+            "article.entry-single .entry-content :is(p,h2,h3,li):not(related-posts *, .ais-summary *)",
+        ),
+        "cpb.org.br" if url.path().starts_with("/noticias/") => {
+            Some("main .entry-content.wp-block-post-content :is(p,h2,h3,li)")
+        }
+        _ => None,
+    }
+}
+
 pub fn reader_mode_extract(html_content: &str, language: Language) -> Option<ArticleContent> {
     if !html_content.contains("<html")
         && let Some(article) = extract_jina_markdown_fixture(html_content, language)
@@ -738,7 +756,8 @@ pub fn reader_mode_extract(html_content: &str, language: Language) -> Option<Art
             "#col-sx-interna p",
         ];
         let mut best_sel_acc = String::new();
-        for sel_str in content_selectors {
+        let preferred = brazilian_article_selector(&document);
+        for sel_str in preferred.into_iter().chain(content_selectors) {
             if let Ok(selector) = Selector::parse(sel_str) {
                 let mut sel_acc = String::new();
                 for element in document.select(&selector) {
@@ -751,6 +770,10 @@ pub fn reader_mode_extract(html_content: &str, language: Language) -> Option<Art
                 }
                 if sel_acc.len() > best_sel_acc.len() {
                     best_sel_acc = sel_acc;
+                    // A larger wrapper may contain comments and unrelated posts.
+                    if Some(sel_str) == preferred && best_sel_acc.len() > 200 {
+                        break;
+                    }
                 }
             }
         }
@@ -883,6 +906,42 @@ mod tests {
         pick_best_json_article_text, strip_post_extraction_noise,
     };
     use crate::settings::Language;
+
+    #[test]
+    fn portas_abertas_keeps_linked_text_and_the_last_list_item() {
+        let html = format!(
+            r#"<html><head><link rel="canonical" href="https://portasabertas.org.br/noticias/teste"></head>
+            <body class="single-noticias"><main><div class="brxe-text global__text-large">
+            <p>{}</p><ul><li>Visite <a href="/ajuda">a página de ajuda</a></li></ul>
+            </div></main></body></html>"#,
+            "Este é o texto da notícia. ".repeat(10)
+        );
+        let article = super::reader_mode_extract(&html, Language::PortugueseBrazilian).unwrap();
+        assert!(article.content.contains("a página de ajuda"));
+    }
+
+    #[test]
+    fn revista_oeste_filter_only_applies_to_its_own_articles() {
+        let extract = |host: &str, body: &str| {
+            let html = format!(
+                r#"<html><head><link rel="canonical" href="https://{host}/teste"></head>
+                <body><article class="entry-single"><div class="entry-content">
+                <div class="ais-summary"><p>Resumo automático</p></div><p>{body}</p>
+                <related-posts><p>{}</p></related-posts></div></article></body></html>"#,
+                "Outras notícias. ".repeat(15)
+            );
+            super::reader_mode_extract(&html, Language::PortugueseBrazilian)
+                .unwrap()
+                .content
+        };
+        let body = "Esta é a notícia principal. ".repeat(10);
+        let article = extract("revistaoeste.com", &body);
+        assert!(article.contains("notícia principal"));
+        assert!(!article.contains("Resumo automático"));
+        assert!(!article.contains("Outras notícias"));
+        assert!(extract("example.org", &body).contains("Outras notícias"));
+        assert!(extract("revistaoeste.com", "Breve.").contains("Outras notícias"));
+    }
 
     #[test]
     fn author_prefix_covers_all_languages() {

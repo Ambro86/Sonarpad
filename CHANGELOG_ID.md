@@ -7,6 +7,21 @@ Version 0.9.38 – 2026-12-13
 3. Memperbaiki kesalahan yang terkadang menghalangi impor transkrip YouTube setelah Anda memilih bahasa.
 4. SonarTube dan SonarMusic kini dapat memutar seluruh playlist secara berurutan. SonarMusic juga dapat memutar seluruh album. Tekan tombol Aplikasi lalu pilih “Putar dari sini” untuk mulai dari lagu tertentu. Ctrl+Page Down dan Ctrl+Page Up berpindah lagu. Esc menghentikan pemutaran dan kembali ke daftar.
 5. Di SonarTube, “Lihat komentar” kini membuka komentar dan balasan meskipun format video tidak tersedia. Perintah ini juga tersedia di menu konteks lagu di SonarMusic.
+6. Di Tampilan → Font, pembaca layar kini dapat mengumumkan font yang dipilih saat Anda menelusuri daftar dengan tombol panah.
+
+### Deskripsi audio dengan kecerdasan buatan
+
+Kini Anda dapat memilih Qwen 3.8 Omni Flash sebagai alternatif Gemini untuk membuat deskripsi audio melalui Sonarpad AI. Anda dapat menggunakan kode pribadi yang sama dan saldo yang sudah tersedia.
+
+Mulai 1 Januari 2027, Google akan menaikkan tarif Gemini 3.8 Flash menjadi dua kali lipat. Biaya pembuatan deskripsi audio dengan model ini akan disesuaikan secara otomatis pada tanggal tersebut.
+
+Tarif Qwen tidak berubah sehingga model ini menjadi pilihan yang lebih hemat.
+
+**Qwen dapat menerapkan filter konten yang lebih ketat daripada Gemini.** Kami menyarankan penggunaan Gemini untuk film yang memuat adegan seksual eksplisit, kekerasan yang sangat intens, atau konten sensitif lainnya.
+
+Dalam pengujian kami, Qwen sangat baik dalam membuat deskripsi audio untuk film. Model ini memperhatikan detail, menggunakan bahasa yang alami, dan menggambarkan adegan pada saat yang tepat. Qwen juga tidak mengungkapkan peristiwa sebelum waktunya, kecenderungan yang perlu kami perbaiki pada Gemini.
+
+Kredit yang sudah Anda beli akan tetap bernilai penuh dalam euro.
 
 Version 0.9.37 – 2026-12-13
 

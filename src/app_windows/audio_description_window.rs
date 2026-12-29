@@ -210,6 +210,7 @@ struct WindowState {
     custom_output: bool,
     language_combo: HWND,
     verbosity_combo: HWND,
+    user_prompt_label: HWND,
     user_prompt: HWND,
     restoring_user_prompt: bool,
     extended_checkbox: HWND,
@@ -243,6 +244,7 @@ struct WindowState {
     gemini_show_api_key_checkbox: HWND,
     gemini_model_label: HWND,
     gemini_model_combo: HWND,
+    personal_models: Option<(Vec<String>, String)>,
     gemini_refresh_models_button: HWND,
     engine_combo: HWND,
     voice_combo: HWND,
@@ -932,11 +934,7 @@ fn continue_interrupted_from_window(hwnd: HWND, state: &mut WindowState) {
 
     state.resume_checkpoint_path = Some(selection.checkpoint_path);
     state.resume_mode = false;
-    refill_gemini_model_combo(
-        state.gemini_model_combo,
-        combo_items(state.gemini_model_combo),
-        &selection.gemini_model,
-    );
+    select_resume_model(state, &selection.gemini_model);
     let current_labels = labels(state.language);
     set_text(hwnd, &current_labels.resume_title);
     crate::log_debug(&format!(
@@ -2006,7 +2004,7 @@ fn persist_audio_description_preferences(state: &WindowState) {
         app.settings.audio_description_delete_video_after = delete_video_after;
         app.settings.audio_description_use_sonarpad_ai = use_sonarpad_ai;
         app.settings.gemini_api_key = gemini_api_key;
-        if !gemini_model.is_empty() {
+        if !use_sonarpad_ai && !gemini_model.is_empty() {
             app.settings.audio_description_gemini_model = gemini_model;
         }
         app.settings.sonarpad_ai_access_code = sonarpad_ai_access_code;
@@ -2273,7 +2271,101 @@ fn canonical_gemini_model_id(model: &str) -> String {
         .to_ascii_lowercase()
 }
 
-fn refill_gemini_model_combo(combo: HWND, mut models: Vec<String>, selected: &str) {
+pub(super) const QWEN_ID: &str = "qwen3.8-omni-flash";
+pub(super) const QWEN_LABEL: &str = "Qwen 3.8";
+pub(super) const SERVICE_GEMINI: &str = "gemini-3.8-flash";
+
+pub(super) fn service_model_id(selection: &str) -> &'static str {
+    if matches!(selection, QWEN_ID | QWEN_LABEL) {
+        QWEN_ID
+    } else {
+        SERVICE_GEMINI
+    }
+}
+
+pub(super) fn service_model_label(selection: &str) -> &'static str {
+    if service_model_id(selection) == QWEN_ID {
+        QWEN_LABEL
+    } else {
+        SERVICE_GEMINI
+    }
+}
+
+fn fill_service_models(combo: HWND, selected: &str) {
+    unsafe { SendMessageW(combo, CB_RESETCONTENT, WPARAM(0), LPARAM(0)) };
+    add_combo_item(combo, SERVICE_GEMINI);
+    add_combo_item(combo, QWEN_LABEL);
+    let index = usize::from(service_model_id(selected) == QWEN_ID);
+    unsafe { SendMessageW(combo, CB_SETCURSEL, WPARAM(index), LPARAM(0)) };
+}
+
+pub(super) fn fill_preferred_service_models(parent: HWND, combo: HWND, fallback: &str) {
+    let selected = with_state(parent, |app| {
+        app.settings.audio_description_sonarpad_ai_model.clone()
+    })
+    .flatten();
+    fill_service_models(combo, selected.as_deref().unwrap_or(fallback));
+}
+
+pub(super) fn remember_service_model(parent: HWND, combo: HWND) {
+    let selected = super::audio_description_resume_window::combo_selected_text(combo);
+    if selected.is_empty() {
+        return;
+    }
+    let model = service_model_id(&selected);
+    with_state(parent, |app| {
+        if app.settings.audio_description_sonarpad_ai_model.as_deref() != Some(model) {
+            app.settings.audio_description_sonarpad_ai_model = Some(model.to_owned());
+            save_settings(app.settings.clone());
+        }
+    });
+}
+
+pub(super) fn provider_status(text: String, model: &str) -> String {
+    if service_model_id(model) == QWEN_ID {
+        text.replace("Gemini", "Qwen")
+    } else {
+        text
+    }
+}
+
+fn update_prompt_label(state: &WindowState) {
+    let text = i18n::tr(state.language, "audio_description.user_prompt");
+    let model =
+        super::audio_description_resume_window::combo_selected_text(state.gemini_model_combo);
+    set_text(state.user_prompt_label, &provider_status(text, &model));
+}
+
+fn select_resume_model(state: &WindowState, selected: &str) {
+    let combo = state.gemini_model_combo;
+    if using_sonarpad_ai(state) {
+        fill_service_models(combo, selected);
+    } else if service_model_id(selected) != QWEN_ID {
+        refill_gemini_model_combo(combo, combo_items(combo), selected);
+    }
+    update_prompt_label(state);
+}
+
+fn switch_model_list(state: &mut WindowState) {
+    let combo = state.gemini_model_combo;
+    if using_sonarpad_ai(state) {
+        if state.personal_models.is_none() {
+            state.personal_models = Some((combo_items(combo), get_text(combo)));
+            fill_preferred_service_models(state.parent, combo, SERVICE_GEMINI);
+        }
+    } else if let Some((models, selected)) = state.personal_models.take() {
+        refill_gemini_model_combo(combo, models, &selected);
+    }
+    update_prompt_label(state);
+}
+
+pub(super) fn refill_gemini_model_combo(combo: HWND, mut models: Vec<String>, selected: &str) {
+    models.retain(|model| service_model_id(model) != QWEN_ID);
+    let selected = if service_model_id(selected) == QWEN_ID {
+        ""
+    } else {
+        selected
+    };
     if !models
         .iter()
         .any(|model| model == DEFAULT_AUDIO_DESCRIPTION_GEMINI_MODEL)
@@ -2345,6 +2437,15 @@ fn using_sonarpad_ai(state: &WindowState) -> bool {
 
 fn update_ai_access_visibility(state: &WindowState) {
     let service = using_sonarpad_ai(state);
+    let model_label = if service {
+        "audio_description.resume.model"
+    } else {
+        "audio_description.gemini_model"
+    };
+    set_text(
+        state.gemini_model_label,
+        &i18n::tr(state.language, model_label),
+    );
     unsafe {
         for control in [
             state.gemini_api_key_label,
@@ -2367,7 +2468,7 @@ fn update_ai_access_visibility(state: &WindowState) {
             ShowWindow(control, if service { SW_SHOW } else { SW_HIDE });
             EnableWindow(control, service && !state.running);
         }
-        EnableWindow(state.gemini_model_combo, !service && !state.running);
+        EnableWindow(state.gemini_model_combo, !state.running);
     }
 }
 
@@ -2683,7 +2784,7 @@ fn start_job(hwnd: HWND, state: &mut WindowState) {
         ) {
             Ok(mut job) => {
                 let selected_model = if use_sonarpad_ai {
-                    "gemini-3.8-flash".to_string()
+                    service_model_id(&get_text(state.gemini_model_combo)).to_string()
                 } else {
                     get_text(state.gemini_model_combo).trim().to_string()
                 };
@@ -2820,7 +2921,7 @@ fn start_job(hwnd: HWND, state: &mut WindowState) {
             return;
         };
         let gemini_model = if use_sonarpad_ai {
-            "gemini-3.8-flash".to_string()
+            service_model_id(&get_text(state.gemini_model_combo)).to_string()
         } else {
             get_text(state.gemini_model_combo).trim().to_string()
         };
@@ -4194,6 +4295,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     custom_output: false,
                     language_combo,
                     verbosity_combo,
+                    user_prompt_label,
                     user_prompt,
                     extended_checkbox,
                     allow_nonverbal_vocals_checkbox,
@@ -4319,6 +4421,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     preferred_voice: tts_voice,
                     running: false,
                     cancel: None,
+                    personal_models: None,
                     exhausted_gemini_models: Vec::new(),
                     return_to_editor_after_player: false,
                     source_player_path: crate::current_playback_media_path(parent),
@@ -4336,6 +4439,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     state_pointer as isize,
                 );
                 update_character_catalog_visibility(&mut *state_pointer);
+                switch_model_list(&mut *state_pointer);
                 update_ai_access_visibility(&*state_pointer);
                 update_sonarpad_code_visibility(&*state_pointer);
                 if using_sonarpad_ai(&*state_pointer) {
@@ -4387,6 +4491,12 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     ID_BITRATE if notification == CBN_SELCHANGE && !state.running => {
                         state.mix_preview.stop();
                         persist_audio_description_preferences(state);
+                    }
+                    ID_GEMINI_MODEL if notification == CBN_SELCHANGE && !state.running => {
+                        update_prompt_label(state);
+                        if using_sonarpad_ai(state) {
+                            remember_service_model(state.parent, state.gemini_model_combo);
+                        }
                     }
                     ID_USER_PROMPT if notification == EN_CHANGE && !state.restoring_user_prompt => {
                         let prompt = get_text(state.user_prompt);
@@ -4470,6 +4580,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                             WPARAM(use_service as usize),
                             LPARAM(0),
                         );
+                        switch_model_list(state);
                         update_ai_access_visibility(state);
                         persist_audio_description_preferences(state);
                         if use_service {
@@ -4602,6 +4713,17 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     return LRESULT(0);
                 }
                 let state = &mut *pointer;
+                if using_sonarpad_ai(state) {
+                    set_text(
+                        state.gemini_refresh_models_button,
+                        &labels(state.language).gemini_refresh_models,
+                    );
+                    if let (Ok(models), Some((saved, _))) = (result, state.personal_models.as_mut())
+                    {
+                        *saved = models;
+                    }
+                    return LRESULT(0);
+                }
                 let labels = labels(state.language);
                 EnableWindow(state.gemini_refresh_models_button, !state.running);
                 set_text(
@@ -4702,6 +4824,8 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                         set_progress_segment(&mut *pointer, None);
                     }
                     let localized = localized_status_text((*pointer).language, &stage, &message);
+                    let localized =
+                        provider_status(localized, &get_text((*pointer).gemini_model_combo));
                     set_text((*pointer).status, &localized);
                     refresh_progress_text(&*pointer);
                 }
@@ -5561,11 +5685,7 @@ fn window_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
                     state.voices_engine = None;
                     SendMessageW(state.voice_combo, CB_RESETCONTENT, WPARAM(0), LPARAM(0));
                     load_voices(hwnd, state.parent, resume.tts_engine);
-                    refill_gemini_model_combo(
-                        state.gemini_model_combo,
-                        combo_items(state.gemini_model_combo),
-                        &resume.gemini_model,
-                    );
+                    select_resume_model(state, &resume.gemini_model);
                     let current_labels = labels(state.language);
                     set_text(state.gemini_model_label, &current_labels.resume_model);
                     set_text(state.start_button, &current_labels.resume_start);
@@ -5823,6 +5943,79 @@ mod tests {
         assert!(text.contains('7'));
         assert!(text.contains("intervalli"));
         assert!(!text.contains("protected speech intervals"));
+    }
+
+    #[test]
+    fn service_model_selection_survives_restart_and_can_change() {
+        use super::*;
+        use crate::app_windows::audio_description_resume_window::combo_selected_text;
+        let combo = unsafe {
+            CreateWindowExW(
+                Default::default(),
+                WC_COMBOBOXW,
+                PCWSTR::null(),
+                windows::Win32::UI::WindowsAndMessaging::WS_POPUP
+                    | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
+                0,
+                0,
+                400,
+                200,
+                HWND(0),
+                HMENU(0),
+                HINSTANCE(0),
+                None,
+            )
+        };
+        assert_ne!(combo.0, 0);
+        let mut settings: crate::settings::AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(settings.audio_description_sonarpad_ai_model.is_none());
+        let personal = settings.audio_description_gemini_model.clone();
+        fill_service_models(combo, SERVICE_GEMINI);
+        assert_eq!(combo_selected_text(combo), SERVICE_GEMINI);
+        for (index, expected) in [(1, QWEN_ID), (0, SERVICE_GEMINI)] {
+            unsafe { SendMessageW(combo, CB_SETCURSEL, WPARAM(index), LPARAM(0)) };
+            let selection = combo_selected_text(combo);
+            settings.audio_description_sonarpad_ai_model =
+                Some(service_model_id(&selection).to_owned());
+            let saved = serde_json::to_string(&settings).unwrap();
+            settings = crate::settings::parse_settings(&saved).unwrap();
+            assert_eq!(
+                settings.audio_description_sonarpad_ai_model.as_deref(),
+                Some(expected)
+            );
+            assert_eq!(settings.audio_description_gemini_model, personal);
+            fill_service_models(
+                combo,
+                settings
+                    .audio_description_sonarpad_ai_model
+                    .as_deref()
+                    .unwrap(),
+            );
+            assert_eq!(combo_selected_text(combo), service_model_label(expected));
+        }
+        assert!(crate::destroy_window_safe(combo).is_ok());
+    }
+
+    #[test]
+    fn service_model_selection_and_progress_are_scoped() {
+        use super::*;
+        assert_eq!(service_model_id(QWEN_LABEL), QWEN_ID);
+        assert_eq!(service_model_label(QWEN_ID), QWEN_LABEL);
+        let label = i18n::tr(Language::Italian, "audio_description.user_prompt");
+        assert!(provider_status(label.clone(), QWEN_LABEL).contains("Istruzioni per Qwen"));
+        assert_eq!(provider_status(label.clone(), SERVICE_GEMINI), label);
+        assert_eq!(service_model_id("gemini-legacy"), SERVICE_GEMINI);
+        let text = localized_status_text(
+            Language::Italian,
+            "gemini_chunk",
+            r#"{"current":2,"total":7}"#,
+        );
+        assert!(text.contains("Gemini"));
+        assert_eq!(
+            provider_status(text.clone(), QWEN_LABEL),
+            text.replace("Gemini", "Qwen")
+        );
+        assert_eq!(provider_status(text.clone(), SERVICE_GEMINI), text);
     }
 
     #[test]

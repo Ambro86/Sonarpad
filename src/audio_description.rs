@@ -1885,7 +1885,7 @@ fn prepare_gemini_chunks(
         }
         if max_chunk_bytes <= GEMINI_INLINE_TARGET_CHUNK_BYTES {
             crate::log_debug(&format!(
-                "Audio description: adaptive Gemini chunks ready segment_seconds={} max_chunk_mb={:.1}",
+                "Audio description: adaptive analysis chunks ready segment_seconds={} max_chunk_mb={:.1}",
                 segment_seconds,
                 max_chunk_bytes as f64 / (1024.0 * 1024.0)
             ));
@@ -2090,6 +2090,9 @@ fn prepare_gemini_chunks(
 }
 
 fn gemini_media_invalid_argument(error: &str) -> bool {
+    if error.starts_with("QWEN_MKV_TOO_LARGE:") {
+        return true;
+    }
     let lower = error.to_ascii_lowercase();
     let is_invalid_argument = lower.contains("invalid_argument")
         || lower.contains("invalid argument")
@@ -2104,6 +2107,9 @@ fn gemini_media_invalid_argument(error: &str) -> bool {
 }
 
 fn gemini_media_processing_failed(error: &str) -> bool {
+    if error.starts_with("QWEN_INVALID_MKV:") {
+        return true;
+    }
     let lower = error.to_ascii_lowercase();
     let looks_like_terminal_file_failure = (lower
         .contains("video processing failed on gemini's servers")
@@ -9059,6 +9065,24 @@ mod tests {
             "HTTP 401 Sonarpad AI authentication failed: invalid_session"
         ));
         assert!(!gemini_media_processing_failed("network timeout"));
+    }
+
+    #[test]
+    fn qwen_media_errors_select_only_the_matching_compatibility_path() {
+        let invalid = "QWEN_INVALID_MKV: Invalid video file.";
+        let large = "QWEN_MKV_TOO_LARGE: Segmento troppo grande per QwenCloud.";
+        assert!(gemini_media_processing_failed(invalid));
+        assert!(!gemini_media_invalid_argument(invalid));
+        assert!(gemini_media_invalid_argument(large));
+        assert!(!gemini_media_processing_failed(large));
+        for error in [
+            "QwenCloud HTTP 400.",
+            "data_inspection_failed",
+            "Invalid video file.",
+        ] {
+            assert!(!gemini_media_processing_failed(error));
+            assert!(!gemini_media_invalid_argument(error));
+        }
     }
 
     #[test]

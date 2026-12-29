@@ -115,6 +115,9 @@ def prepare(client, glossary):
             path = download_image(url)
             file = client.files.upload(file=str(path), config={"mime_type": "image/jpeg"})
             uploaded.append(file)
+            portraits = getattr(client.files, "tmdb_portraits", None)
+            if isinstance(portraits, dict) and reference.get("person_id"):
+                portraits[file.uri] = (reference["person_id"], url)
             parts.extend([
                 "Reference portrait of actor " + str(reference.get("actor_name", ""))
                 + "; candidate role: " + str(item.get("name", ""))

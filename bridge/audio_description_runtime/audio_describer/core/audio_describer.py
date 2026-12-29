@@ -7,6 +7,7 @@ import json
 import math
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 
 from .. import config
 from ..utils.logger import app_logger
@@ -110,6 +111,12 @@ def _capture_visual_evidence_item(item):
     )
 
 
+def _diagnostic_excerpt(text, limit):
+    if config_model.get_setting("use_qwen"):
+        return "[redacted]"
+    return (text or "")[:limit]
+
+
 def _register_visual_evidence_records(records, timeline_offset_sec=0.0):
     offset = float(timeline_offset_sec or 0.0)
     for start, end, text, evidence in records or []:
@@ -122,7 +129,7 @@ def _register_visual_evidence_records(records, timeline_offset_sec=0.0):
         app_logger.info(
             "Gemini visual evidence: description=%.3f-%.3f evidence=%.3f delta=%+.3fs text=%r",
             absolute_start, absolute_end, absolute_evidence,
-            absolute_evidence - absolute_start, str(text or "").strip()[:120],
+            absolute_evidence - absolute_start, _diagnostic_excerpt(str(text or "").strip(), 120),
         )
 
 
@@ -539,8 +546,8 @@ def _build_video_part(video_file_obj, start_offset_sec=None, end_offset_sec=None
 
     metadata_kwargs = _video_metadata_kwargs(start_offset_sec, end_offset_sec)
 
-    if metadata_kwargs:
-        video_metadata = types.VideoMetadata(**metadata_kwargs)
+    if metadata_kwargs or config_model.get_setting("use_qwen"):
+        video_metadata = types.VideoMetadata(**metadata_kwargs) if metadata_kwargs else None
         video_part = types.Part(
             file_data=types.FileData(
                 file_uri=video_file_obj.uri,
@@ -632,6 +639,7 @@ def _prepare_video_for_gemini(client, video_path, status_callback=None,
         size <= _INLINE_VIDEO_MAX_BYTES
         and not has_time_offsets
         and not gemini.using_sonarpad_service()
+        and not config_model.get_setting("use_qwen")
     ):
         _status(_("Sending video inline to AI (%s MB)...") % f"{size / (1024 * 1024):.1f}")
         try:
@@ -645,13 +653,21 @@ def _prepare_video_for_gemini(client, video_path, status_callback=None,
     # Files API path
     try:
         video_file_obj = _upload_and_wait_for_active(client, video_path, status_callback)
-        part = _build_video_part(video_file_obj, start_offset_sec, end_offset_sec)
+        if config_model.get_setting("use_qwen"):
+            # Keep the host path even when upload used a temporary ASCII filename.
+            client.files.video_paths[video_file_obj.uri] = video_path
+        try:
+            part = _build_video_part(video_file_obj, start_offset_sec, end_offset_sec)
+        except Exception:
+            _cleanup_uploaded_file(client, video_file_obj, status_callback)
+            raise
         return part, video_file_obj
     except GeminiAPIError as e:
         if (
             size <= _INLINE_FALLBACK_MAX_BYTES
             and not has_time_offsets
             and not gemini.using_sonarpad_service()
+            and not config_model.get_setting("use_qwen")
         ):
             _status(
                 _("Gemini file processing failed; retrying with inline video (%s MB)...")
@@ -939,11 +955,36 @@ def _narration_restart_ranges(dialogue_intervals, duration, chunk_start, chunk_e
     return list(zip(bounds, bounds[1:]))
 
 
-def _generate_blocked_chunk_by_minutes(
+def _unavailable_video_reference(exc):
+    """Only explicit media errors justify replacing an already active upload."""
+    if isinstance(exc, (ContentBlockedError, gemini.GeminiRetryCancelledError)):
+        return False
+    message = str(exc).casefold()
+    if any(tag in message for tag in (
+        "file_not_owned_by_user", "file_verification_file_expired", "secondary media unavailable",
+        "file_not_found", "file_expired", "no such object: ",
+    )):
+        return True
+    return ("file " in message or "files/" in message or "gs://" in message) and any(
+        reason in message for reason in (
+            "not found", "does not exist", "may not exist", "expired",
+            "permission to access the file", "not in an active state",
+        )
+    )
+
+
+def _generate_blocked_chunk_by_minutes(**kwargs):
+    # Keep newly uploaded files alive across all windows, including inserted
+    # subranges. The caller still owns any file borrowed from the full chunk.
+    with ExitStack() as uploads:
+        return _generate_chunk_intervals(uploads=uploads, **kwargs)
+
+
+def _generate_chunk_intervals(
     *, client, model_name, video_path, prepared_chunk_path, chunk_start, chunk_end, chunk_number,
     total_chunks, clipped_windows, intensive_slots, extended_anchors,
     intensive_mode, extended_mode, user_prompt, character_continuity,
-    prior_descriptions, status_update_callback, clip_ranges=None,
+    prior_descriptions, status_update_callback, uploads, clip_ranges=None, existing_upload=None,
 ):
     """Salvage a blocked three-minute chunk using independent one-minute clips.
 
@@ -985,6 +1026,23 @@ def _generate_blocked_chunk_by_minutes(
             chunk_number,
         )
         return recovered_descriptions, recovered_glossary, recovered_usage
+
+    qwen_minute = config_model.get_setting("qwen_minute")
+    share_video = not (qwen_minute or config_model.get_setting("use_qwen"))
+    shared_upload = existing_upload if share_video else None
+
+    def prepare_interval(path, start, end):
+        nonlocal shared_upload
+        part, uploaded = _prepare_video_for_gemini(
+            client, path, status_update_callback,
+            start_offset_sec=start, end_offset_sec=end, trusted_prepared_video=True,
+        )
+        if not share_video:
+            return part, uploaded
+        shared_upload = uploaded
+        if uploaded is not None:
+            uploads.callback(_cleanup_uploaded_file, client, uploaded, status_update_callback)
+        return part, None
 
     for minute_index, (minute_start, minute_end) in enumerate(minute_ranges):
         minute_duration = minute_end - minute_start
@@ -1062,25 +1120,44 @@ def _generate_blocked_chunk_by_minutes(
         try:
             local_minute_start = minute_start - chunk_start
             local_minute_end = minute_end - chunk_start
-            minute_video_part, minute_file_obj = _prepare_video_for_gemini(
-                client,
-                prepared_chunk_path,
-                status_update_callback,
-                start_offset_sec=local_minute_start,
-                end_offset_sec=local_minute_end,
-                trusted_prepared_video=True,
-            )
+            minute_path = prepared_chunk_path
+            if qwen_minute and clip_ranges is None:
+                # A text offset cannot limit what Qwen inspects. The host gives
+                # us a real zero-based clip only after a video refusal.
+                minute_path = qwen_minute(chunk_number, local_minute_start, local_minute_end)
+                local_minute_start = local_minute_end = None
+            reused = shared_upload is not None
+            if reused:
+                minute_video_part = _build_video_part(shared_upload, local_minute_start, local_minute_end)
+                app_logger.info(
+                    "Gemini chunk %d: reusing upload for interval %.3f-%.3fs.",
+                    chunk_number, local_minute_start, local_minute_end,
+                )
+            else:
+                minute_video_part, minute_file_obj = prepare_interval(
+                    minute_path, local_minute_start, local_minute_end
+                )
             # Retry only this minute, reusing the same upload and prompt.
             for blocked_attempt in range(2):
                 try:
-                    response = gemini.generate_content_with_retry(
-                        client,
-                        model=model_name,
-                        contents=with_references(client, [prompt_text, minute_video_part]),
-                        config=config_obj,
-                        status_callback=status_update_callback,
-                        prohibited_content_max_attempts=1,
-                    )
+                    while True:
+                        try:
+                            response = gemini.generate_content_with_retry(
+                                client, model=model_name,
+                                contents=with_references(client, [prompt_text, minute_video_part]),
+                                config=config_obj, status_callback=status_update_callback,
+                                prohibited_content_max_attempts=1,
+                            )
+                            break
+                        except Exception as exc:
+                            if not reused or not _unavailable_video_reference(exc):
+                                raise
+                            reused = False
+                            app_logger.warning("Gemini chunk %d: stale upload, refreshing interval %d.",
+                                               chunk_number, minute_label)
+                        minute_video_part, minute_file_obj = prepare_interval(
+                            minute_path, local_minute_start, local_minute_end
+                        )
                     gemini.save_raw_ai_output(
                         os.path.basename(video_path),
                         "blocked_chunk_minute_response",
@@ -1100,6 +1177,7 @@ def _generate_blocked_chunk_by_minutes(
                     reason = str(getattr(exc, "reason", "")).upper()
                     if (reason not in ("PROHIBITED_CONTENT", "SAFETY")
                             or blocked_attempt == 1
+                            or (qwen_minute and clip_ranges is not None)
                             or minute_duration > _BLOCKED_CHUNK_FALLBACK_DURATION_SEC):
                         raise
                     app_logger.warning(
@@ -1166,9 +1244,14 @@ def _generate_blocked_chunk_by_minutes(
             reason = str(getattr(exc, "reason", "")).upper()
             if reason not in ("PROHIBITED_CONTENT", "SAFETY"):
                 raise
-            if (clip_ranges is not None
-                    and minute_duration > _BLOCKED_CHUNK_FALLBACK_DURATION_SEC):
-                # Retry only this custom segment through the existing minute loop.
+            if clip_ranges is not None and (
+                    qwen_minute or minute_duration > _BLOCKED_CHUNK_FALLBACK_DURATION_SEC):
+                if qwen_minute:
+                    # The whole upload was refused, including later text-only
+                    # offsets. Keep earlier results and cut the remaining span.
+                    del minute_ranges[minute_index + 1:]
+                    minute_end = chunk_end_value
+                    clip_ranges = None
                 # Keep the original chunk origin for prepared-file offsets.
                 subranges = []
                 start = minute_start
@@ -1199,9 +1282,8 @@ def _generate_blocked_chunk_by_minutes(
                 ) % {"chunk": chunk_number, "minute": minute_label}
             )
         finally:
-            _cleanup_uploaded_file(
-                client, minute_file_obj, status_update_callback
-            )
+            if minute_file_obj is not None:
+                _cleanup_uploaded_file(client, minute_file_obj, status_update_callback)
 
     app_logger.info(
         "Blocked chunk %d minute fallback complete: minutes=%d "
@@ -1603,6 +1685,7 @@ def generate_descriptions_chunked(video_path, chunk_duration_sec, user_prompt=""
                         if (
                             current_chunk_file_obj is not None
                             and chunk_size <= _INLINE_FALLBACK_MAX_BYTES
+                            and not config_model.get_setting("use_qwen")
                             and _is_permission_denied_error(exc)
                         ):
                             _update_status(
@@ -1702,6 +1785,7 @@ def generate_descriptions_chunked(video_path, chunk_duration_sec, user_prompt=""
                     fallback_usage,
                 ) = _generate_blocked_chunk_by_minutes(
                     client=client,
+                    existing_upload=current_chunk_file_obj,
                     model_name=model_name_to_use,
                     video_path=video_path,
                     prepared_chunk_path=current_chunk_path,
@@ -2388,7 +2472,7 @@ def _normalize_blocked_minute_timestamps(
                 "Blocked chunk %d fallback minute %d rejected out-of-range "
                 "timestamp %.3f-%.3fs (expected %.3f-%.3fs, origin=%s, text=%r).",
                 chunk_number, minute_number, start, end, minute_start, minute_end,
-                mode, (text or "")[:100],
+                mode, _diagnostic_excerpt(text, 100),
             )
             continue
 
@@ -2474,7 +2558,7 @@ def _normalize_chunk_timestamps(descriptions, chunk_start, chunk_end, chunk_numb
                 "Chunk %d rejected out-of-range timestamp %.3f-%.3fs "
                 "(expected %.3f-%.3fs, mode=%s, text=%r).",
                 chunk_number, start, end, chunk_start, chunk_end, mode,
-                (text or "")[:100],
+                _diagnostic_excerpt(text, 100),
             )
             continue
         # Clamp only the small boundary drift covered by the tolerance.
@@ -3092,7 +3176,9 @@ def _extract_descriptions_and_glossary_from_dict(data, status_update_callback):
     if bool(config_model.get_setting("recognize_screen_text")):
         # Diagnostic metadata only: never creates narration or changes its timing.
         screen_text = data.get("on_screen_text")
-        if isinstance(screen_text, list):
+        if isinstance(screen_text, list) and config_model.get_setting("use_qwen"):
+            app_logger.info("Qwen on-screen text audit: entries=%d", len(screen_text))
+        elif isinstance(screen_text, list):
             app_logger.info("Gemini on-screen text audit (response timeline): %s",
                             json.dumps(screen_text, ensure_ascii=False))
         else:
@@ -3832,7 +3918,7 @@ Your entire output MUST be a single JSON object with {output_keys}.
         ])
     if user_prompt and user_prompt.strip():
         user_prompt_parts.append(f"*   **User's Specific Focus:** {user_prompt.strip()}")
-        app_logger.info(f"Custom prompt applied: {user_prompt.strip()[:100]}...")
+        app_logger.info("Custom prompt applied: %s...", _diagnostic_excerpt(user_prompt.strip(), 100))
     else:
         app_logger.info("No custom prompt provided by user.")
 

@@ -2059,6 +2059,11 @@ fn mobile_article_text(data: &serde_json::Value, rss_title: &str) -> Option<Stri
 }
 
 async fn fetch_mobile_article(target: &Url, title: &str) -> Result<String, &'static str> {
+    let mut query = vec![("url", target.as_str()), ("fallback", "1")];
+    if is_google_news_article_url(target.as_str()) && !title.trim().is_empty() {
+        // Google RSS includes the publisher after the headline.
+        query.push(("rss_title", title.trim()));
+    }
     let response = shared_http()
         .map_err(|_| "client")?
         .client
@@ -2068,7 +2073,7 @@ async fn fetch_mobile_article(target: &Url, title: &str) -> Result<String, &'sta
             concat!("Sonarpad/", env!("CARGO_PKG_VERSION")),
         )
         .header(header::ACCEPT, "application/json")
-        .query(&[("url", target.as_str()), ("fallback", "1")])
+        .query(&query)
         .timeout(Duration::from_secs(20))
         .send()
         .await
