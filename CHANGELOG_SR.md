@@ -3,6 +3,8 @@
 Version 0.9.39 – 2026-12-29
 
 1. Ako YouTube traži da se prijavite, prijavite se preko Firefox-a. Zatim u odeljku Opcije → Audio označite „Koristi Firefox kolačiće za YouTube (eksperimentalno)“. Tako yt-dlp može da koristi kolačiće pregledača za reprodukciju, preuzimanje sadržaja i pribavljanje transkripata. Opcija je podrazumevano isključena. Sonarpad pamti izbor i nakon ponovnog pokretanja.
+2. Kada je za YouTube potreban yt-dlp, Sonarpad automatski koristi Deno ili Node.js za JavaScript provere. Ako ne pronađe kompatibilnu verziju, preuzima Deno i proverava integritet datoteke.
+3. Ako plejer prijavi neuspešno učitavanje, Sonarpad više ne čeka 60 sekundi pre ponovnog pokušaja ili prikazivanja greške. Vreme čekanja za video-snimke koji se sporo učitavaju ostaje isto.
 
 Version 0.9.38 – 2026-12-29
 

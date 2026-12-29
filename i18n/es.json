@@ -2521,6 +2521,7 @@
   "media_join.cancelled": "Unión cancelada.",
   "media_join.failed": "No se pudieron unir los archivos.",
   "stream_audio.player_loading": "Cargando las pistas de audio de la transmisión…",
+  "stream_audio.player_load_failed": "El reproductor no pudo cargar la pista de audio.",
   "stream_audio.player_load_timeout": "El reproductor no cargó ninguna pista de audio en 60 segundos. Inténtalo más tarde o guarda el vídeo y reprodúcelo localmente.",
   "stream_audio.player_exited_before_load": "El reproductor se cerró antes de cargar las pistas de audio.",
   "app.pdf_password_title": "PDF protegido",

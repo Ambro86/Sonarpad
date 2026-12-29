@@ -2521,6 +2521,7 @@
   "media_join.cancelled": "União cancelada.",
   "media_join.failed": "Não foi possível unir os ficheiros.",
   "stream_audio.player_loading": "A carregar as faixas de áudio da transmissão…",
+  "stream_audio.player_load_failed": "O leitor não conseguiu carregar a faixa de áudio.",
   "stream_audio.player_load_timeout": "O leitor não carregou nenhuma faixa de áudio em 60 segundos. Tente novamente mais tarde ou guarde o vídeo e reproduza-o localmente.",
   "stream_audio.player_exited_before_load": "O leitor fechou antes de carregar as faixas de áudio.",
   "app.pdf_password_title": "PDF protegido",

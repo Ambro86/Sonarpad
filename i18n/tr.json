@@ -2573,6 +2573,7 @@
   "media_join.cancelled": "Birlik iptal edildi.",
   "media_join.failed": "Dosyalar birleştirilemiyor.",
   "stream_audio.player_loading": "Akışlı ses parçaları yükleniyor…",
+  "stream_audio.player_load_failed": "Oynatıcı ses parçasını yükleyemedi.",
   "stream_audio.player_load_timeout": "Oynatıcı 60 saniye içinde herhangi bir ses parçası yüklemedi. Lütfen daha sonra tekrar deneyin veya videoyu kaydedip yerel olarak oynatın.",
   "stream_audio.player_exited_before_load": "Müzikçalar ses parçaları yüklenmeden kapandı.",
   "app.pdf_password_title": "Güvenli PDF",

@@ -3,6 +3,8 @@
 Version 0.9.39 – 2026-12-29
 
 1. Jei „YouTube“ prašo prisijungti, prisijunkite per „Firefox“. Tada skiltyje Pasirinkimai → Garso įrašas pažymėkite parinktį „Naudoti „Firefox“ slapukus „YouTube“ (bandomoji)“. Tuomet „yt-dlp“ gali naudoti naršyklės slapukus įrašams leisti, atsisiųsti ir jų išrašams gauti. Pagal numatytąsias nuostatas ši parinktis išjungta. „Sonarpad“ įsimena pasirinkimą ir paleidus programą iš naujo.
+2. Kai „YouTube“ reikia „yt-dlp“, „Sonarpad“ automatiškai naudoja „Deno“ arba „Node.js“ „JavaScript“ patikroms. Jei neranda suderinamos versijos, atsisiunčia „Deno“ ir patikrina failo vientisumą.
+3. Jei leistuvas praneša, kad įkelti nepavyko, „Sonarpad“ nebelaukia 60 sekundžių prieš bandydama dar kartą arba parodydama klaidą. Lėtai įkeliamiems vaizdo įrašams skirtas laikas nesikeičia.
 
 Version 0.9.38 – 2026-12-29
 

@@ -4129,6 +4129,7 @@ fn wait_for_youtube_mpv_file_loaded(
                 });
             return Err(detail);
         }
+        let mut load_ended = false;
         if let Ok(mut pipe) = open_mpv_ipc_pipe(ipc_path)
             && let Ok(response) = send_mpv_ipc_request_with_id(
                 ipc_path,
@@ -4175,12 +4176,38 @@ fn wait_for_youtube_mpv_file_loaded(
                 ));
                 return Ok(());
             }
+            // With idle=yes mpv stays alive after yt-dlp fails. Empty tracks
+            // alone are normal while loading, including during slow network reads.
+            if !has_audio && !require_audio_output && attempt > 0 && attempt.is_multiple_of(5) {
+                load_ended = send_mpv_ipc_request_with_id(
+                    ipc_path,
+                    &mut pipe,
+                    r#"{"command":["get_property","idle-active"]}"#,
+                    900_000 + attempt,
+                )
+                .is_ok_and(|reply| reply["data"] == true)
+                    && send_mpv_ipc_request_with_id(
+                        ipc_path,
+                        &mut pipe,
+                        r#"{"command":["get_property","playlist-pos"]}"#,
+                        910_000 + attempt,
+                    )
+                    .is_ok_and(|reply| reply["data"] == -1);
+            }
         }
         if let Some(detail) = log_path
             .and_then(|path| std::fs::read_to_string(path).ok())
             .and_then(|log| youtube_mpv_log_has_failure(&log))
         {
             return Err(detail);
+        }
+        if load_ended {
+            log_debug(&format!(
+                "Managed mpv idle before audio loaded: pid={} elapsed_ms={}",
+                child.id(),
+                started.elapsed().as_millis()
+            ));
+            return Err(i18n::tr(language, "stream_audio.player_load_failed"));
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -6187,7 +6214,8 @@ fn should_retry_youtube_hls(
             | "http error 403"
             | "no video formats found"
             | "requested format is not available"
-    ) || error == i18n::tr(language, "stream_audio.player_load_timeout"))
+    ) || error == i18n::tr(language, "stream_audio.player_load_timeout")
+        || error == i18n::tr(language, "stream_audio.player_load_failed"))
         && options.ytdlp_path.is_some()
         && options.ytdlp_credentials.is_none()
         && sonartube::direct_watch_url(url, false).is_some()
@@ -6293,6 +6321,12 @@ fn launch_stream_with_tracks(
     external_audio: Option<&str>,
     automatic_youtube_client: bool,
 ) -> Result<(), String> {
+    let youtube_runtime =
+        if direct_input.is_none() && sonartube::direct_watch_url(url, false).is_some() {
+            app_windows::youtube_transcript_window::js_runtime::argument(hwnd)
+        } else {
+            None
+        };
     let launch_started = std::time::Instant::now();
     let StreamMpvOptions {
         title,
@@ -6492,7 +6526,13 @@ fn launch_stream_with_tracks(
         command.arg(format!("--ytdl-format={ytdl_format}"));
     }
     let mut ytdl_raw_options = Vec::new();
+    if let Some(runtime) = youtube_runtime {
+        // mpv uses commas as delimiters in its key/value option list.
+        let runtime = runtime.replace(',', r"\,");
+        ytdl_raw_options.push(format!("js-runtimes={runtime}"));
+    }
     if let Some(browser) = youtube_browser {
+        ytdl_raw_options.push("check-formats=".to_string());
         ytdl_raw_options.push(format!("cookies-from-browser={browser}"));
     } else if is_youtube && !automatic_youtube_client {
         // Avoid yt-dlp's automatic android_vr choice: its signed media URLs
@@ -24852,6 +24892,10 @@ mod tests {
             super::should_retry_youtube_hls(url, options, error, super::Language::English)
         };
         for language in [super::Language::English, super::Language::Italian] {
+            let failure = super::i18n::tr(language, "stream_audio.player_load_failed");
+            assert!(super::should_retry_youtube_hls(
+                url, options, &failure, language
+            ));
             let timeout = super::i18n::tr(language, "stream_audio.player_load_timeout");
             assert!(super::should_retry_youtube_hls(
                 url, options, &timeout, language
@@ -24897,6 +24941,51 @@ mod tests {
             },
             "HTTP 500"
         ));
+    }
+
+    #[test]
+    #[ignore = "Requires SONARPAD_TEST_MPV pointing to mpv.exe"]
+    fn stream_startup_wait_detects_idle_player_after_failure() {
+        use std::os::windows::process::CommandExt;
+        let pipe = std::path::PathBuf::from(format!(
+            r"\\.\pipe\sonarpad-idle-test-{}",
+            std::process::id()
+        ));
+        let tmp = tempfile::tempdir().unwrap();
+        let mut child = std::process::Command::new(std::env::var_os("SONARPAD_TEST_MPV").unwrap())
+            .args([
+                "--no-config",
+                "--idle=yes",
+                "--keep-open=yes",
+                "--no-terminal",
+                "--no-video",
+                "--ao=null",
+                "--ytdl=no",
+            ])
+            .arg(format!("--input-ipc-server={}", pipe.display()))
+            .arg(tmp.path().join("missing.mp4"))
+            .creation_flags(super::CREATE_NO_WINDOW_FLAGS)
+            .spawn()
+            .unwrap();
+        let start = std::time::Instant::now();
+        let result = super::wait_for_youtube_mpv_file_loaded(
+            &mut child,
+            &pipe,
+            None,
+            super::Language::English,
+            false,
+        );
+        let alive = child.try_wait().unwrap().is_none();
+        if alive {
+            child.kill().unwrap();
+        }
+        child.wait().unwrap();
+        assert!(alive);
+        assert!(start.elapsed().as_secs() < 5);
+        assert_eq!(
+            result.unwrap_err(),
+            super::i18n::tr(super::Language::English, "stream_audio.player_load_failed")
+        );
     }
 
     #[test]

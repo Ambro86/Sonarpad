@@ -3,6 +3,8 @@
 Version 0.9.39 – 2026-12-29
 
 1. Se o YouTube pedir para fazer login, entre na sua conta pelo Firefox. Em Opções → Áudio, marque “Usar cookies do Firefox no YouTube (experimental)”. Assim, o yt-dlp pode usar os cookies do navegador para reproduzir e baixar conteúdo e obter transcrições. A opção vem desativada por padrão. O Sonarpad mantém sua escolha após a reinicialização.
+2. Quando é necessário usar o yt-dlp no YouTube, o Sonarpad usa automaticamente o Deno ou o Node.js para as verificações de JavaScript. Se não encontrar uma versão compatível, baixa o Deno e verifica sua integridade.
+3. Se o reprodutor informar que o carregamento falhou, o Sonarpad não espera mais 60 segundos antes de tentar novamente ou exibir o erro. O limite de tempo para vídeos que demoram a carregar continua o mesmo.
 
 Version 0.9.38 – 2026-12-29
 

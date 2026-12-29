@@ -2521,6 +2521,7 @@
   "media_join.cancelled": "Đã hủy ghép tệp.",
   "media_join.failed": "Không thể ghép các tệp.",
   "stream_audio.player_loading": "Đang tải các bản âm thanh của luồng…",
+  "stream_audio.player_load_failed": "Trình phát không thể tải bản âm thanh.",
   "stream_audio.player_load_timeout": "Trình phát không tải được bản âm thanh nào trong 60 giây. Hãy thử lại sau hoặc lưu video và phát trên thiết bị.",
   "stream_audio.player_exited_before_load": "Trình phát đã đóng trước khi tải các bản âm thanh.",
   "app.pdf_password_title": "PDF được bảo vệ",

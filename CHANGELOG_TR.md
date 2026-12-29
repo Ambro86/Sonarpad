@@ -3,6 +3,8 @@
 Sürüm 0.9.39 – 2026-12-29
 
 1. YouTube oturum açmanızı isterse Firefox üzerinden YouTube'a giriş yapın. Ardından Seçenekler → Ses bölümünde “YouTube için Firefox çerezlerini kullan (deneysel)” kutusunu işaretleyin. Böylece yt-dlp oynatma, indirme ve transkript alma işlemlerinde tarayıcı çerezlerini kullanabilir. Bu seçenek varsayılan olarak kapalıdır. Sonarpad yeniden başlatıldığında da seçiminizi hatırlar.
+2. YouTube için yt-dlp gerektiğinde Sonarpad, JavaScript kontrolleri için otomatik olarak Deno veya Node.js kullanır. Uyumlu bir sürüm bulamazsa Deno’yu indirir ve dosya bütünlüğünü doğrular.
+3. Oynatıcı yüklemenin başarısız olduğunu bildirdiğinde Sonarpad artık yeniden denemeden veya hatayı göstermeden önce 60 saniye beklemez. Yavaş yüklenen videolar için süre sınırı değişmedi.
 
 Sürüm 0.9.38 – 2026-12-29
 

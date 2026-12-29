@@ -3,6 +3,8 @@
 Version 0.9.39 – 2026-12-29
 
 1. Pokud YouTube vyžaduje přihlášení, přihlaste se na YouTube ve Firefoxu. V nabídce Možnosti → Audio pak zaškrtněte „Použít cookies Firefoxu pro YouTube (experimentální)“. Nástroj yt-dlp tak může při přehrávání, stahování a získávání přepisů použít soubory cookie z prohlížeče. Volba je ve výchozím nastavení vypnutá. Sonarpad si výběr pamatuje i po restartu.
+2. Když je pro YouTube potřeba yt-dlp, Sonarpad automaticky použije Deno nebo Node.js pro kontroly JavaScriptu. Pokud nenajde kompatibilní verzi, stáhne Deno a ověří jeho integritu.
+3. Pokud přehrávač oznámí selhání načítání, Sonarpad už nečeká 60 sekund před dalším pokusem nebo zobrazením chyby. Časový limit pro pomalu se načítající videa se nemění.
 
 Version 0.9.38 – 2026-12-29
 

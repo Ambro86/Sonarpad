@@ -2521,6 +2521,7 @@
   "media_join.cancelled": "Sammanfogningen avbröts.",
   "media_join.failed": "Det gick inte att sammanfoga filerna.",
   "stream_audio.player_loading": "Läser in strömmens ljudspår…",
+  "stream_audio.player_load_failed": "Spelaren kunde inte läsa in ljudspåret.",
   "stream_audio.player_load_timeout": "Spelaren läste inte in något ljudspår inom 60 sekunder. Försök igen senare eller spara videon och spela upp den lokalt.",
   "stream_audio.player_exited_before_load": "Spelaren stängdes innan ljudspåren hade lästs in.",
   "app.pdf_password_title": "Skyddad PDF",

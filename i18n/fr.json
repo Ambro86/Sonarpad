@@ -2521,6 +2521,7 @@
   "media_join.cancelled": "Fusion annulée.",
   "media_join.failed": "Impossible de fusionner les fichiers.",
   "stream_audio.player_loading": "Chargement des pistes audio du flux…",
+  "stream_audio.player_load_failed": "Le lecteur n’a pas pu charger la piste audio.",
   "stream_audio.player_load_timeout": "Le lecteur n’a chargé aucune piste audio dans les 60 secondes. Réessayez plus tard ou enregistrez la vidéo pour la lire localement.",
   "stream_audio.player_exited_before_load": "Le lecteur s’est fermé avant de charger les pistes audio.",
   "app.pdf_password_title": "PDF protégé",

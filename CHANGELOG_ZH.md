@@ -3,6 +3,8 @@
 Version 0.9.39 – 2026-12-29
 
 1. 如果 YouTube 提示你登录，请在 Firefox 中登录 YouTube，然后在“选项 → 音频”中勾选“为 YouTube 使用 Firefox Cookie（实验性功能）”。这样，yt-dlp 就可以使用浏览器的 Cookie 来播放和下载内容或获取文字稿。此选项默认关闭，Sonarpad 在重启后仍会保留你的选择。
+2. 当 YouTube 需要使用 yt-dlp 时，Sonarpad 会自动使用 Deno 或 Node.js 完成 JavaScript 验证。如果找不到兼容版本，Sonarpad 会下载 Deno 并验证文件的完整性。
+3. 当播放器报告加载失败时，Sonarpad 无需再等待 60 秒即可重试或显示错误。加载缓慢的视频仍享有原来的加载时限。
 
 Version 0.9.38 – 2026-12-29
 

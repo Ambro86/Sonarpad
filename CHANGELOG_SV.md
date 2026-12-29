@@ -3,6 +3,8 @@
 Version 0.9.39 – 2026-12-29
 
 1. Om YouTube ber dig logga in gör du det i Firefox. Markera sedan ”Använd Firefox-kakor för YouTube (experimentellt)” under Alternativ → Ljud. Då kan yt-dlp använda webbläsarens kakor för uppspelning, nedladdning och hämtning av transkriptioner. Alternativet är avstängt som standard. Sonarpad kommer ihåg ditt val efter omstart.
+2. När yt-dlp behövs för YouTube använder Sonarpad automatiskt Deno eller Node.js för JavaScript-kontroller. Om ingen kompatibel version finns hämtar Sonarpad Deno och kontrollerar filens integritet.
+3. Om spelaren meddelar att inläsningen har misslyckats väntar Sonarpad inte längre 60 sekunder innan det försöker igen eller visar felet. Tidsgränsen för videor som läses in långsamt är oförändrad.
 
 Version 0.9.38 – 2026-12-29
 

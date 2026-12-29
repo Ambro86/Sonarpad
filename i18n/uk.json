@@ -2521,6 +2521,7 @@
   "media_join.cancelled": "Об’єднання скасовано.",
   "media_join.failed": "Не вдалося об’єднати файли.",
   "stream_audio.player_loading": "Завантаження звукових доріжок потоку…",
+  "stream_audio.player_load_failed": "Програвачу не вдалося завантажити звукову доріжку.",
   "stream_audio.player_load_timeout": "Програвач не завантажив жодної звукової доріжки за 60 секунд. Спробуйте пізніше або збережіть відео та відтворіть його локально.",
   "stream_audio.player_exited_before_load": "Програвач закрився до завантаження звукових доріжок.",
   "app.pdf_password_title": "Захищений PDF",

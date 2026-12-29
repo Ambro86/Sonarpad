@@ -3,6 +3,8 @@
 Version 0.9.39 – 2026-12-29
 
 1. Jika YouTube meminta Anda masuk, masuklah ke YouTube melalui Firefox. Lalu buka Opsi → Audio dan centang “Gunakan kuki Firefox untuk YouTube (eksperimental)”. Dengan begitu, yt-dlp dapat menggunakan kuki peramban untuk memutar konten, mengunduhnya, dan mengambil transkrip. Opsi ini dinonaktifkan secara default. Sonarpad mengingat pilihan Anda setelah dimulai ulang.
+2. Saat YouTube memerlukan yt-dlp, Sonarpad otomatis menggunakan Deno atau Node.js untuk pemeriksaan JavaScript. Jika tidak ada versi yang kompatibel, Sonarpad mengunduh Deno dan memverifikasi integritasnya.
+3. Jika pemutar melaporkan kegagalan pemuatan, Sonarpad tidak lagi menunggu 60 detik sebelum mencoba lagi atau menampilkan kesalahan. Batas waktu untuk video yang lambat dimuat tetap sama.
 
 Version 0.9.38 – 2026-12-29
 

@@ -2573,6 +2573,7 @@
   "media_join.cancelled": "Zusammenfügen abgebrochen.",
   "media_join.failed": "Die Dateien konnten nicht zusammengefügt werden.",
   "stream_audio.player_loading": "Audiotracks des Streams werden geladen…",
+  "stream_audio.player_load_failed": "Der Player konnte die Audiospur nicht laden.",
   "stream_audio.player_load_timeout": "Der Player hat innerhalb von 60 Sekunden keine Audiospur geladen. Versuchen Sie es später erneut oder speichern Sie das Video und spielen Sie es lokal ab.",
   "stream_audio.player_exited_before_load": "Der Player wurde vor dem Laden der Audiospuren geschlossen.",
   "app.pdf_password_title": "Geschütztes PDF",

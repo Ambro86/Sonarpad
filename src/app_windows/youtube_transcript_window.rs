@@ -682,6 +682,11 @@ impl Drop for YoutubeCookieLog {
 
 fn configure_ytdlp_youtube_client(cmd: &mut Command, url: &str, use_android: bool) {
     configure_youtube_args(cmd, url, use_android, youtube_cookie_browser(url));
+    if is_explicit_youtube_video_url(url)
+        && let Some(runtime) = js_runtime::argument(HWND(0))
+    {
+        cmd.args(["--js-runtimes", runtime]);
+    }
 }
 
 fn configure_youtube_args(cmd: &mut Command, url: &str, use_android: bool, browser: Option<&str>) {
@@ -16360,7 +16365,7 @@ fn download_ytdlp_responsive(parent: HWND, dialog: HWND, target: &Path) -> Resul
     let worker = std::thread::Builder::new()
         .name("ytdlp-download".to_string())
         .spawn(move || {
-            download_ytdlp_with_progress(&target, |pct| {
+            download_tool_with_progress(YTDLP_DOWNLOAD_URL, &target, |pct| {
                 worker_progress.store(pct, Ordering::Relaxed);
             })
         })
@@ -16391,7 +16396,8 @@ fn download_ytdlp_responsive(parent: HWND, dialog: HWND, target: &Path) -> Resul
     result
 }
 
-fn download_ytdlp_with_progress<F: FnMut(u32)>(
+fn download_tool_with_progress<F: FnMut(u32)>(
+    url: &str,
     target: &Path,
     mut progress_cb: F,
 ) -> Result<(), String> {
@@ -16405,10 +16411,7 @@ fn download_ytdlp_with_progress<F: FnMut(u32)>(
         .timeout(std::time::Duration::from_secs(300))
         .build()
         .map_err(|err| err.to_string())?;
-    let mut resp = client
-        .get(YTDLP_DOWNLOAD_URL)
-        .send()
-        .map_err(|err| err.to_string())?;
+    let mut resp = client.get(url).send().map_err(|err| err.to_string())?;
     resp = resp.error_for_status().map_err(|err| err.to_string())?;
     let expected_len = resp.content_length();
     let mut file = std::fs::File::create(&temp_path).map_err(|err| err.to_string())?;
@@ -16440,7 +16443,7 @@ fn download_ytdlp_with_progress<F: FnMut(u32)>(
         && written != expected
     {
         crate::log_if_err!(std::fs::remove_file(&temp_path));
-        return Err("yt-dlp download incomplete".to_string());
+        return Err("Incomplete tool download".to_string());
     }
     if target.exists()
         && let Err(err) = std::fs::remove_file(target)
@@ -18087,3 +18090,4 @@ mod stream_search_keyboard_tests {
 }
 
 pub(crate) mod dailyemotion_ui;
+pub(crate) mod js_runtime;

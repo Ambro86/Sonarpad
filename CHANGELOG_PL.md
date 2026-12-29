@@ -3,6 +3,8 @@
 Version 0.9.39 – 2026-12-29
 
 1. Jeśli YouTube prosi o zalogowanie, zaloguj się w Firefoksie. Następnie w sekcji Opcje → Audio zaznacz „Używaj ciasteczek Firefoksa w YouTube (eksperymentalne)”. Dzięki temu yt-dlp może używać plików cookie przeglądarki do odtwarzania i pobierania materiałów oraz pobierania transkrypcji. Opcja jest domyślnie wyłączona. Sonarpad pamięta wybór po ponownym uruchomieniu.
+2. Gdy do obsługi YouTube potrzebny jest yt-dlp, Sonarpad automatycznie korzysta z Deno lub Node.js do weryfikacji JavaScript. Jeśli nie znajdzie zgodnej wersji, pobiera Deno i sprawdza integralność pliku.
+3. Gdy odtwarzacz zgłosi błąd ładowania, Sonarpad nie czeka już 60 sekund przed ponowną próbą lub wyświetleniem błędu. Limit czasu dla wolno ładujących się filmów pozostaje bez zmian.
 
 Version 0.9.38 – 2026-12-29
 

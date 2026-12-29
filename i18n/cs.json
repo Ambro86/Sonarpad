@@ -2521,6 +2521,7 @@
   "media_join.cancelled": "Spojování zrušeno.",
   "media_join.failed": "Soubory nelze spojit.",
   "stream_audio.player_loading": "Načítání zvukových stop streamu…",
+  "stream_audio.player_load_failed": "Přehrávač nemohl načíst zvukovou stopu.",
   "stream_audio.player_load_timeout": "Přehrávač během 60 sekund nenačetl žádnou zvukovou stopu. Zkuste to později nebo video uložte a přehrajte místně.",
   "stream_audio.player_exited_before_load": "Přehrávač se zavřel před načtením zvukových stop.",
   "app.pdf_password_title": "Chráněné PDF",
