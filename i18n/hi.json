@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "वियतनामी",
   "radio.lang.zh": "चीनी",
   "radio.language": "भाषा:",
+  "radio.now_playing": "{name}. अभी चल रहा है: {title}",
   "radio.loading": "रेडियो लोड हो रहे हैं...",
   "radio.next": "अगला",
   "radio.none_found": "कोई रेडियो स्टेशन नहीं मिला.",

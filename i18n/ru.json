@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "Вьетнамский",
   "radio.lang.zh": "Китайский",
   "radio.language": "Язык:",
+  "radio.now_playing": "{name}. Сейчас в эфире: {title}",
   "radio.loading": "Загрузка радио...",
   "radio.next": "Следующие",
   "radio.none_found": "Радиостанции не найдены.",

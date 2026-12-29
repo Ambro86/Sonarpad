@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "Vietnamien",
   "radio.lang.zh": "Chinois",
   "radio.language": "Langue :",
+  "radio.now_playing": "{name}. En ce moment: {title}",
   "radio.loading": "Chargement des radios...",
   "radio.next": "Suivantes",
   "radio.none_found": "Aucune radio trouvée.",

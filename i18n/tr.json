@@ -1722,6 +1722,7 @@
   "radio.lang.vi": "Vietnamca",
   "radio.lang.zh": "Çince",
   "radio.language": "Dil:",
+  "radio.now_playing": "{name}. Şimdi çalıyor: {title}",
   "radio.loading": "Radyo yükleniyor...",
   "radio.next": "Sonraki",
   "radio.none_found": "Radyo bulunamadı.",

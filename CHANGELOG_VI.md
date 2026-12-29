@@ -1,6 +1,6 @@
 # Nhật ký thay đổi
 
-Version 0.9.38 – 2026-12-13
+Version 0.9.38 – 2026-12-29
 
 1. SonarTube hiện dùng danh mục tích hợp để duyệt các kênh có địa chỉ @tên, danh sách phát và bản phối YouTube. Bạn có thể sắp xếp video của kênh theo mức độ phổ biến hoặc ngày đăng. Các mục trùng lặp không còn chiếm chỗ ở các trang tiếp theo.
 2. Khi bạn cố lưu một video đã bị xóa trong DailyEmotion, Sonarpad sẽ thông báo trước khi yêu cầu bạn chọn định dạng và thư mục đích. Trước đây, thông báo lỗi kỹ thuật xuất hiện trong khi tải xuống.
@@ -8,6 +8,7 @@ Version 0.9.38 – 2026-12-13
 4. SonarTube và SonarMusic có thể phát liên tiếp cả danh sách. SonarMusic cũng hỗ trợ phát cả album. Nhấn phím Ứng dụng và chọn “Phát từ đây” để bắt đầu từ bài đã chọn. Ctrl+Page Down và Ctrl+Page Up chuyển bài. Esc dừng phát và quay lại danh sách.
 5. Trong SonarTube, lệnh “Xem bình luận” giờ đây mở các bình luận và phản hồi ngay cả khi định dạng video không khả dụng. Lệnh này cũng có trong menu ngữ cảnh của các bài hát trong SonarMusic.
 6. Trong Hiển thị → Phông chữ, trình đọc màn hình giờ đây có thể thông báo phông chữ đang được chọn khi bạn duyệt danh sách bằng các phím mũi tên.
+7. Khi bạn mở một đài phát thanh, trình đọc màn hình sẽ đọc tên đài, sau đó đọc tên bài hát hoặc chương trình đang phát nếu đài cung cấp thông tin này.
 
 ### Mô tả âm thanh bằng trí tuệ nhân tạo
 

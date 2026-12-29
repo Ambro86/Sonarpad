@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "Vietnamesiska",
   "radio.lang.zh": "Kinesiska",
   "radio.language": "Språk:",
+  "radio.now_playing": "{name}. Spelas nu: {title}",
   "radio.loading": "Läser in radio...",
   "radio.next": "Nästa",
   "radio.none_found": "Inga radiostationer hittades.",

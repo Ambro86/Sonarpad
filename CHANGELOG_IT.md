@@ -1,6 +1,6 @@
 # Changelog
 
-Version 0.9.38 – 2026-12-13
+Version 0.9.38 – 2026-12-29
 
 1. SonarTube ora usa il catalogo interno per aprire i canali con indirizzo @nome, le playlist e i Mix di YouTube. In «Filtra contenuti» puoi scegliere se mostrare prima i video più recenti, più popolari o meno recenti. I doppioni non occupano più posti nelle pagine successive.
 2. In DailyEmotion, se provi a salvare un video cancellato, Sonarpad ti avvisa prima di chiederti il formato e la cartella di destinazione. Prima compariva un errore tecnico durante il download.
@@ -8,6 +8,7 @@ Version 0.9.38 – 2026-12-13
 4. In SonarTube e SonarMusic puoi riprodurre un’intera playlist di seguito. In SonarMusic puoi farlo anche con gli album. Per iniziare da un brano specifico, premi il tasto Applicazioni e scegli «Riproduci da qui in avanti». Con Ctrl+Pagina giù e Ctrl+Pagina su passi al brano successivo o precedente. Esc interrompe la riproduzione e torna all’elenco.
 5. In SonarTube «Visualizza commenti» ora apre i commenti e le risposte anche quando il formato video non è disponibile. Lo stesso comando è ora disponibile nel menu contestuale dei brani di SonarMusic.
 6. In Visualizza → Carattere, gli screen reader ora possono annunciare qual è il carattere selezionato mentre scorri l’elenco con le frecce.
+7. Quando apri una radio, lo screen reader annuncia il nome della stazione e poi, se disponibile, il titolo del brano o del programma in onda.
 
 ### Audiodescrizioni con intelligenza artificiale
 

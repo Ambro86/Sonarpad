@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "Vietnam",
   "radio.lang.zh": "Mandarin",
   "radio.language": "Bahasa:",
+  "radio.now_playing": "{name}. Sedang diputar: {title}",
   "radio.loading": "Memuat radio...",
   "radio.next": "Berikutnya",
   "radio.none_found": "Tidak ada stasiun radio yang ditemukan.",

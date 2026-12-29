@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "Wietnamski",
   "radio.lang.zh": "Chiński",
   "radio.language": "Język:",
+  "radio.now_playing": "{name}. Teraz na antenie: {title}",
   "radio.loading": "Ładowanie radia...",
   "radio.next": "Następne",
   "radio.none_found": "Nie znaleziono żadnych stacji radiowych.",

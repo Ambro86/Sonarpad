@@ -875,6 +875,22 @@ mod ytdlp_command_tests {
     }
 
     #[test]
+    fn audio_description_video_moves_without_overwriting() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let folder = tempfile::tempdir()?;
+        let source = folder.path().join("download.mkv");
+        let existing = folder.path().join("Video.mkv");
+        std::fs::write(&source, b"downloaded")?;
+        std::fs::write(&existing, b"original")?;
+        let target = super::save_audio_description_video(&source, folder.path(), "Video")?;
+        assert_eq!(target, folder.path().join("Video (2).mkv"));
+        assert!(!source.exists());
+        assert_eq!(std::fs::read(target)?, b"downloaded");
+        assert_eq!(std::fs::read(existing)?, b"original");
+        Ok(())
+    }
+
+    #[test]
     fn omni_port_audio_description_download_does_not_overwrite_media_files() {
         let folder = std::env::temp_dir().join(format!(
             "sonarpad_audio_description_target_test_{}",
@@ -13126,13 +13142,12 @@ fn youtube_playback_title_for_save<'a>(
     usable_youtube_save_title(playing_title, url)
 }
 
-fn refresh_missing_stream_save_title(parent: HWND, context: &mut StreamSaveContext) {
-    let url = &context.url;
+fn stream_playback_title(parent: HWND, url: &str) -> Option<String> {
     if !is_youtube_stream_url(url) {
-        return;
+        return None;
     }
     // A pasted URL may have acquired its title in the player.
-    let playback_title = with_state(parent, |state| {
+    with_state(parent, |state| {
         youtube_playback_title_for_save(
             url,
             state.active_podcast_episode_url.as_deref(),
@@ -13140,7 +13155,17 @@ fn refresh_missing_stream_save_title(parent: HWND, context: &mut StreamSaveConte
         )
         .map(str::to_owned)
     })
-    .flatten();
+    .flatten()
+}
+
+fn refresh_missing_stream_save_title(
+    playback_title: Option<String>,
+    context: &mut StreamSaveContext,
+) {
+    let url = &context.url;
+    if !is_youtube_stream_url(url) {
+        return;
+    }
     if let Some(title) = playback_title {
         context.title = Some(title);
         return;
@@ -13950,7 +13975,7 @@ pub(crate) fn download_active_streaming_audio_media(
     context.dialog_data.quality = selected_options.quality;
     persist_stream_save_format(parent, selected_options.format);
 
-    refresh_missing_stream_save_title(parent, &mut context);
+    refresh_missing_stream_save_title(stream_playback_title(parent, &context.url), &mut context);
 
     set_active_stream_save_context(context.clone());
     let target_ext = stream_save_target_ext(context.dialog_data.format);
@@ -14232,6 +14257,21 @@ fn should_retry_audio_description_download(error: &str, stalled: bool) -> bool {
         || should_retry_youtube_download_failure(error, stalled)
 }
 
+fn save_audio_description_video(
+    source: &Path,
+    folder: &Path,
+    name: &str,
+) -> Result<PathBuf, String> {
+    let extension = source
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .filter(|ext| !ext.trim().is_empty())
+        .unwrap_or("webm");
+    let target = unique_stream_media_path(folder, name, extension);
+    crate::podcast_recorder::rename_atomic(source, &target)?;
+    Ok(target)
+}
+
 fn download_stream_context_for_audio_description(
     parent: HWND,
     mut context: StreamSaveContext,
@@ -14455,32 +14495,44 @@ fn download_stream_context_for_audio_description(
         );
         return true;
     };
-    let extension = downloaded_path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .filter(|extension| !extension.trim().is_empty())
-        .unwrap_or("webm");
-    refresh_missing_stream_save_title(parent, &mut context);
-    set_active_stream_save_context(context.clone());
-    let target_path = unique_stream_media_path(
-        &target_dir,
-        &suggested_stream_save_name(&context),
-        extension,
-    );
-    let copy_result = std::fs::copy(&downloaded_path, &target_path)
-        .map(|_| ())
-        .map_err(|err| err.to_string());
-    crate::log_if_err!(std::fs::remove_file(&downloaded_path));
-    remove_stream_cache_files_for_prefix(&cache_dir, &prefix);
+    let playback_title = stream_playback_title(parent, &context.url);
+    let mut cancelled = false;
+    // Title lookup can wait on the network and moving across volumes copies the entire video.
+    let saved = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            refresh_missing_stream_save_title(playback_title, &mut context);
+            let target = save_audio_description_video(
+                &downloaded_path,
+                &target_dir,
+                &suggested_stream_save_name(&context),
+            )?;
+            remove_stream_cache_files_for_prefix(&cache_dir, &prefix);
+            Ok(target)
+        });
+        while !worker.is_finished() {
+            cancelled |= pump_messages_detect_stream_cancel(parent, progress);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        worker
+            .join()
+            .unwrap_or_else(|_| Err("Stream save worker failed".to_string()))
+    });
+    set_active_stream_save_context(context);
     close_progress_dialog(progress);
-    if let Err(err) = copy_result {
-        show_error(
-            parent,
-            language,
-            &i18n::tr_f(language, "stream_audio.download_failed", &[("err", &err)]),
-        );
+    if cancelled {
         return true;
     }
+    let target_path = match saved {
+        Ok(path) => path,
+        Err(err) => {
+            show_error(
+                parent,
+                language,
+                &i18n::tr_f(language, "stream_audio.download_failed", &[("err", &err)]),
+            );
+            return true;
+        }
+    };
 
     if youtube_context_menu {
         crate::queue_youtube_context_audio_description(parent, target_path);

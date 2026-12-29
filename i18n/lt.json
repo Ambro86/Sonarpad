@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "Vietnamiečių",
   "radio.lang.zh": "Kinų",
   "radio.language": "Kalba:",
+  "radio.now_playing": "{name}. Dabar groja: {title}",
   "radio.loading": "Įkeliamos radijo stotys...",
   "radio.next": "Kiti",
   "radio.none_found": "Radijo stočių nerasta.",

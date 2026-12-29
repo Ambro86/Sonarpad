@@ -1,6 +1,6 @@
 # Değişiklik günlüğü
 
-Sürüm 0.9.38 – 2026-12-13
+Sürüm 0.9.38 – 2026-12-29
 
 1. SonarTube artık @ad biçimindeki kanallara, oynatma listelerine ve YouTube Mix'lerine göz atmak için yerleşik kataloğu kullanıyor. Kanal videolarını popülerliğe veya tarihe göre sıralayabilirsiniz. Yinelenen öğeler artık sonraki sayfalarda yer kaplamıyor.
 2. DailyEmotion’da silinmiş bir videoyu kaydetmeye çalıştığınızda Sonarpad, biçim ve hedef klasör seçimini istemeden önce sizi uyarır. Daha önce indirme sırasında teknik bir hata mesajı görünüyordu.
@@ -8,6 +8,7 @@ Sürüm 0.9.38 – 2026-12-13
 4. SonarTube ve SonarMusic artık oynatma listesinin tamamını sırayla çalabiliyor. SonarMusic albümleri de destekliyor. Seçili parçadan başlamak için Uygulamalar tuşuna basıp “Buradan itibaren çal” seçeneğini seçin. Ctrl+Page Down ve Ctrl+Page Up ile parça değiştirebilirsiniz. Esc çalmayı durdurur ve listeye döner.
 5. SonarTube’da “Yorumları görüntüle” komutu artık video biçimi kullanılamadığında da yorumları ve yanıtları açıyor. Aynı komut SonarMusic’te şarkıların bağlam menüsüne de eklendi.
 6. Görüntüle → Karakter menüsünde ok tuşlarıyla gezinirken ekran okuyucular artık hangi yazı tipinin seçili olduğunu bildirebilir.
+7. Bir radyo istasyonunu açtığınızda ekran okuyucu önce istasyonun adını, ardından istasyon bu bilgiyi sağlıyorsa yayındaki şarkının veya programın adını okur.
 
 ### Yapay zekâ ile sesli betimleme
 

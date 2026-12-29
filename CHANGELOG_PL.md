@@ -1,6 +1,6 @@
 # Dziennik zmian
 
-Version 0.9.38 – 2026-12-13
+Version 0.9.38 – 2026-12-29
 
 1. SonarTube korzysta teraz z wbudowanego katalogu podczas przeglądania kanałów z adresem @nazwa, playlist i miksów YouTube. Filmy na kanale można sortować według popularności lub daty. Duplikaty nie zajmują już miejsca na kolejnych stronach.
 2. Gdy próbujesz zapisać usunięty film w DailyEmotion, Sonarpad informuje o tym przed wyborem formatu i folderu docelowego. Wcześniej podczas pobierania pojawiał się komunikat o błędzie technicznym.
@@ -8,6 +8,7 @@ Version 0.9.38 – 2026-12-13
 4. W SonarTube i SonarMusic można odtwarzać całe playlisty po kolei, a w SonarMusic również albumy. Aby rozpocząć od wybranego utworu, naciśnij klawisz menu kontekstowego i wybierz „Odtwórz od tego miejsca”. Ctrl+Page Down i Ctrl+Page Up zmieniają utwór. Esc zatrzymuje odtwarzanie i przywraca listę.
 5. W SonarTube polecenie „Zobacz komentarze” otwiera teraz komentarze i odpowiedzi, nawet gdy format filmu jest niedostępny. To samo polecenie znajdziesz w menu kontekstowym utworów w SonarMusic.
 6. W menu Widok → Czcionka czytniki ekranu mogą teraz informować, która czcionka jest wybrana, podczas przeglądania listy strzałkami.
+7. Po włączeniu radia czytnik ekranu odczytuje nazwę stacji, a następnie tytuł aktualnie odtwarzanego utworu lub audycji, jeśli stacja go udostępnia.
 
 ### Audiodeskrypcja z wykorzystaniem sztucznej inteligencji
 

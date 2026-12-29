@@ -1045,7 +1045,7 @@ impl RecorderHandle {
     }
 }
 
-fn rename_atomic(src: &Path, dest: &Path) -> Result<(), String> {
+pub(crate) fn rename_atomic(src: &Path, dest: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     let src: Vec<_> = src.as_os_str().encode_wide().chain(Some(0)).collect();
     let dest: Vec<_> = dest.as_os_str().encode_wide().chain(Some(0)).collect();

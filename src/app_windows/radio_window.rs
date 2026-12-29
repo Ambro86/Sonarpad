@@ -78,6 +78,7 @@ const LB_ADDSTRING: u32 = 0x0180;
 const LB_RESETCONTENT: u32 = 0x0184;
 const LB_SETCURSEL: u32 = 0x0186;
 const LB_GETCURSEL: u32 = 0x0188;
+const WM_RADIO_NOW_PLAYING: u32 = WM_APP + 81;
 const WM_RADIO_FOCUS_RESULTS: u32 = WM_APP + 77;
 const WM_RADIO_FOCUS_FAVORITES: u32 = WM_APP + 79;
 const WM_RADIO_SEARCH_COMPLETE: u32 = WM_APP + 78;
@@ -963,6 +964,22 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             WM_RADIO_FOCUS_FAVORITES => {
                 crate::log_debug("Radio: deferred focus favorites message");
                 focus_favorites_list(hwnd);
+                LRESULT(0)
+            }
+            WM_RADIO_NOW_PLAYING => {
+                let info = Box::from_raw(lparam.0 as *mut RadioNowPlaying);
+                if let Some((parent, language)) = with_radio_state(hwnd, |s| (s.parent, s.language))
+                    && crate::with_state(parent, |s| {
+                        s.active_mpv_session.is_some()
+                            && s.active_mpv_playback_generation == info.generation
+                    }) == Some(true)
+                {
+                    crate::screen_reader_speak(&i18n::tr_f(
+                        language,
+                        "radio.now_playing",
+                        &[("name", &info.name), ("title", &info.title)],
+                    ));
+                }
                 LRESULT(0)
             }
             WM_RADIO_SEARCH_COMPLETE => {
@@ -3408,6 +3425,85 @@ fn selected_result_from_state(
     }
 }
 
+struct RadioNowPlaying {
+    generation: u64,
+    name: String,
+    title: String,
+}
+
+fn radio_track(metadata: &serde_json::Value, station: &str) -> Option<String> {
+    let tags = metadata.as_object()?;
+    let tag = |key: &str| {
+        tags.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))?
+            .1
+            .as_str()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    };
+    let title = ["icy-title", "StreamTitle", "title"]
+        .into_iter()
+        .filter_map(tag)
+        .find(|value| {
+            !value.eq_ignore_ascii_case(station.trim())
+                && !tag("icy-name").is_some_and(|name| value.eq_ignore_ascii_case(name))
+        })?;
+    match tag("artist") {
+        Some(artist) if !title.to_lowercase().contains(&artist.to_lowercase()) => {
+            Some(format!("{artist} - {title}"))
+        }
+        _ => Some(title.to_owned()),
+    }
+}
+
+fn play_radio(hwnd: HWND, parent: HWND, item: RadioFavorite) {
+    match launch_stream_url_in_mpv(parent, &item.stream_url, Some(&item.name), None, None, None) {
+        Ok(()) => announce_radio_track(hwnd, parent, item.name),
+        Err(err) => message(hwnd, "Radio", &err),
+    }
+}
+
+fn announce_radio_track(hwnd: HWND, parent: HWND, name: String) {
+    let Some((ipc, generation)) = crate::with_state(parent, |s| {
+        Some((
+            s.active_mpv_session.as_ref()?.ipc_path.clone(),
+            s.active_mpv_playback_generation,
+        ))
+    })
+    .flatten() else {
+        return;
+    };
+    let window = hwnd.0;
+    std::thread::spawn(move || {
+        // ICY titles can arrive several seconds after the station headers.
+        for _ in 0..15 {
+            std::thread::sleep(Duration::from_secs(1));
+            let Ok(metadata) = stream_recording::query_mpv_property_at_ipc(&ipc, "metadata") else {
+                continue;
+            };
+            let Some(title) = radio_track(&metadata, &name) else {
+                continue;
+            };
+            let ptr = Box::into_raw(Box::new(RadioNowPlaying {
+                generation,
+                name,
+                title,
+            }));
+            if crate::post_message_w_safe(
+                HWND(window),
+                WM_RADIO_NOW_PLAYING,
+                WPARAM(0),
+                LPARAM(ptr as isize),
+            )
+            .is_err()
+            {
+                let _info = unsafe { Box::from_raw(ptr) };
+            }
+            return;
+        }
+    });
+}
+
 fn open_selected_favorite(hwnd: HWND) {
     if let Some((parent, item)) = with_radio_state(hwnd, |state| {
         selected_result_from_state(state, RadioListKind::Favorites).map(|item| (state.parent, item))
@@ -3415,11 +3511,7 @@ fn open_selected_favorite(hwnd: HWND) {
     .flatten()
     {
         remember_player_return_focus(hwnd, RadioListKind::Favorites);
-        if let Err(err) =
-            launch_stream_url_in_mpv(parent, &item.stream_url, Some(&item.name), None, None, None)
-        {
-            message(hwnd, "Radio", &err);
-        }
+        play_radio(hwnd, parent, item);
     }
 }
 
@@ -3433,16 +3525,7 @@ fn open_selected(hwnd: HWND) {
         Some((_, RadioListAction::NextPage)) => change_page(hwnd, 1),
         Some((parent, RadioListAction::Open(item))) => {
             remember_player_return_focus(hwnd, RadioListKind::Results);
-            if let Err(err) = launch_stream_url_in_mpv(
-                parent,
-                &item.stream_url,
-                Some(&item.name),
-                None,
-                None,
-                None,
-            ) {
-                message(hwnd, "Radio", &err);
-            }
+            play_radio(hwnd, parent, item);
         }
         None => {}
     }
@@ -3586,6 +3669,7 @@ fn record_and_play_selected_radio(hwnd: HWND) {
                 "Registrazione di {name} avviata. Il file sarà salvato in {path}. La registrazione terminerà chiudendo il player.",
             );
             crate::screen_reader_speak(&text);
+            announce_radio_track(hwnd, parent, item.name);
         }
         Err(err) => message(hwnd, "Radio", &err),
     }
@@ -3998,6 +4082,31 @@ fn normalize_stream_url(raw_url: &str) -> String {
 #[cfg(test)]
 mod radio_directory_tests {
     use super::*;
+
+    #[test]
+    fn radio_track_prefers_icy_and_skips_station_only_metadata() {
+        use serde_json::json;
+        assert_eq!(
+            radio_track(&json!({"icy-name":"FM","TITLE":" fm "}), "FM"),
+            None
+        );
+        assert_eq!(
+            radio_track(
+                &json!({"icy-title":" A - B ", "artist":"A", "title":"FM"}),
+                "FM"
+            )
+            .as_deref(),
+            Some("A - B")
+        );
+        assert_eq!(
+            radio_track(&json!({"ARTIST":"A", "Title":"B"}), "FM").as_deref(),
+            Some("A - B")
+        );
+        assert_eq!(
+            radio_track(&json!({"StreamTitle":"B"}), "FM").as_deref(),
+            Some("B")
+        );
+    }
 
     #[test]
     fn radio_browser_language_names_are_mapped_to_standard_codes() {

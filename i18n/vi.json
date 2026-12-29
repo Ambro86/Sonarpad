@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "Tiếng Việt",
   "radio.lang.zh": "Tiếng Trung",
   "radio.language": "Ngôn ngữ:",
+  "radio.now_playing": "{name}. Đang phát: {title}",
   "radio.loading": "Đang tải radio...",
   "radio.next": "Tiếp",
   "radio.none_found": "Không tìm thấy đài radio nào.",

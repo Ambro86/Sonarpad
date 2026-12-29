@@ -1,6 +1,6 @@
 # Changelog
 
-Version 0.9.38 – 2026-12-13
+Version 0.9.38 – 2026-12-29
 
 1. SonarTube ahora utiliza el catálogo integrado para explorar canales con direcciones @nombre, listas de reproducción y mixes de YouTube. Puedes ordenar los vídeos del canal por popularidad o fecha. Los elementos repetidos ya no ocupan espacio en las páginas siguientes.
 2. Si intentas guardar un vídeo eliminado en DailyEmotion, Sonarpad te avisa antes de pedirte el formato y la carpeta de destino. Antes aparecía un error técnico durante la descarga.
@@ -8,6 +8,7 @@ Version 0.9.38 – 2026-12-13
 4. SonarTube y SonarMusic permiten reproducir listas completas de forma continua. En SonarMusic también puedes reproducir álbumes enteros. Pulsa la tecla Aplicaciones y elige «Reproducir desde aquí» para empezar en una pista concreta. Ctrl+Av Pág y Ctrl+Re Pág cambian de pista. Esc detiene la reproducción y vuelve a la lista.
 5. En SonarTube, «Ver comentarios» ahora abre los comentarios y las respuestas aunque el formato de vídeo no esté disponible. También encontrarás esta opción en el menú contextual de las canciones de SonarMusic.
 6. En Ver → Fuente, los lectores de pantalla ahora pueden anunciar qué fuente está seleccionada al recorrer la lista con las flechas.
+7. Al abrir una emisora de radio, el lector de pantalla anuncia el nombre de la emisora y, si está disponible, el título de la canción o del programa en emisión.
 
 ### Audiodescripciones con inteligencia artificial
 

@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "В’єтнамська",
   "radio.lang.zh": "Китайська",
   "radio.language": "Мова:",
+  "radio.now_playing": "{name}. Зараз в ефірі: {title}",
   "radio.loading": "Завантаження радіо...",
   "radio.next": "Наступні",
   "radio.none_found": "Радіостанцій не знайдено.",

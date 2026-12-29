@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "越南语",
   "radio.lang.zh": "中文",
   "radio.language": "语言：",
+  "radio.now_playing": "{name}. 正在播放: {title}",
   "radio.loading": "正在加载电台...",
   "radio.next": "下一页",
   "radio.none_found": "未找到广播电台。",

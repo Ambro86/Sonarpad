@@ -1,6 +1,6 @@
 # Pakeitimų žurnalas
 
-Version 0.9.38 – 2026-12-13
+Version 0.9.38 – 2026-12-29
 
 1. „SonarTube“ dabar naudoja integruotą katalogą kanalams su adresu @vardas, grojaraščiams ir „YouTube“ rinkiniams naršyti. Kanalo vaizdo įrašus galite rikiuoti pagal populiarumą arba datą. Pasikartojantys įrašai nebeužima vietos kituose puslapiuose.
 2. Jei „DailyEmotion“ bandote įrašyti pašalintą vaizdo įrašą, „Sonarpad“ apie tai praneša prieš prašydama pasirinkti formatą ir paskirties aplanką. Anksčiau siunčiantis buvo rodomas techninės klaidos pranešimas.
@@ -8,6 +8,7 @@ Version 0.9.38 – 2026-12-13
 4. „SonarTube“ ir „SonarMusic“ gali paeiliui leisti visą grojaraštį, o „SonarMusic“ ir visą albumą. Norėdami pradėti nuo pasirinkto kūrinio, paspauskite kontekstinio meniu klavišą ir pasirinkite „Leisti nuo čia“. Ctrl+Page Down ir Ctrl+Page Up perjungia kūrinius. Esc sustabdo atkūrimą ir grąžina į sąrašą.
 5. Dabar „SonarTube“ komanda „Peržiūrėti komentarus“ rodo komentarus ir atsakymus net tada, kai vaizdo įrašo formatas nepasiekiamas. Šią komandą taip pat rasite „SonarMusic“ kūrinių kontekstiniame meniu.
 6. Meniu Peržiūrėti → Šriftas ekrano skaitytuvai dabar gali pranešti, kuris šriftas pasirinktas, kai naršote sąrašą rodyklių klavišais.
+7. Atidarius radijo stotį, ekrano skaitytuvas praneša stoties pavadinimą, o tada, jei stotis pateikia šią informaciją, grojančio kūrinio arba transliuojamos laidos pavadinimą.
 
 ### Garsinis vaizdavimas naudojant dirbtinį intelektą
 

@@ -506,7 +506,10 @@ fn background_mpv_ipc_path() -> PathBuf {
     ))
 }
 
-fn query_mpv_property_at_ipc(ipc_path: &Path, property: &str) -> Result<serde_json::Value, String> {
+pub(crate) fn query_mpv_property_at_ipc(
+    ipc_path: &Path,
+    property: &str,
+) -> Result<serde_json::Value, String> {
     let mut pipe = crate::open_mpv_ipc_pipe(ipc_path)?;
     let request = serde_json::json!({
         "command": ["get_property", property]

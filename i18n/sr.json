@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "Vijetnamski",
   "radio.lang.zh": "Kineski",
   "radio.language": "Jezik:",
+  "radio.now_playing": "{name}. Trenutno na programu: {title}",
   "radio.loading": "Učitavanje radija...",
   "radio.next": "Sledeće",
   "radio.none_found": "Nije pronađena nijedna radio stanica.",

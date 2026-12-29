@@ -1,6 +1,6 @@
 # Änderungsprotokoll
 
-Version 0.9.38 – 2026-12-13
+Version 0.9.38 – 2026-12-29
 
 1. SonarTube verwendet jetzt den integrierten Katalog für Kanäle mit @Namen, Playlists und YouTube-Mixe. Kanalvideos lassen sich nach Beliebtheit oder Datum sortieren. Doppelte Einträge belegen auf den Folgeseiten keinen Platz mehr.
 2. Wenn du in DailyEmotion ein gelöschtes Video speichern möchtest, weist Sonarpad dich vor der Auswahl von Format und Zielordner darauf hin. Bisher erschien beim Herunterladen eine technische Fehlermeldung.
@@ -8,6 +8,7 @@ Version 0.9.38 – 2026-12-13
 4. In SonarTube und SonarMusic kannst du ganze Playlists durchgehend abspielen, in SonarMusic auch Alben. Wähle mit der Kontextmenütaste „Ab hier abspielen“, um bei einem bestimmten Titel zu beginnen. Mit Strg+Bild ab und Strg+Bild auf wechselst du den Titel. Esc beendet die Wiedergabe und führt zur Liste zurück.
 5. In SonarTube öffnet „Kommentare anzeigen“ jetzt Kommentare und Antworten, auch wenn das Videoformat nicht verfügbar ist. Den Befehl findest du auch im Kontextmenü für Titel in SonarMusic.
 6. Unter Ansicht → Schriftart können Screenreader jetzt beim Navigieren mit den Pfeiltasten ansagen, welche Schriftart ausgewählt ist.
+7. Beim Öffnen eines Radiosenders liest der Screenreader zuerst den Sendernamen und dann den Titel des laufenden Liedes oder der Sendung vor, sofern der Sender ihn übermittelt.
 
 ### Audiodeskription mit künstlicher Intelligenz
 

@@ -1722,6 +1722,7 @@
   "radio.lang.vi": "Vietnamita",
   "radio.lang.zh": "Chinês",
   "radio.language": "Idioma:",
+  "radio.now_playing": "{name}. No ar: {title}",
   "radio.loading": "Carregando rádios...",
   "radio.next": "Seguintes",
   "radio.none_found": "Nenhuma rádio encontrada.",

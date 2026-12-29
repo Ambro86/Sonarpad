@@ -1670,6 +1670,7 @@
   "radio.lang.vi": "Vietnamština",
   "radio.lang.zh": "Čínština",
   "radio.language": "Jazyk:",
+  "radio.now_playing": "{name}. Právě hraje: {title}",
   "radio.loading": "Načítání rádií...",
   "radio.next": "Další",
   "radio.none_found": "Nebyla nalezena žádná rádia.",
